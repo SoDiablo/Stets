@@ -73,7 +73,7 @@ Without Docker you may install MySQL 8.4 locally instead; create the `stets` and
 cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
 ```
 
-Edit `.env` and set your own `DB_PASSWORD` and `JWT_SECRET`. Never commit `.env`.
+Edit `.env` and set your own `DB_PASSWORD`, `JWT_SECRET` and `APP_DEMO_PASSWORD` (password of the demo accounts, at least 8 characters). Never commit `.env`.
 
 ### 2. Start MySQL and Mailpit
 
@@ -93,10 +93,20 @@ python -m venv .venv
 # Windows PowerShell:  .\.venv\Scripts\Activate.ps1
 # macOS / Linux:       source .venv/bin/activate
 pip install -r requirements-dev.txt
+alembic upgrade head          # create / update the database schema
+python -m app.seed            # demo users and categories (safe to run again)
 uvicorn app.main:app --reload --port 8000
 ```
 
 Check: http://localhost:8000/api/v1/health returns `{"status":"ok"}`; Swagger UI at http://localhost:8000/api/docs.
+
+Demo accounts (fictional, development only; password = your `APP_DEMO_PASSWORD`):
+
+| Role | E-mail |
+|---|---|
+| Yönetici | `yonetici@stets.local` |
+| Depo Sorumlusu | `depo@stets.local` |
+| Teknik Personel | `teknik@stets.local` |
 
 ### 4. Frontend
 
@@ -117,6 +127,8 @@ Open http://localhost:5173. Requests to `/api` are proxied to the backend on por
 | Type check | — | `npm run typecheck` |
 | Tests | `pytest` | `npm test` |
 | Build | — | `npm run build` |
+
+Backend tests use a real MySQL test database (`DB_TEST_NAME`, default `stets_test`), so MySQL must be running (`docker compose up -d`). The test run drops and recreates that database; it never touches `DB_NAME`.
 
 CI runs all of these on every Pull Request.
 

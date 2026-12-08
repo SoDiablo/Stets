@@ -25,8 +25,28 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+          MYSQL_DATABASE: stets_test
+          MYSQL_USER: stets_app
+          MYSQL_PASSWORD: ci-placeholder
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -ustets_app -pci-placeholder --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
     env:
       APP_ENV: test
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_NAME: stets
+      DB_USER: stets_app
+      DB_TEST_NAME: stets_test
       # Placeholders for CI only — not real secrets.
       DB_PASSWORD: ci-placeholder
       JWT_SECRET: ci-placeholder-not-a-real-secret
@@ -43,7 +63,7 @@ jobs:
         run: ruff check .
       - name: Format check (ruff)
         run: ruff format --check .
-      - name: Tests (pytest)
+      - name: Tests (pytest, real MySQL 8.4 test database)
         run: pytest
 
   frontend:
