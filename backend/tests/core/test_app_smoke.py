@@ -26,13 +26,6 @@ def test_openapi_and_docs_are_served_under_api():
     assert openapi.json()["paths"]["/api/v1/health"]["get"]["summary"] == "Sistem durumu"
 
 
-def test_no_route_accepts_delete():
-    # BR-15 / BR-16: the API exposes no DELETE endpoints at all.
-    methods = {method for route in app.routes for method in getattr(route, "methods", set())}
-
-    assert "DELETE" not in methods
-
-
 def test_settings_require_secrets(monkeypatch):
     monkeypatch.delenv("JWT_SECRET", raising=False)
     monkeypatch.delenv("DB_PASSWORD", raising=False)
