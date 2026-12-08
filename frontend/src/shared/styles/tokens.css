@@ -16,6 +16,8 @@
   --c-muted: #5b6577; /* secondary text */
   --c-border: #dde2ea; /* borders, dividers */
   --c-border-strong: #c3cad6;
+  --c-border-hover: #9aa6b8; /* input / secondary button border on hover (brand redesign) */
+  --c-placeholder: #6b7587; /* input placeholder, 4.7:1 on white (brand redesign) */
   /* Color — semantic (text / soft background) */
   --c-success: #1d7a45;
   --c-success-bg: #e3f4ea; /* Yeterli, Kullanıma Açık, Çözüldü, Aktif */
@@ -23,6 +25,7 @@
   --c-warning-bg: #fdf0da; /* Düşük Stok, Bakım Yaklaşıyor, Orta, İncelemede */
   --c-danger: #b42f25;
   --c-danger-bg: #fbe4e1; /* Tükendi, Gecikmiş, Arızalı, Yüksek, Bakım Gecikti */
+  --c-danger-700: #9c271f; /* danger button hover (brand redesign) */
   --c-info: #1f5fad;
   --c-info-bg: #e2ecf9; /* Onarımda, Bakımda, bilgi */
   --c-neutral: #4a5466;

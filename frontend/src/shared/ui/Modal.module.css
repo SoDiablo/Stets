@@ -13,6 +13,28 @@
   background: rgba(19, 37, 74, 0.45);
 }
 
+/* Opening: a short rise, so it is clear where the dialog came from. */
+.dialog[open] {
+  animation: dialog-in var(--dur-base) var(--ease-out);
+}
+
+.dialog[open]::backdrop {
+  animation: backdrop-in var(--dur-base) var(--ease-out);
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .header {
   padding: var(--s-5) var(--s-5) 0;
 }

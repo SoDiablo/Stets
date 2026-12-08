@@ -22,6 +22,14 @@
   font-size: var(--fs-sm);
   max-width: 380px;
   pointer-events: auto;
+  animation: toast-in var(--dur-base) var(--ease-out);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 .error {

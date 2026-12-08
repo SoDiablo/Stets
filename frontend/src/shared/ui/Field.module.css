@@ -30,6 +30,17 @@
   background: #fff;
   color: var(--c-ink);
   width: 100%;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.control::placeholder {
+  color: var(--c-placeholder);
+}
+
+.control:hover:not(:disabled, :focus) {
+  border-color: var(--c-border-hover);
 }
 
 .textarea {
@@ -41,17 +52,22 @@
 
 .control:focus {
   border-color: var(--c-focus);
-  outline: 2px solid rgba(59, 130, 246, 0.25);
-  outline-offset: 0;
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }
 
 .control[aria-invalid='true'] {
   border-color: var(--c-danger);
 }
 
+.control[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 3px rgb(180 47 37 / 0.22);
+}
+
 .control:disabled {
   background: var(--c-canvas);
   color: var(--c-muted);
+  cursor: not-allowed;
 }
 
 /* Stepper */

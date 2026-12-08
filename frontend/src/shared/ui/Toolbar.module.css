@@ -41,8 +41,8 @@
 
 .search input:focus {
   border-color: var(--c-focus);
-  outline: 2px solid rgba(59, 130, 246, 0.25);
-  outline-offset: 0;
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }
 
 @media (max-width: 640px) {
