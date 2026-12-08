@@ -1,5 +1,7 @@
 /*
- * Design tokens — copied exactly from TEAM_PRIVATE_GUIDES/docs/design-reference.html (§1).
+ * Design tokens — copied exactly from TEAM_PRIVATE_GUIDES/docs/design-reference.html (§1), plus
+ * the brand-redesign additions (navy-950, on-navy colors, plan lines, focus shadow, motion, login
+ * control size), approved by the owner. Existing values are unchanged.
  * Owner: Kusai. Do not add colors or sizes in feature code; use these variables.
  */
 :root {
@@ -27,6 +29,12 @@
   --c-neutral-bg: #eceff4; /* Pasif, Kapandı, Kullanıma Kapalı, Düşük (öncelik) */
   --c-turf: #2e8b57; /* pitch motif accent (login only) */
   --c-focus: #3b82f6;
+  /* Brand panel and mark (login "Pafta", sidebar, favicon) — added in the brand redesign */
+  --c-navy-950: #0b1733; /* deepest navy: panel gradient end, vignette */
+  --c-on-navy: #ffffff; /* text on navy */
+  --c-on-navy-muted: #c9d3e6; /* secondary text on navy (AA on navy-900/950) */
+  --c-plan-grid: #7fa3d6; /* plan grid lines and mark outline (used with alpha) */
+  --c-plan-line: #9db8e0; /* pitch plan strokes and dimension labels on navy */
   /* Typography */
   --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --fs-xs: 12px;
@@ -36,6 +44,8 @@
   --fs-xl: 20px;
   --fs-2xl: 24px;
   --fs-3xl: 30px;
+  --fs-display: 76px; /* login wordmark "STETS" (44px under 768px) */
+  --fw-display: 800;
   --lh-tight: 1.25;
   --lh-body: 1.5;
   /* Spacing (4px grid) */
@@ -50,12 +60,21 @@
   /* Radius — hierarchy, not one value for everything */
   --r-sm: 6px; /* inputs, buttons, badges */
   --r-md: 10px; /* cards, tables, modals */
+  --r-control-lg: 8px; /* large controls on the login form */
   --r-pill: 999px;
   /* Elevation */
   --shadow-card: 0 1px 2px rgba(19, 37, 74, 0.06);
   --shadow-pop: 0 12px 32px rgba(19, 37, 74, 0.18);
+  --shadow-focus: 0 0 0 3px rgba(59, 130, 246, 0.32); /* soft ring around focused inputs */
+  --shadow-btn-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 16px -8px rgba(19, 37, 74, 0.6);
+  /* Motion (respect prefers-reduced-motion; base.css turns it off) */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
   /* Layout */
   --sidebar-w: 232px;
   --header-h: 60px;
   --content-max: 1280px;
+  --control-h-lg: 44px; /* login form fields and button (shell controls stay 38/40px) */
 }
