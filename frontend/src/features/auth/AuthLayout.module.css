@@ -1,0 +1,120 @@
+/* Login and password-reset pages (outside the shell). Design reference §4 "LOGIN". */
+.login {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #fff;
+}
+
+.pitch {
+  position: relative;
+  background: var(--c-navy-900);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: var(--s-10);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* Pitch-line motif: the one distinctive element of the system. */
+.pitch::before {
+  content: '';
+  position: absolute;
+  inset: 28px;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 4px;
+  z-index: -1;
+  background:
+    radial-gradient(
+      circle at 50% 50%,
+      transparent 58px,
+      rgba(255, 255, 255, 0.14) 59px 61px,
+      transparent 62px
+    ),
+    linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.14)) 50% 0 / 2px 100% no-repeat,
+    repeating-linear-gradient(
+      90deg,
+      rgba(46, 139, 87, 0.22) 0 48px,
+      rgba(46, 139, 87, 0.12) 48px 96px
+    );
+}
+
+.pitch::after {
+  content: '';
+  position: absolute;
+  left: 28px;
+  top: 50%;
+  width: 70px;
+  height: 150px;
+  transform: translateY(-50%);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-left: 0;
+  z-index: -1;
+}
+
+.brandMark {
+  display: flex;
+  padding: 0 0 var(--s-3);
+}
+
+.brandMark svg {
+  width: 26px;
+  height: 26px;
+}
+
+.pitch h1 {
+  color: #fff;
+  font-size: 44px;
+  letter-spacing: -0.02em;
+}
+
+.pitch p {
+  margin: var(--s-2) 0 0;
+  color: #c9d3e6;
+  max-width: 32ch;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s-4);
+  padding: var(--s-10);
+  max-width: 440px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.panel h2 {
+  font-size: var(--fs-2xl);
+}
+
+.lead {
+  color: var(--c-muted);
+  margin: -8px 0 var(--s-2);
+}
+
+/* The reference's 720 px container breakpoint = its 768 px preview frame minus 2 × 24 px. */
+@media (max-width: 768px) {
+  .login {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .pitch {
+    min-height: 200px;
+    padding: var(--s-6);
+  }
+
+  .pitch h1 {
+    font-size: 32px;
+  }
+
+  .panel {
+    padding: var(--s-6);
+    justify-content: flex-start;
+  }
+}

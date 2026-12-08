@@ -1,0 +1,47 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.form h2 {
+  font-size: var(--fs-2xl);
+}
+
+.lead {
+  color: var(--c-muted);
+  margin: -8px 0 var(--s-2);
+}
+
+.pw {
+  position: relative;
+}
+
+.pw input {
+  padding-right: 44px;
+}
+
+.pw .toggle {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+}
+
+.between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+}
+
+.link {
+  color: var(--c-info);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
