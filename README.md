@@ -132,6 +132,42 @@ Backend tests use a real MySQL test database (`DB_TEST_NAME`, default `stets_tes
 
 CI runs all of these on every Pull Request.
 
+### Writing tests
+
+Backend — every test runs in a transaction that is rolled back afterwards:
+
+```python
+from tests.clients import ApiClient
+from tests.factories import make_equipment
+
+
+def test_warehouse_manager_sees_the_product(depo_client: ApiClient, db_session):
+    ball = make_equipment(db_session, name="Futbol Topu", stock_qty=8)
+
+    response = depo_client.get(f"/api/v1/equipment/{ball.equipment_id}")
+
+    assert response.status_code == 200
+```
+
+| Fixture | Gives you |
+|---|---|
+| `db_session` | Database session on the test database |
+| `client` | API client without a session (401 tests) |
+| `yonetici_client`, `depo_client`, `teknik_client` | API client logged in as a new user of that role (`.user` is the user) |
+| `role_client` | Runs the test once for each role |
+| `client_as(role, user=None, **fields)` | Extra logged-in clients in one test |
+
+`tests/factories.py` has one `make_<table>(db_session, **overrides)` function per table. Factories only insert rows; they do not apply business rules (test those through services or the API). Two checks run with every test run: `tests/core/test_import_graph.py` (module boundaries) and `tests/core/test_no_delete.py` (no DELETE routes or delete code).
+
+Frontend — `mockApi` from `src/test/api-mock.ts` replaces `fetch` for one test:
+
+```ts
+mockApi({
+  'GET /api/v1/auth/me': { user_id: 1, full_name: 'Ayşe Yılmaz' },
+  'POST /api/v1/auth/login': apiError(401, 'INVALID_CREDENTIALS', 'E-posta adresi veya parola hatalı.'),
+})
+```
+
 ## Contributing (team members)
 
 - Each member works only on their own feature branch:
