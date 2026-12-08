@@ -1,0 +1,52 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--s-3);
+  padding: var(--s-10) var(--s-5);
+  color: var(--c-muted);
+}
+
+.empty svg {
+  width: 40px;
+  height: 40px;
+  color: var(--c-border-strong);
+}
+
+.empty .errorIcon {
+  color: var(--c-danger);
+}
+
+.title {
+  font-size: var(--fs-lg);
+}
+
+.empty p {
+  max-width: 48ch;
+}
+
+/* Skeleton */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding: var(--s-5);
+}
+
+.skel {
+  background: linear-gradient(90deg, #eceff4 0%, #f6f7fa 50%, #eceff4 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite;
+  border-radius: var(--r-sm);
+  height: 14px;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}

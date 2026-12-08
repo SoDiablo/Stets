@@ -1,0 +1,32 @@
+.alert {
+  display: flex;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+}
+
+.alert b {
+  display: block;
+}
+
+.success {
+  color: var(--c-success);
+  background: var(--c-success-bg);
+}
+.warning {
+  color: var(--c-warning);
+  background: var(--c-warning-bg);
+}
+.danger {
+  color: var(--c-danger);
+  background: var(--c-danger-bg);
+}
+.info {
+  color: var(--c-info);
+  background: var(--c-info-bg);
+}
+.neutral {
+  color: var(--c-neutral);
+  background: var(--c-neutral-bg);
+}

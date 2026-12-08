@@ -1,0 +1,28 @@
+.tabs {
+  display: flex;
+  gap: var(--s-5);
+  border-bottom: 1px solid var(--c-border);
+  padding: 0 var(--s-5);
+  overflow-x: auto;
+}
+
+.tab {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: var(--s-3) 0;
+  font-weight: 600;
+  color: var(--c-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.tab[aria-selected='true'] {
+  color: var(--c-navy-900);
+  border-color: var(--c-navy-900);
+}
+
+.tab:focus-visible {
+  outline-offset: -2px;
+}

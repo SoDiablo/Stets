@@ -1,0 +1,87 @@
+.card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+}
+
+.pad {
+  padding: var(--s-5);
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.head h2 {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+/* StatCard */
+.stat {
+  padding: var(--s-4) var(--s-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.ico {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-sm);
+  display: grid;
+  place-items: center;
+  margin-bottom: var(--s-2);
+}
+
+.ico svg {
+  width: 18px;
+  height: 18px;
+}
+
+.lbl {
+  font-size: var(--fs-sm);
+  color: var(--c-muted);
+  font-weight: 500;
+}
+
+.val {
+  font-size: var(--fs-3xl);
+  font-weight: 700;
+  color: var(--c-navy-900);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sub {
+  font-size: var(--fs-xs);
+  color: var(--c-muted);
+}
+
+.success {
+  color: var(--c-success);
+  background: var(--c-success-bg);
+}
+.warning {
+  color: var(--c-warning);
+  background: var(--c-warning-bg);
+}
+.danger {
+  color: var(--c-danger);
+  background: var(--c-danger-bg);
+}
+.info {
+  color: var(--c-info);
+  background: var(--c-info-bg);
+}
+.neutral {
+  color: var(--c-neutral);
+  background: var(--c-neutral-bg);
+}
