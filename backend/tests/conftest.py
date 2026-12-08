@@ -12,11 +12,13 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.core.database import CHARSET, COLLATION, build_url, create_db_engine
+from app.core.database import CHARSET, COLLATION, build_url, create_db_engine, get_db
+from app.main import app
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 _SAFE_DATABASE_NAME = re.compile(r"[A-Za-z0-9_]+")
@@ -97,3 +99,19 @@ def db_session(db_connection: Connection) -> Iterator[Session]:
         yield session
     finally:
         session.close()
+
+
+# --- API client --------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def client(db_session: Session) -> Iterator[TestClient]:
+    """API client on the test database (the request session is the test's `db_session`).
+
+    `https://` so the Secure session cookie is sent back like a browser would (D-11).
+    """
+    app.dependency_overrides[get_db] = lambda: db_session
+    try:
+        yield TestClient(app, base_url="https://testserver")
+    finally:
+        app.dependency_overrides.pop(get_db, None)
