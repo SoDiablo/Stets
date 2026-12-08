@@ -47,6 +47,9 @@ class Settings(BaseSettings):
 
     frontend_base_url: str = "http://localhost:5173"
 
+    # Password for the fictional demo users created by `python -m app.seed` (development only).
+    app_demo_password: SecretStr | None = None
+
     @property
     def cors_origins(self) -> list[str]:
         return [origin.strip() for origin in self.app_cors_origins.split(",") if origin.strip()]
