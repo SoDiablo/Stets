@@ -38,3 +38,7 @@ Thumbs.db
 
 # Private team planning guides (distributed separately, never committed)
 /TEAM_PRIVATE_GUIDES/
+
+# Local AI agent skills (installed per developer, not part of the project)
+/.agents/
+/skills-lock.json
