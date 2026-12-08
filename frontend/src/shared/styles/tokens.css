@@ -1,0 +1,61 @@
+/*
+ * Design tokens — copied exactly from TEAM_PRIVATE_GUIDES/docs/design-reference.html (§1).
+ * Owner: Kusai. Do not add colors or sizes in feature code; use these variables.
+ */
+:root {
+  /* Color — base */
+  --c-navy-900: #13254a; /* sidebar, primary button, headings */
+  --c-navy-800: #1b3260; /* sidebar hover */
+  --c-navy-700: #24407a; /* primary hover */
+  --c-navy-100: #e6ecf6; /* active nav pill on light, selected rows */
+  --c-canvas: #f3f5f9; /* page background */
+  --c-surface: #ffffff; /* cards, tables, forms */
+  --c-ink: #1a2233; /* body text */
+  --c-muted: #5b6577; /* secondary text */
+  --c-border: #dde2ea; /* borders, dividers */
+  --c-border-strong: #c3cad6;
+  /* Color — semantic (text / soft background) */
+  --c-success: #1d7a45;
+  --c-success-bg: #e3f4ea; /* Yeterli, Kullanıma Açık, Çözüldü, Aktif */
+  --c-warning: #9a5b00;
+  --c-warning-bg: #fdf0da; /* Düşük Stok, Bakım Yaklaşıyor, Orta, İncelemede */
+  --c-danger: #b42f25;
+  --c-danger-bg: #fbe4e1; /* Tükendi, Gecikmiş, Arızalı, Yüksek, Bakım Gecikti */
+  --c-info: #1f5fad;
+  --c-info-bg: #e2ecf9; /* Onarımda, Bakımda, bilgi */
+  --c-neutral: #4a5466;
+  --c-neutral-bg: #eceff4; /* Pasif, Kapandı, Kullanıma Kapalı, Düşük (öncelik) */
+  --c-turf: #2e8b57; /* pitch motif accent (login only) */
+  --c-focus: #3b82f6;
+  /* Typography */
+  --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 24px;
+  --fs-3xl: 30px;
+  --lh-tight: 1.25;
+  --lh-body: 1.5;
+  /* Spacing (4px grid) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  /* Radius — hierarchy, not one value for everything */
+  --r-sm: 6px; /* inputs, buttons, badges */
+  --r-md: 10px; /* cards, tables, modals */
+  --r-pill: 999px;
+  /* Elevation */
+  --shadow-card: 0 1px 2px rgba(19, 37, 74, 0.06);
+  --shadow-pop: 0 12px 32px rgba(19, 37, 74, 0.18);
+  /* Layout */
+  --sidebar-w: 232px;
+  --header-h: 60px;
+  --content-max: 1280px;
+}
