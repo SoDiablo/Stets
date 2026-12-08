@@ -4,7 +4,7 @@
 
 STETS is a web application for managing a single sports complex. It handles fields and facilities, sports equipment, stock and maintenance in one place, so these no longer need to be tracked on paper or in scattered spreadsheets. The user interface is in Turkish.
 
-> **Status:** Project preparation. No application code yet. The technology stack has not been finalized.
+> **Status:** Shared foundation under construction. The project skeleton runs; features are not implemented yet.
 
 ---
 
@@ -43,20 +43,82 @@ Staff and athletes who receive equipment are recorded as persons in the system b
 
 ## Technology
 
-To be decided. This section will list the frontend, backend, database and tooling once the stack is approved.
+| Layer | Technology |
+|---|---|
+| Frontend | React, TypeScript, Vite, React Router, TanStack Query, React Hook Form + Zod, Recharts |
+| Backend | Python, FastAPI, Pydantic, SQLAlchemy 2, Alembic, APScheduler |
+| Database | MySQL 8.4 (`utf8mb4`, `utf8mb4_turkish_ci`) |
+| Security | JWT session cookie, bcrypt password hashing |
+| Reports | ReportLab (PDF), openpyxl (Excel) |
+| Tooling | pytest, Vitest + React Testing Library, Ruff, ESLint + Prettier, GitHub Actions |
+
+API documentation (OpenAPI / Swagger UI) is served by the backend at `/api/docs`.
 
 ## Getting started
 
-Setup and run instructions will be added when the application skeleton is created.
+### Prerequisites
 
-<!--
-Planned sections:
-- Prerequisites
-- Installation
-- Environment variables (copy .env.example to .env)
-- Running the app
-- Running tests
--->
+| Tool | Version |
+|---|---|
+| Python | **3.12 or newer** (3.12 is the minimum; CI tests 3.12 and 3.14) |
+| Node.js | 24 LTS or newer (npm included) |
+| Docker Desktop / Docker Engine | with Docker Compose v2 — runs MySQL 8.4 and Mailpit |
+| Git | 2.23 or newer |
+
+Without Docker you may install MySQL 8.4 locally instead; create the `stets` and `stets_test` databases with `utf8mb4_turkish_ci` and a user matching `.env`.
+
+### 1. Configure the environment
+
+```bash
+cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
+```
+
+Edit `.env` and set your own `DB_PASSWORD` and `JWT_SECRET`. Never commit `.env`.
+
+### 2. Start MySQL and Mailpit
+
+```bash
+docker compose up -d
+docker compose ps             # mysql should become "healthy"
+```
+
+- MySQL listens on `127.0.0.1:3306` (databases `stets` and `stets_test`).
+- Mailpit catches development e-mail: SMTP `127.0.0.1:1025`, web UI http://localhost:8025.
+
+### 3. Backend
+
+```bash
+cd backend
+python -m venv .venv
+# Windows PowerShell:  .\.venv\Scripts\Activate.ps1
+# macOS / Linux:       source .venv/bin/activate
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload --port 8000
+```
+
+Check: http://localhost:8000/api/v1/health returns `{"status":"ok"}`; Swagger UI at http://localhost:8000/api/docs.
+
+### 4. Frontend
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173. Requests to `/api` are proxied to the backend on port 8000.
+
+### Running checks
+
+| | Backend (`backend/`, venv active) | Frontend (`frontend/`) |
+|---|---|---|
+| Lint | `ruff check .` | `npm run lint` |
+| Format | `ruff format .` | `npm run format` |
+| Type check | — | `npm run typecheck` |
+| Tests | `pytest` | `npm test` |
+| Build | — | `npm run build` |
+
+CI runs all of these on every Pull Request.
 
 ## Contributing (team members)
 
@@ -69,7 +131,7 @@ Planned sections:
   | Hussam | `feature/hussam-alsharif-assignments` |
   | Hilana | `feature/hilananassar-facilities` |
 
-- Open a Pull Request to `main`. The repository owner reviews and merges.
+- Open a Pull Request to `main`. CI must pass; the repository owner reviews and merges (merge commits, so every member's commits stay attributed).
 - No direct pushes to `main` and no force pushes.
 - Never commit `.env` files, credentials or local planning folders. `.gitignore` already excludes them.
 
