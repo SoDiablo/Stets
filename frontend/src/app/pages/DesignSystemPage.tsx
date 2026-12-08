@@ -4,6 +4,7 @@
  * Sample people are fictional (D-23).
  */
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import {
   alertTypeLabel,
   alertTypeTone,
@@ -35,7 +36,7 @@ import { Card, StatCard } from '../../shared/ui/Card'
 import { DateInput, Field, Input, Select, Stepper, Switch, Textarea } from '../../shared/ui/Field'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { ConfirmDialog, Modal } from '../../shared/ui/Modal'
-import { PageHeader } from '../../shared/ui/PageHeader'
+import { Page } from '../../shared/ui/Page'
 import {
   EmptyState,
   ErrorState,
@@ -163,6 +164,9 @@ export function DesignSystemPage() {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
   const [search, setSearch] = useState('')
+  // ?genislik=genis shows the wide page layout (kept in the URL so it can be linked).
+  const [searchParams, setSearchParams] = useSearchParams()
+  const wide = searchParams.get('genislik') === 'genis'
 
   const columns: Column<DemoUser>[] = [
     { key: 'name', header: 'Ad Soyad', render: (u) => <CellText main={u.name} /> },
@@ -198,12 +202,43 @@ export function DesignSystemPage() {
     },
   ]
 
+  const widthSwitch = (
+    <div className={styles.row} role="group" aria-label="Sayfa genişliği">
+      <Button
+        variant={wide ? 'secondary' : 'primary'}
+        aria-pressed={!wide}
+        onClick={() => setSearchParams({}, { replace: true })}
+      >
+        Varsayılan (1280 px)
+      </Button>
+      <Button
+        variant={wide ? 'primary' : 'secondary'}
+        aria-pressed={wide}
+        onClick={() => setSearchParams({ genislik: 'genis' }, { replace: true })}
+      >
+        Geniş
+      </Button>
+    </div>
+  )
+
   return (
-    <>
-      <PageHeader
-        title="Tasarım Sistemi"
-        breadcrumb={[{ label: 'Geliştirici' }, { label: 'Bileşenler' }]}
-      />
+    <Page
+      title="Tasarım Sistemi"
+      breadcrumb={[{ label: 'Geliştirici' }, { label: 'Bileşenler' }]}
+      actions={widthSwitch}
+      wide={wide}
+    >
+      <section className={styles.section}>
+        <h2>Sayfa genişliği</h2>
+        <Card padded>
+          <p className={styles.note}>
+            Varsayılan: içerik ortalanır, en fazla 1280 px. Geniş (<code>{'<Page wide>'}</code>):
+            kenar çubuğundan sağ kenara kadar tüm genişlik, aynı kenar boşluğuyla. Çok sütunlu liste
+            ve tablo sayfaları (stok, zimmet, raporlar) geniş kullanabilir; diğer tüm sayfalar
+            varsayılanı kullanır. Şu an: <b>{wide ? 'Geniş' : 'Varsayılan'}</b>.
+          </p>
+        </Card>
+      </section>
 
       <section className={styles.section}>
         <h2>Marka</h2>
@@ -522,6 +557,6 @@ export function DesignSystemPage() {
           </Select>
         </Field>
       </Modal>
-    </>
+    </Page>
   )
 }

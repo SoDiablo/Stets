@@ -163,11 +163,14 @@ Frontend building blocks (use these; ask the repository owner before adding vari
 
 | Need | Use |
 |---|---|
+| Page layout (breadcrumb, title, action, content) | `<Page>` from `src/shared/ui/Page.tsx` — content is centered, max 1280 px; `<Page wide>` uses the full width |
 | Buttons, fields, table, tabs, modal, toast, badges, empty/error/loading states | `src/shared/ui/` — all of them are shown at http://localhost:5173/tasarim (development only) |
 | Turkish labels and badge colors for enum codes | `src/shared/labels/tr.ts` |
 | API calls | `api.get / post / patch` from `src/shared/api/client.ts` (errors arrive as `ApiError`) |
 | Current user and role checks | `useAuth()`, `usePermission()` from `src/shared/hooks/useAuth.ts` |
 | Numbers and dates | `formatNumber`, `formatDate`, `formatDateTime` from `src/shared/format.ts` |
+
+List and table pages with many columns (stock, assignments, reports) can use `wide`; all other pages use the default.
 
 Frontend — `mockApi` from `src/test/api-mock.ts` replaces `fetch` for one test:
 
