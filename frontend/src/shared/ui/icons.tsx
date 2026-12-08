@@ -30,14 +30,6 @@ function icon(paths: ReactNode, defaultStroke = 2) {
   return Icon
 }
 
-/** Brand: running figure. */
-export const RunnerIcon = icon(
-  <>
-    <circle cx="14" cy="4" r="2" />
-    <path d="M6 21l3-6 3 2v4M9 15l2-6 4 3 3-1M11 9l-4 1-2 3" />
-  </>,
-)
-
 // Sidebar (stroke 1.8 in the reference)
 export const HomeIcon = icon(
   <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,

@@ -29,6 +29,7 @@ import {
   type RoleName,
 } from '../../shared/labels/tr'
 import { Badge } from '../../shared/ui/Badge'
+import { StetsMark } from '../../shared/ui/Logo'
 import { Button, IconButton } from '../../shared/ui/Button'
 import { Card, StatCard } from '../../shared/ui/Card'
 import { DateInput, Field, Input, Select, Stepper, Switch, Textarea } from '../../shared/ui/Field'
@@ -205,19 +206,58 @@ export function DesignSystemPage() {
       />
 
       <section className={styles.section}>
+        <h2>Marka</h2>
+        <Card padded>
+          <div className={styles.brandGrid}>
+            <div className={styles.brandPanel}>
+              <StetsMark size={48} />
+              <p className={styles.brandWord}>STETS</p>
+              <p className={styles.brandTag}>
+                Spor Tesisi ve Ekipman Takip Sistemi. Daha düzenli tesisler, daha verimli spor.
+              </p>
+            </div>
+            <div className={styles.stack}>
+              <div className={styles.row}>
+                <StetsMark size={96} title="STETS işareti" />
+                <StetsMark size={48} />
+                <StetsMark size={32} />
+                <StetsMark size={16} />
+              </div>
+              <p className={styles.note}>
+                Altıgen (cıvata somunu, top dikişi) içinde forma numarası tarzında pahlı "S". Giriş
+                panelinde 48 px, kenar çubuğunda 30 px, sekme simgesinde (favicon.svg) aynı çizim.
+              </p>
+            </div>
+          </div>
+        </Card>
+      </section>
+
+      <section className={styles.section}>
         <h2>Butonlar</h2>
         <Card padded>
-          <div className={styles.row}>
-            <Button icon={<PlusIcon />}>Yeni Ürün Ekle</Button>
-            <Button variant="secondary">Vazgeç</Button>
-            <Button variant="ghost">Tümünü Gör</Button>
-            <Button variant="danger">Pasife Al</Button>
-            <Button busy busyText="Kaydediliyor…">
-              Kaydet
-            </Button>
-            <IconButton label="Düzenle">
-              <EditIcon />
-            </IconButton>
+          <div className={styles.stack}>
+            <div className={styles.row}>
+              <Button icon={<PlusIcon />}>Yeni Ürün Ekle</Button>
+              <Button variant="secondary">Vazgeç</Button>
+              <Button variant="ghost">Tümünü Gör</Button>
+              <Button variant="danger">Pasife Al</Button>
+              <IconButton label="Düzenle">
+                <EditIcon />
+              </IconButton>
+            </div>
+            <div className={styles.row}>
+              <Button busy busyText="Kaydediliyor…">
+                Kaydet
+              </Button>
+              <Button disabled>Kaydet</Button>
+              <Button variant="secondary" disabled>
+                Vazgeç
+              </Button>
+              <Button size="lg">Giriş Yap</Button>
+              <Button size="lg" busy busyText="Giriş yapılıyor…">
+                Giriş Yap
+              </Button>
+            </div>
           </div>
         </Card>
       </section>
@@ -267,6 +307,9 @@ export function DesignSystemPage() {
               hint="Hasarlı iade otomatik arıza kaydı açar; stoğa eklenmez (BR-08)."
             >
               <Textarea defaultValue="Dikiş yerinden patlamış." />
+            </Field>
+            <Field label="Seri numarası" hint="Sayımlı üründe kullanılmaz.">
+              <Input disabled placeholder="Sayımlı ürün" />
             </Field>
           </div>
         </Card>

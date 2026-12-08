@@ -30,6 +30,14 @@ describe('Button', () => {
     expect(button).toBeDisabled()
     expect(button).toHaveAttribute('aria-busy', 'true')
     expect(onClick).not.toHaveBeenCalled()
+    // A spinner shows progress; it is hidden from screen readers (the text says it).
+    expect(button.querySelector('[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  it('has a large size for the login form', () => {
+    render(<Button size="lg">Giriş Yap</Button>)
+
+    expect(screen.getByRole('button', { name: 'Giriş Yap' }).className).toMatch(/lg/)
   })
 
   it('applies the variant', () => {

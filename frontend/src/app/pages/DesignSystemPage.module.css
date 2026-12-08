@@ -25,6 +25,51 @@
   width: 140px;
 }
 
+.brandGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-6);
+  align-items: center;
+}
+
+.brandPanel {
+  border-radius: var(--r-md);
+  padding: var(--s-6);
+  color: var(--c-on-navy);
+  background:
+    linear-gradient(rgb(127 163 214 / 0.13) 1px, transparent 1px) 0 0 / 80px 80px,
+    linear-gradient(90deg, rgb(127 163 214 / 0.13) 1px, transparent 1px) 0 0 / 80px 80px,
+    linear-gradient(rgb(127 163 214 / 0.06) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, rgb(127 163 214 / 0.06) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(160deg, var(--c-navy-800), var(--c-navy-900) 45%, var(--c-navy-950));
+}
+
+.brandWord {
+  margin-top: var(--s-6);
+  font-size: 48px;
+  font-weight: var(--fw-display);
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+}
+
+.brandTag {
+  margin-top: var(--s-2);
+  color: var(--c-on-navy-muted);
+  max-width: 32ch;
+}
+
+.note {
+  font-size: var(--fs-sm);
+  color: var(--c-muted);
+  max-width: 52ch;
+}
+
+@media (max-width: 900px) {
+  .brandGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .formGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
