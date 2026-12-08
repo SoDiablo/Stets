@@ -1,0 +1,15 @@
+# Normalize line endings in the repository; the team works on Windows, macOS and Linux.
+* text=auto eol=lf
+
+# Shell scripts run inside Linux containers and must keep LF endings.
+*.sh text eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.ico binary
+*.ttf binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+*.xlsx binary
