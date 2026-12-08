@@ -1,0 +1,3 @@
+# Internal application: no page should be indexed.
+User-agent: *
+Disallow: /

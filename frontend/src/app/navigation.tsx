@@ -1,0 +1,39 @@
+import type { ComponentType, SVGProps } from 'react'
+import type { PageKey } from '../shared/permissions'
+import {
+  BoxIcon,
+  CalendarIcon,
+  ChartIcon,
+  ClipboardIcon,
+  FieldIcon,
+  HomeIcon,
+  SettingsIcon,
+  UsersIcon,
+  WrenchIcon,
+} from '../shared/ui/icons'
+
+export interface NavItem {
+  page: PageKey
+  label: string
+  path: string
+  icon: ComponentType<SVGProps<SVGSVGElement>>
+}
+
+/** Sidebar items exactly as the wireframes (design reference §3); "Ayarlar" sits at the bottom. */
+export const MAIN_NAV: readonly NavItem[] = [
+  { page: 'dashboard', label: 'Dashboard', path: '/', icon: HomeIcon },
+  { page: 'stok', label: 'Stok Yönetimi', path: '/stok', icon: BoxIcon },
+  { page: 'zimmet', label: 'Zimmet / İade', path: '/zimmet', icon: ClipboardIcon },
+  { page: 'sahalar', label: 'Saha Yönetimi', path: '/sahalar', icon: FieldIcon },
+  { page: 'bakim', label: 'Bakım & Onarım', path: '/bakim', icon: CalendarIcon },
+  { page: 'arizalar', label: 'Arıza Takibi', path: '/arizalar', icon: WrenchIcon },
+  { page: 'raporlar', label: 'Raporlar', path: '/raporlar', icon: ChartIcon },
+  { page: 'kullanicilar', label: 'Kullanıcı Yönetimi', path: '/kullanicilar', icon: UsersIcon },
+]
+
+export const SETTINGS_NAV: NavItem = {
+  page: 'ayarlar',
+  label: 'Ayarlar',
+  path: '/ayarlar',
+  icon: SettingsIcon,
+}
