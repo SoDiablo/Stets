@@ -109,6 +109,7 @@ export function LoginPage() {
 
         <Field label="E-posta adresi" error={errors.email?.message}>
           <Input
+            className={styles.control}
             type="email"
             autoComplete="username"
             placeholder="ornek@stets.local"
@@ -119,6 +120,7 @@ export function LoginPage() {
         <Field label="Parola" error={errors.password?.message}>
           <div className={styles.pw}>
             <Input
+              className={styles.control}
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               {...register('password')}
@@ -141,7 +143,7 @@ export function LoginPage() {
           </Link>
         </div>
 
-        <Button type="submit" block busy={isSubmitting} busyText="Giriş yapılıyor…">
+        <Button type="submit" size="lg" block busy={isSubmitting} busyText="Giriş yapılıyor…">
           Giriş Yap
         </Button>
 

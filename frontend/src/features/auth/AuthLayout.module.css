@@ -1,116 +1,208 @@
-/* Login and password-reset pages (outside the shell). Design reference §4 "LOGIN". */
+/* Login and password-reset pages (outside the shell): "Pafta" brand panel + form. */
 .login {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
   min-height: 100vh;
   min-height: 100dvh;
-  background: #fff;
+  background: var(--c-surface);
 }
 
-.pitch {
+/* ---------- Brand panel: technical site plan on a two-level grid ---------- */
+.brand {
   position: relative;
-  background: var(--c-navy-900);
-  color: #fff;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: var(--s-10);
   overflow: hidden;
   isolation: isolate;
-}
-
-/* Pitch-line motif: the one distinctive element of the system. */
-.pitch::before {
-  content: '';
-  position: absolute;
-  inset: 28px;
-  border: 2px solid rgba(255, 255, 255, 0.14);
-  border-radius: 4px;
-  z-index: -1;
+  color: var(--c-on-navy);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: var(--s-10) 48px 44px;
   background:
-    radial-gradient(
-      circle at 50% 50%,
-      transparent 58px,
-      rgba(255, 255, 255, 0.14) 59px 61px,
-      transparent 62px
-    ),
-    linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.14)) 50% 0 / 2px 100% no-repeat,
-    repeating-linear-gradient(
-      90deg,
-      rgba(46, 139, 87, 0.22) 0 48px,
-      rgba(46, 139, 87, 0.12) 48px 96px
-    );
+    radial-gradient(70% 55% at 50% 45%, rgb(127 163 214 / 0.2), transparent 70%),
+    linear-gradient(rgb(127 163 214 / 0.13) 1px, transparent 1px) 0 0 / 80px 80px,
+    linear-gradient(90deg, rgb(127 163 214 / 0.13) 1px, transparent 1px) 0 0 / 80px 80px,
+    linear-gradient(rgb(127 163 214 / 0.06) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, rgb(127 163 214 / 0.06) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(160deg, var(--c-navy-800) 0%, var(--c-navy-900) 45%, var(--c-navy-950) 100%);
 }
 
-.pitch::after {
+/* Vignette: light falls on the plan, edges recede. */
+.brand::before {
   content: '';
   position: absolute;
-  left: 28px;
-  top: 50%;
-  width: 70px;
-  height: 150px;
-  transform: translateY(-50%);
-  border: 2px solid rgba(255, 255, 255, 0.14);
-  border-left: 0;
+  inset: 0;
   z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 40%, transparent 55%, rgb(5 12 30 / 0.55) 100%);
 }
 
-.brandMark {
-  display: flex;
-  padding: 0 0 var(--s-3);
+/* Corner registration marks of a drawing sheet. */
+.reg {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 0 solid rgb(157 184 224 / 0.55);
+}
+.tl {
+  top: 20px;
+  left: 20px;
+  border-width: 1.5px 0 0 1.5px;
+}
+.tr {
+  top: 20px;
+  right: 20px;
+  border-width: 1.5px 1.5px 0 0;
+}
+.bl {
+  bottom: 20px;
+  left: 20px;
+  border-width: 0 0 1.5px 1.5px;
+}
+.br {
+  bottom: 20px;
+  right: 20px;
+  border-width: 0 1.5px 1.5px 0;
 }
 
-.brandMark svg {
-  width: 26px;
-  height: 26px;
+.mark {
+  display: block;
 }
 
-.pitch h1 {
-  color: #fff;
-  font-size: 44px;
-  letter-spacing: -0.02em;
+.plan {
+  align-self: center;
+  justify-self: center;
+  width: min(100%, 560px);
+  height: auto;
+  margin: var(--s-2) 0 var(--s-6);
+  animation: plan-rise 0.8s var(--ease-out) both;
 }
 
-.pitch p {
-  margin: var(--s-2) 0 0;
-  color: #c9d3e6;
+@keyframes plan-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.plan [data-part='turf'] {
+  fill: rgb(46 139 87 / 0.16);
+}
+.plan [data-part='lines'] {
+  fill: none;
+  stroke: var(--c-plan-line);
+  stroke-width: 1.6;
+}
+.plan [data-part='spot'] {
+  fill: var(--c-plan-line);
+}
+.plan [data-part='dimensions'] {
+  fill: none;
+  stroke: rgb(157 184 224 / 0.7);
+  stroke-width: 1;
+}
+.plan [data-part='label-bg'] {
+  fill: var(--c-navy-900);
+}
+.plan text {
+  fill: #b9cdea;
+  font: 600 12px var(--font);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.word {
+  color: var(--c-on-navy);
+  font-size: var(--fs-display);
+  font-weight: var(--fw-display);
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+}
+
+.tag {
+  margin-top: 14px;
+  font-size: 18px;
+  line-height: 1.45;
+  color: var(--c-on-navy-muted);
   max-width: 32ch;
 }
 
+.points {
+  list-style: none;
+  margin: var(--s-6) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.points li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 12.5px;
+  color: #e3eaf6;
+  padding: 6px 11px 6px 9px;
+  border: 1px solid rgb(157 184 224 / 0.35);
+  border-radius: var(--r-pill);
+  background: rgb(11 23 51 / 0.45);
+}
+
+.points svg {
+  width: 16px;
+  height: 16px;
+  color: var(--c-plan-line);
+  flex: none;
+}
+
+/* ---------- Form side ---------- */
 .panel {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: var(--s-4);
   padding: var(--s-10);
-  max-width: 440px;
+}
+
+.panel > * {
   width: 100%;
+  max-width: 380px;
   margin: 0 auto;
 }
 
-.panel h2 {
-  font-size: var(--fs-2xl);
-}
-
-.lead {
-  color: var(--c-muted);
-  margin: -8px 0 var(--s-2);
-}
-
-/* The reference's 720 px container breakpoint = its 768 px preview frame minus 2 × 24 px. */
+/* Tablet and phone: the panel becomes a compact band above the form. */
 @media (max-width: 768px) {
   .login {
     grid-template-columns: 1fr;
     grid-template-rows: auto 1fr;
   }
 
-  .pitch {
-    min-height: 200px;
+  .brand {
     padding: var(--s-6);
+    grid-template-rows: auto auto;
+    min-height: 236px;
   }
 
-  .pitch h1 {
-    font-size: 32px;
+  .plan {
+    position: absolute;
+    right: -40px;
+    top: 14px;
+    width: 260px;
+    margin: 0;
+    opacity: 0.55;
+  }
+
+  .word {
+    font-size: 44px;
+    margin-top: 56px;
+  }
+
+  .tag {
+    font-size: var(--fs-md);
+    margin-top: var(--s-2);
+    max-width: 26ch;
+  }
+
+  .points,
+  .reg {
+    display: none;
   }
 
   .panel {

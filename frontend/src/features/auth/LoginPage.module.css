@@ -1,16 +1,24 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--s-4);
+  gap: 18px;
 }
 
 .form h2 {
   font-size: var(--fs-2xl);
+  letter-spacing: -0.015em;
 }
 
 .lead {
   color: var(--c-muted);
-  margin: -8px 0 var(--s-2);
+  margin: -10px 0 var(--s-1);
+}
+
+/* Large controls on the login form only (the shell keeps 38/40 px). */
+.control {
+  height: var(--control-h-lg);
+  padding: 0 14px;
+  border-radius: var(--r-control-lg);
 }
 
 .pw {
@@ -18,13 +26,13 @@
 }
 
 .pw input {
-  padding-right: 44px;
+  padding-right: 46px;
 }
 
 .pw .toggle {
   position: absolute;
-  right: 4px;
-  top: 4px;
+  right: 6px;
+  top: 6px;
 }
 
 .between {
@@ -40,8 +48,10 @@
   font-weight: 600;
   font-size: var(--fs-sm);
   text-decoration: none;
+  border-radius: 2px;
 }
 
 .link:hover {
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
