@@ -1,14 +1,17 @@
-import { Card } from '../../shared/ui/Card'
-import { Page } from '../../shared/ui/Page'
-import type { Crumb } from '../../shared/ui/PageHeader'
-import { EmptyState } from '../../shared/ui/States'
+import { Card } from './Card'
+import { Page } from './Page'
+import type { Crumb } from './PageHeader'
+import { EmptyState } from './States'
 
 export interface PlaceholderPageProps {
   title: string
   breadcrumb?: readonly Crumb[]
 }
 
-/** Empty page for a route whose screen arrives in Milestone 2 (replaced by the owner). */
+/**
+ * Temporary content of a screen that arrives in Milestone 2. The owner replaces it with the real
+ * screen (keep using <Page> for the title, breadcrumb and action).
+ */
 export function PlaceholderPage({ title, breadcrumb }: PlaceholderPageProps) {
   return (
     <Page title={title} breadcrumb={breadcrumb}>

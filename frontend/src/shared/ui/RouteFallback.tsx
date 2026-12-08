@@ -1,4 +1,4 @@
-import { Skeleton } from '../../shared/ui/States'
+import { Skeleton } from './States'
 
 /** Shown while a lazily loaded page's code arrives (also on the very first load). */
 export function RouteFallback() {

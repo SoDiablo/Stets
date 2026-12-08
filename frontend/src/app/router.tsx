@@ -1,53 +1,53 @@
-import { createBrowserRouter, type RouteObject } from 'react-router'
+import { createBrowserRouter, Outlet, type RouteObject } from 'react-router'
+import { assignmentsRoutes } from '../features/assignments/routes'
 import { LoginPage } from '../features/auth/LoginPage'
+import { dashboardRoutes } from '../features/dashboard/routes'
+import { facilitiesRoutes } from '../features/facilities/routes'
+import { faultsRoutes } from '../features/faults/routes'
+import { inventoryRoutes } from '../features/inventory/routes'
+import { maintenanceRoutes } from '../features/maintenance/routes'
+import { reportsRoutes } from '../features/reports/routes'
+import { settingsRoutes } from '../features/settings/routes'
+import { usersRoutes } from '../features/users/routes'
 import type { PageKey } from '../shared/permissions'
-import type { Crumb } from '../shared/ui/PageHeader'
+import { lazyPage } from '../shared/routing'
+import { RouteFallback } from '../shared/ui/RouteFallback'
 import { AppLayout } from './AppLayout'
 import { RequireAuth, RequireRole } from './guards'
 import { NotFoundPage } from './pages/NotFoundPage'
-import { PlaceholderPage } from './pages/PlaceholderPage'
-import { RouteFallback } from './pages/RouteFallback'
 
-interface PageRoute {
-  path: string
+interface Area {
+  /** URL segment; null = the dashboard at "/". */
+  path: string | null
   page: PageKey
-  title: string
-  breadcrumb?: readonly Crumb[]
+  routes: RouteObject[]
 }
 
 /**
- * Authenticated pages (system-architecture §6). Each is a placeholder until its owner's screen
- * replaces it in M2; owners register their screens here through M1-KUS-07's skeletons.
+ * Every area of the app (system-architecture §6) and its owner's route list
+ * (`features/<area>/routes.ts`). The role check for the whole area happens here; owners add their
+ * pages and sub-pages only in their own folder and never edit this file (M1-KUS-07).
  */
-const PAGES: readonly PageRoute[] = [
-  { path: '/', page: 'dashboard', title: 'Genel Bakış' },
-  {
-    path: '/stok',
-    page: 'stok',
-    title: 'Ürün / Stok Listesi',
-    breadcrumb: [{ label: 'Stok Yönetimi' }, { label: 'Ürün Listesi' }],
-  },
-  { path: '/zimmet', page: 'zimmet', title: 'Zimmet / İade' },
-  { path: '/sahalar', page: 'sahalar', title: 'Saha Yönetimi' },
-  { path: '/bakim', page: 'bakim', title: 'Bakım & Onarım' },
-  { path: '/arizalar', page: 'arizalar', title: 'Arıza Takibi' },
-  { path: '/raporlar', page: 'raporlar', title: 'Raporlar' },
-  {
-    path: '/kullanicilar',
-    page: 'kullanicilar',
-    title: 'Kullanıcı Yönetimi',
-    breadcrumb: [{ label: 'Kullanıcı Yönetimi' }],
-  },
-  { path: '/ayarlar', page: 'ayarlar', title: 'Ayarlar' },
+const AREAS: readonly Area[] = [
+  { path: null, page: 'dashboard', routes: dashboardRoutes }, // Kusai
+  { path: 'stok', page: 'stok', routes: inventoryRoutes }, // Lina
+  { path: 'zimmet', page: 'zimmet', routes: assignmentsRoutes }, // Hussam
+  { path: 'sahalar', page: 'sahalar', routes: facilitiesRoutes }, // Hilana
+  { path: 'bakim', page: 'bakim', routes: maintenanceRoutes }, // Hilana
+  { path: 'arizalar', page: 'arizalar', routes: faultsRoutes }, // Hilana
+  { path: 'raporlar', page: 'raporlar', routes: reportsRoutes }, // Kusai
+  { path: 'kullanicilar', page: 'kullanicilar', routes: usersRoutes }, // Kusai
+  { path: 'ayarlar', page: 'ayarlar', routes: settingsRoutes }, // Kusai
 ]
 
-const pageRoutes: RouteObject[] = PAGES.map(({ path, page, title, breadcrumb }) => ({
-  ...(path === '/' ? { index: true } : { path }),
+const areaRoutes: RouteObject[] = AREAS.map(({ path, page, routes }) => ({
+  ...(path ? { path } : {}),
   element: (
     <RequireRole page={page}>
-      <PlaceholderPage title={title} breadcrumb={breadcrumb} />
+      <Outlet />
     </RequireRole>
   ),
+  children: routes,
 }))
 
 // Component gallery for comparing with the design reference; development builds only.
@@ -55,10 +55,7 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
   ? [
       {
         path: '/tasarim',
-        HydrateFallback: RouteFallback,
-        lazy: async () => ({
-          Component: (await import('./pages/DesignSystemPage')).DesignSystemPage,
-        }),
+        ...lazyPage(() => import('./pages/DesignSystemPage').then((m) => m.DesignSystemPage)),
       },
     ]
   : []
@@ -67,17 +64,17 @@ export const routes: RouteObject[] = [
   { path: '/giris', element: <LoginPage /> },
   {
     path: '/parola-sifirla',
-    HydrateFallback: RouteFallback,
-    lazy: async () => ({
-      Component: (await import('../features/auth/PasswordResetPage')).PasswordResetPage,
-    }),
+    ...lazyPage(() =>
+      import('../features/auth/PasswordResetPage').then((m) => m.PasswordResetPage),
+    ),
   },
   {
     element: <RequireAuth />,
+    HydrateFallback: RouteFallback,
     children: [
       {
         element: <AppLayout />,
-        children: [...pageRoutes, ...devRoutes, { path: '*', element: <NotFoundPage /> }],
+        children: [...areaRoutes, ...devRoutes, { path: '*', element: <NotFoundPage /> }],
       },
     ],
   },
