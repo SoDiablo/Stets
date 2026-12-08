@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Any
 
 import sqlalchemy as sa
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import MYSQL_TABLE_OPTIONS, Base, IdType, enum_type, restrict_fk
 
@@ -62,6 +62,9 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime, nullable=False, server_default=sa.func.current_timestamp()
     )
+
+    # ORM-only (no schema change): the role is loaded together with the user.
+    role: Mapped[Role] = relationship(lazy="joined", innerjoin=True)
 
 
 class Alert(Base):

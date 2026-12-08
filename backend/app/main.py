@@ -14,6 +14,9 @@ from app.core import scheduler
 from app.core.audit import ClientIpMiddleware
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
+from app.core.logging_config import configure_logging
+from app.core.security import SessionRefreshMiddleware
+from app.modules.auth.router import router as auth_router
 
 API_PREFIX = "/api/v1"
 
@@ -32,6 +35,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    configure_logging()
 
     app = FastAPI(
         title="STETS API",
@@ -44,6 +48,7 @@ def create_app() -> FastAPI:
     )
 
     register_exception_handlers(app)
+    app.add_middleware(SessionRefreshMiddleware)
     app.add_middleware(ClientIpMiddleware)
     app.add_middleware(
         CORSMiddleware,
@@ -61,6 +66,8 @@ def create_app() -> FastAPI:
     )
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    app.include_router(auth_router, prefix=API_PREFIX)
 
     return app
 
