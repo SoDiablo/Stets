@@ -67,13 +67,24 @@ API documentation (OpenAPI / Swagger UI) is served by the backend at `/api/docs`
 
 Without Docker you may install MySQL 8.4 locally instead; create the `stets` and `stets_test` databases with `utf8mb4_turkish_ci` and a user matching `.env`.
 
+All commands below start in the **repository root** (the `Stets` folder) unless a step says otherwise.
+
+### 0. Get the code
+
+```bash
+git clone https://github.com/SoDiablo/Stets.git
+cd Stets
+```
+
+You are now on `main`. Team members create their own branch from it (see [Contributing](#contributing-team-members)).
+
 ### 1. Configure the environment
 
 ```bash
 cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
 ```
 
-Edit `.env` and set your own `DB_PASSWORD`, `JWT_SECRET` and `APP_DEMO_PASSWORD` (password of the demo accounts, at least 8 characters). Never commit `.env`.
+Edit `.env` and set your own `DB_PASSWORD`, `JWT_SECRET` (a long random text) and `APP_DEMO_PASSWORD` (password of the demo accounts, at least 8 characters). Do this **before** the first `docker compose up`: MySQL stores the password when it creates its data the first time. Never commit `.env`.
 
 ### 2. Start MySQL and Mailpit
 
@@ -85,20 +96,23 @@ docker compose ps             # mysql should become "healthy"
 - MySQL listens on `127.0.0.1:3306` (databases `stets` and `stets_test`).
 - Mailpit catches development e-mail: SMTP `127.0.0.1:1025`, web UI http://localhost:8025.
 
-### 3. Backend
+### 3. Backend (first terminal)
 
 ```bash
 cd backend
-python -m venv .venv
-# Windows PowerShell:  .\.venv\Scripts\Activate.ps1
-# macOS / Linux:       source .venv/bin/activate
+python -m venv .venv          # Windows without "python" on PATH: py -3.12 -m venv .venv
+# Activate the virtual environment — again in every new terminal before backend commands:
+#   Windows PowerShell:  .\.venv\Scripts\Activate.ps1
+#   macOS / Linux:       source .venv/bin/activate
 pip install -r requirements-dev.txt
 alembic upgrade head          # create / update the database schema
 python -m app.seed            # demo users and categories (safe to run again)
 uvicorn app.main:app --reload --port 8000
 ```
 
-Check: http://localhost:8000/api/v1/health returns `{"status":"ok"}`; Swagger UI at http://localhost:8000/api/docs.
+If PowerShell refuses to run `Activate.ps1` ("running scripts is disabled"), allow scripts for your user once and try again: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+The server keeps this terminal busy. Check: http://localhost:8000/api/v1/health returns `{"status":"ok"}`; Swagger UI at http://localhost:8000/api/docs.
 
 Demo accounts (fictional, development only; password = your `APP_DEMO_PASSWORD`):
 
@@ -108,7 +122,7 @@ Demo accounts (fictional, development only; password = your `APP_DEMO_PASSWORD`)
 | Depo Sorumlusu | `depo@stets.local` |
 | Teknik Personel | `teknik@stets.local` |
 
-### 4. Frontend
+### 4. Frontend (second terminal, from the repository root)
 
 ```bash
 cd frontend
@@ -116,7 +130,16 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173. Requests to `/api` are proxied to the backend on port 8000.
+Open http://localhost:5173 and log in with a demo account. Requests to `/api` are proxied to the backend on port 8000, so the backend from step 3 must be running.
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `Access denied for user 'stets_app'` after changing `DB_PASSWORD` | MySQL kept the password from its first start. Reset the local database (this deletes its data): `docker compose down -v`, then `docker compose up -d`, `alembic upgrade head`, `python -m app.seed`. |
+| `docker compose up` fails: port 3306 (or 1025/8025) already in use | Another MySQL or Mailpit is running. Stop it, or set another `DB_PORT` in `.env` (the backend reads the same value). |
+| Backend tests fail to connect | Docker must be running (`docker compose ps` shows mysql "healthy"). |
+| `npm run dev` page shows errors for `/api` | Start the backend first (step 3). |
 
 ### Running checks
 
@@ -191,6 +214,18 @@ mockApi({
   | Lina | `feature/linassar-inventory` |
   | Hussam | `feature/hussam-alsharif-assignments` |
   | Hilana | `feature/hilananassar-facilities` |
+
+  Create it once from the latest `main`: `git switch main`, `git pull`, `git switch -c <your-branch>`, `git push -u origin <your-branch>`. Later, bring in new work from `main` with `git pull --no-rebase origin main`.
+
+- Each module already exists as an empty skeleton that is registered in the app. Work only in your own folders:
+
+  | Member | Backend | Frontend |
+  |---|---|---|
+  | Lina | `backend/app/modules/inventory/`, `backend/tests/inventory/` | `frontend/src/features/inventory/` |
+  | Hussam | `backend/app/modules/assignments/`, `backend/tests/assignments/` | `frontend/src/features/assignments/` |
+  | Hilana | `backend/app/modules/facilities/`, `backend/tests/facilities/` | `frontend/src/features/facilities/`, `maintenance/`, `faults/` |
+
+  Endpoints go in your `router.py`, rules in `service.py`, queries in `repository.py`, request/response models in `schemas.py`, scheduled jobs in `jobs.py`. Pages and sub-pages go in your feature folder's `routes.ts`. Shared files (`backend/app/main.py`, `backend/app/core/`, `backend/app/models/`, `backend/migrations/`, `backend/tests/conftest.py`, `frontend/src/app/`, `frontend/src/shared/`, dependency and config files) change only through the repository owner.
 
 - Open a Pull Request to `main`. CI must pass; the repository owner reviews and merges (merge commits, so every member's commits stay attributed).
 - No direct pushes to `main` and no force pushes.
