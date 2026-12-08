@@ -5,6 +5,7 @@ import { api } from '../shared/api/client'
 import type { RoleName } from '../shared/labels/tr'
 import { apiError, mockApi } from '../test/api-mock'
 import { App } from './App'
+import { MAIN_NAV, SETTINGS_NAV } from './navigation'
 
 const ROLE_IDS: Record<RoleName, number> = { YONETICI: 1, DEPO_SORUMLUSU: 2, TEKNIK_PERSONEL: 3 }
 const NAMES: Record<RoleName, string> = {
@@ -192,6 +193,52 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sayfa bulunamadı' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Sayfalar' })).toBeInTheDocument()
+  })
+})
+
+describe('module pages (M1-KUS-07)', () => {
+  const AREA_PAGES: [string, string][] = [
+    ['/', 'Genel Bakış'],
+    ['/stok', 'Ürün / Stok Listesi'],
+    ['/zimmet', 'Zimmet / İade'],
+    ['/sahalar', 'Saha Yönetimi'],
+    ['/bakim', 'Bakım & Onarım'],
+    ['/arizalar', 'Arıza Takibi'],
+    ['/raporlar', 'Raporlar'],
+    ['/kullanicilar', 'Kullanıcı Yönetimi'],
+    ['/ayarlar', 'Ayarlar'],
+  ]
+
+  it.each(AREA_PAGES)('%s loads its feature page', async (path, title) => {
+    mockApi({ 'GET /api/v1/auth/me': sessionUser('YONETICI') })
+
+    openApp(path, 'YONETICI')
+
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+  })
+
+  it('every sidebar item leads to a mounted page', () => {
+    const paths = AREA_PAGES.map(([path]) => path)
+    for (const item of [...MAIN_NAV, SETTINGS_NAV]) expect(paths).toContain(item.path)
+  })
+
+  it.each<[RoleName, string, boolean]>([
+    ['DEPO_SORUMLUSU', '/zimmet', true],
+    ['DEPO_SORUMLUSU', '/bakim', false],
+    ['TEKNIK_PERSONEL', '/bakim', true],
+    ['TEKNIK_PERSONEL', '/zimmet', false],
+  ])('%s opening %s: allowed=%s', async (role, path, allowed) => {
+    mockApi({ 'GET /api/v1/auth/me': sessionUser(role) })
+
+    openApp(path, role)
+
+    const forbidden = 'Bu sayfaya erişim yetkiniz yok'
+    if (allowed) {
+      expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+      expect(screen.queryByText(forbidden)).not.toBeInTheDocument()
+    } else {
+      expect(await screen.findByRole('heading', { name: forbidden })).toBeInTheDocument()
+    }
   })
 })
 
