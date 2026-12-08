@@ -1,0 +1,41 @@
+[project]
+name = "stets-backend"
+version = "0.1.0"
+description = "STETS — Spor Tesisi ve Ekipman Takip Sistemi, backend API"
+requires-python = ">=3.12"
+# Dependencies are pinned in requirements.txt / requirements-dev.txt.
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # import sorting
+    "B",   # bugbear
+    "UP",  # pyupgrade
+    "SIM", # simplify
+    "S",   # bandit security checks (NFR-06)
+    "T20", # no print() left in code
+]
+ignore = [
+    "B008", # FastAPI dependency injection uses calls in argument defaults (Depends)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+    "S101",       # assert is how pytest works
+    "S105", "S106", # fake credentials in test data are intentional
+]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"

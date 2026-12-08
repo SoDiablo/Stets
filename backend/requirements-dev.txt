@@ -1,0 +1,6 @@
+# STETS backend development and test dependencies — exact pins.
+-r requirements.txt
+
+pytest==9.2.0
+httpx==0.29.0
+ruff==0.17.6
