@@ -1,0 +1,82 @@
+"""Migration history tests (M1-KUS-02): upgrade/downgrade and model ↔ database consistency."""
+
+from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.runtime.migration import MigrationContext
+from sqlalchemy import Connection, Engine, text
+
+import app.models  # noqa: F401  (registers every table)
+from app.core.database import Base
+from tests.conftest import alembic_config
+
+EXPECTED_TABLES = {
+    "roles",
+    "users",
+    "persons",
+    "facilities",
+    "categories",
+    "equipment",
+    "stock_movements",
+    "assignments",
+    "maintenance_plans",
+    "maintenance_records",
+    "fault_reports",
+    "alerts",
+    "audit_logs",
+    "assignment_returns",
+    "facility_status_history",
+    "password_reset_tokens",
+    "assignment_exceptions",
+}
+EXPECTED_ROLES = {"YONETICI", "DEPO_SORUMLUSU", "TEKNIK_PERSONEL"}
+
+
+def table_names(connection: Connection) -> set[str]:
+    rows = connection.execute(
+        text("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()")
+    )
+    return set(rows.scalars())
+
+
+def test_models_define_exactly_the_17_schema_tables():
+    assert set(Base.metadata.tables) == EXPECTED_TABLES
+
+
+def test_upgrade_creates_all_tables_and_roles(migrated_engine: Engine):
+    with migrated_engine.connect() as connection:
+        assert table_names(connection) == EXPECTED_TABLES | {"alembic_version"}
+        version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        roles = set(connection.execute(text("SELECT role_name FROM roles")).scalars())
+
+    assert version == "0001"
+    assert roles == EXPECTED_ROLES
+
+
+def test_downgrade_to_base_and_upgrade_again(migrated_engine: Engine):
+    with migrated_engine.begin() as connection:
+        command.downgrade(alembic_config(connection), "base")
+    with migrated_engine.connect() as connection:
+        tables_after_downgrade = table_names(connection)
+        versions_after_downgrade = connection.execute(
+            text("SELECT COUNT(*) FROM alembic_version")
+        ).scalar_one()
+
+    with migrated_engine.begin() as connection:
+        command.upgrade(alembic_config(connection), "head")
+    with migrated_engine.connect() as connection:
+        tables_after_upgrade = table_names(connection)
+        roles = set(connection.execute(text("SELECT role_name FROM roles")).scalars())
+
+    assert tables_after_downgrade == {"alembic_version"}
+    assert versions_after_downgrade == 0
+    assert tables_after_upgrade == EXPECTED_TABLES | {"alembic_version"}
+    assert roles == EXPECTED_ROLES
+
+
+def test_models_match_migrated_database(migrated_engine: Engine):
+    """Fails when a model and the migration history drift apart (missing migration)."""
+    with migrated_engine.connect() as connection:
+        context = MigrationContext.configure(connection, opts={"compare_type": True})
+        differences = compare_metadata(context, Base.metadata)
+
+    assert differences == []
