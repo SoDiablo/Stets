@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { NavLink } from 'react-router'
 import { usePermission } from '../shared/hooks/useAuth'
 import { IconButton } from '../shared/ui/Button'
-import { RunnerIcon } from '../shared/ui/icons'
+import { StetsMark } from '../shared/ui/Logo'
 import { MAIN_NAV, SETTINGS_NAV, type NavItem } from './navigation'
 import styles from './AppLayout.module.css'
 import { X } from 'lucide-react'
@@ -58,7 +58,7 @@ export function Sidebar({ open, onDismiss, onNavigate, id }: SidebarProps) {
       aria-label="Ana menü"
     >
       <NavLink to="/" className={styles.brand} onClick={onNavigate} aria-label="STETS — Dashboard">
-        <RunnerIcon strokeWidth={2} />
+        <StetsMark size={30} />
         STETS
       </NavLink>
       <IconButton label="Menüyü kapat" className={styles.drawerClose} onClick={onDismiss}>
