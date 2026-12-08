@@ -1,0 +1,357 @@
+.app {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+  /* The sidebar column stays navy down to the end of long pages. */
+  background: linear-gradient(
+    to right,
+    var(--c-navy-900) var(--sidebar-w),
+    var(--c-canvas) var(--sidebar-w)
+  );
+}
+
+/* Sidebar */
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  background: var(--c-navy-900);
+  color: #c9d3e6;
+  padding: var(--s-5) var(--s-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: #fff;
+  font-weight: 700;
+  font-size: var(--fs-xl);
+  line-height: var(--lh-body);
+  /* Reference: padding 0 8px 20px. Spacing below as margin keeps the focus ring tight. */
+  align-self: flex-start;
+  padding: 0 var(--s-2);
+  margin-bottom: var(--s-5);
+  border-radius: var(--r-sm);
+  text-decoration: none;
+}
+
+.brand {
+  gap: 10px;
+  letter-spacing: -0.01em;
+}
+
+.brand svg {
+  flex: none;
+}
+
+.nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.navList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 9px var(--s-3);
+  border-radius: var(--r-sm);
+  color: inherit;
+  text-decoration: none;
+  font-weight: 500;
+  font-size: var(--fs-sm);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.navItem svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.navItem:hover {
+  background: var(--c-navy-800);
+  color: #fff;
+}
+
+.navItem[aria-current='page'] {
+  background: #fff;
+  color: var(--c-navy-900);
+  font-weight: 600;
+}
+
+/* White focus ring on the navy sidebar (the blue ring has too little contrast there). */
+.sidebar :focus-visible {
+  outline-color: #fff;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.drawerClose {
+  display: none;
+}
+
+/* Main column */
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--header-h);
+  background: var(--c-surface);
+  border-bottom: 1px solid var(--c-border);
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: 0 var(--s-6);
+}
+
+.menuBtn {
+  display: none !important;
+}
+
+.search {
+  flex: 1;
+  max-width: 360px;
+  position: relative;
+  margin: 0;
+}
+
+.search svg {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  width: 16px;
+  height: 16px;
+  color: var(--c-muted);
+  pointer-events: none;
+}
+
+.search input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px 0 34px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  background: var(--c-canvas);
+  color: var(--c-ink);
+}
+
+.search input:focus {
+  border-color: var(--c-focus);
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+.headerRight {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+
+.bell {
+  position: relative;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: var(--r-sm);
+  color: var(--c-navy-900);
+  display: grid;
+  place-items: center;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.bell:hover {
+  background: var(--c-navy-100);
+}
+
+.bell svg {
+  width: 20px;
+  height: 20px;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.avatar {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c-navy-900);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: var(--fs-sm);
+}
+
+.who {
+  min-width: 0;
+}
+
+.who b {
+  display: block;
+  font-size: var(--fs-sm);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.who small {
+  display: block;
+  color: var(--c-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+}
+
+/* Page content: a centered column of at most 1280 px (design reference §2.3). The sidebar, top
+   bar and canvas still fill the window. */
+.content {
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+  padding: var(--s-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-width: 0;
+}
+
+/* <Page wide>: full width from the sidebar to the right edge, same padding. */
+.content:has(> [data-page-width='wide']) {
+  max-width: none;
+}
+
+.content:focus {
+  outline: none;
+}
+
+.skip {
+  position: absolute;
+  left: var(--s-2);
+  top: -100px;
+  z-index: 100;
+  background: var(--c-navy-900);
+  color: #fff;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+}
+
+.skip:focus {
+  top: var(--s-2);
+}
+
+.backdrop {
+  display: none;
+}
+
+/* Under 900 px: sidebar becomes an off-canvas drawer; search moves into pages. */
+@media (max-width: 900px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    background: var(--c-canvas);
+  }
+
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 60;
+    width: min(var(--sidebar-w), 85vw);
+    transform: translateX(-100%);
+    visibility: hidden;
+    /* Closing: stay visible until the slide-out ends. */
+    transition:
+      transform 0.2s ease,
+      visibility 0s linear 0.2s;
+  }
+
+  .sidebarOpen {
+    transform: none;
+    visibility: visible;
+    box-shadow: var(--shadow-pop);
+    /* Opening: visible at once, so focus can move into the drawer immediately. */
+    transition:
+      transform 0.2s ease,
+      visibility 0s;
+  }
+
+  .drawerClose {
+    display: inline-grid;
+    position: absolute;
+    top: var(--s-4);
+    right: var(--s-3);
+    color: #fff !important;
+  }
+
+  .drawerClose:hover {
+    background: var(--c-navy-800) !important;
+  }
+
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(19, 37, 74, 0.45);
+    border: 0;
+    padding: 0;
+  }
+
+  .menuBtn {
+    display: inline-grid !important;
+  }
+
+  .search {
+    display: none;
+  }
+
+  .content {
+    padding: var(--s-4);
+  }
+}
+
+@media (max-width: 640px) {
+  .header {
+    padding: 0 var(--s-4);
+  }
+
+  .who {
+    display: none;
+  }
+}

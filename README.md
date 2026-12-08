@@ -159,6 +159,19 @@ def test_warehouse_manager_sees_the_product(depo_client: ApiClient, db_session):
 
 `tests/factories.py` has one `make_<table>(db_session, **overrides)` function per table. Factories only insert rows; they do not apply business rules (test those through services or the API). Two checks run with every test run: `tests/core/test_import_graph.py` (module boundaries) and `tests/core/test_no_delete.py` (no DELETE routes or delete code).
 
+Frontend building blocks (use these; ask the repository owner before adding variants):
+
+| Need | Use |
+|---|---|
+| Page layout (breadcrumb, title, action, content) | `<Page>` from `src/shared/ui/Page.tsx` — content is centered, max 1280 px; `<Page wide>` uses the full width |
+| Buttons, fields, table, tabs, modal, toast, badges, empty/error/loading states | `src/shared/ui/` — all of them are shown at http://localhost:5173/tasarim (development only) |
+| Turkish labels and badge colors for enum codes | `src/shared/labels/tr.ts` |
+| API calls | `api.get / post / patch` from `src/shared/api/client.ts` (errors arrive as `ApiError`) |
+| Current user and role checks | `useAuth()`, `usePermission()` from `src/shared/hooks/useAuth.ts` |
+| Numbers and dates | `formatNumber`, `formatDate`, `formatDateTime` from `src/shared/format.ts` |
+
+List and table pages with many columns (stock, assignments, reports) can use `wide`; all other pages use the default.
+
 Frontend — `mockApi` from `src/test/api-mock.ts` replaces `fetch` for one test:
 
 ```ts

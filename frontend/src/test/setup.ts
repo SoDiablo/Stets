@@ -6,4 +6,34 @@ afterEach(() => {
   cleanup()
   // Undo mockApi() (and any other vi.stubGlobal) so tests never share a fake fetch.
   vi.unstubAllGlobals()
+  window.localStorage.clear()
+  window.history.replaceState(null, '', '/')
 })
+
+// jsdom has no <dialog> methods; a minimal stand-in (real browsers are checked manually).
+if (!HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+    const first = this.querySelector<HTMLElement>('button, input, select, textarea, a[href]')
+    first?.focus()
+  }
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute('open')
+    this.dispatchEvent(new Event('close'))
+  }
+}
+
+// jsdom has no matchMedia; report a wide (desktop) screen.
+if (!window.matchMedia) {
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }) as MediaQueryList
+}

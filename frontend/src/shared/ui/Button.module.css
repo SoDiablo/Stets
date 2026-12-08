@@ -1,0 +1,134 @@
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  height: 38px;
+  padding: 0 var(--s-4);
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.btn svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* Pressed: a 1 px settle, no bounce. */
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.primary {
+  background: var(--c-navy-900);
+  color: #fff;
+}
+.primary:hover:not(:disabled) {
+  background: var(--c-navy-700);
+}
+
+.secondary {
+  background: #fff;
+  color: var(--c-navy-900);
+  border-color: var(--c-border-strong);
+}
+.secondary:hover:not(:disabled) {
+  background: var(--c-canvas);
+  border-color: var(--c-border-hover);
+}
+
+.danger {
+  background: var(--c-danger);
+  color: #fff;
+}
+.danger:hover:not(:disabled) {
+  background: var(--c-danger-700);
+}
+
+.ghost {
+  background: transparent;
+  color: var(--c-navy-900);
+}
+.ghost:hover:not(:disabled) {
+  background: var(--c-navy-100);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Busy keeps full color (it is working, not unavailable); still not clickable. */
+.btn[aria-busy='true']:disabled {
+  opacity: 0.85;
+  cursor: progress;
+}
+
+/* Large (login form). */
+.lg {
+  height: var(--control-h-lg);
+  border-radius: var(--r-control-lg);
+  font-size: var(--fs-md);
+}
+.lg.primary {
+  box-shadow: var(--shadow-btn-primary);
+}
+.lg.primary:active:not(:disabled) {
+  box-shadow: 0 2px 6px -4px rgb(19 37 74 / 0.6);
+}
+
+.block {
+  width: 100%;
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.iconBtn {
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: var(--r-sm);
+  border: 0;
+  background: transparent;
+  color: var(--c-navy-900);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.iconBtn:hover:not(:disabled) {
+  background: var(--c-navy-100);
+}
+.iconBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.iconBtn svg {
+  width: 16px;
+  height: 16px;
+}
