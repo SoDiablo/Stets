@@ -208,6 +208,7 @@ export function UsersPage() {
           />
           <Select
             aria-label="Rol"
+            name="role"
             value={filters.role}
             onChange={(event) => update({ role: event.target.value as RoleName | '' })}
           >
@@ -220,6 +221,7 @@ export function UsersPage() {
           </Select>
           <Select
             aria-label="Durum"
+            name="status"
             value={filters.status}
             onChange={(event) => update({ status: event.target.value as UserStatusFilter })}
           >

@@ -49,7 +49,7 @@ export function Header({ drawerId, drawerOpen, onOpenDrawer, menuButtonRef }: He
         }}
       >
         <SearchIcon />
-        <input type="search" placeholder="Arama yap" aria-label="Genel arama" />
+        <input type="search" name="q" placeholder="Arama yap" aria-label="Genel arama" />
       </form>
       <div className={styles.headerRight}>
         {/* Notification list arrives with the alerts endpoint (FR-13). */}

@@ -32,6 +32,7 @@ export function SearchInput({
       <SearchIcon />
       <input
         type="search"
+        name="q"
         defaultValue={defaultValue}
         placeholder={placeholder}
         aria-label={label}

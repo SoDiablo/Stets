@@ -85,6 +85,16 @@ describe('Kullanıcı Yönetimi list (FR-04, 9.8)', () => {
     expect(screen.queryByRole('button', { name: /sil/i })).not.toBeInTheDocument()
   })
 
+  it('every navigation landmark has its own name (sidebar vs. page numbers)', async () => {
+    openUsers()
+    await table()
+
+    const names = screen.getAllByRole('navigation').map((nav) => nav.getAttribute('aria-label'))
+    expect(names).toContain('Sayfalar')
+    expect(names).toContain('Sayfa numaraları')
+    expect(new Set(names).size).toBe(names.length)
+  })
+
   it('marks the own account and does not let it be made passive (D-29)', async () => {
     openUsers()
     await table()
