@@ -99,7 +99,8 @@ export function Pagination({
   const last = Math.min(total, page * pageSize)
 
   return (
-    <nav className={styles.pager} aria-label="Sayfalar">
+    // Not "Sayfalar": that is the sidebar's name; two landmarks must not share one.
+    <nav className={styles.pager} aria-label="Sayfa numaraları">
       <span>
         {formatNumber(total)} {ofNoun} {formatNumber(first)}–{formatNumber(last)} gösteriliyor
       </span>

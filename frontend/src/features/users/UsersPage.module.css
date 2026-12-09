@@ -1,0 +1,25 @@
+/* Kullanıcı Yönetimi (screen 9.8). Tokens only — design reference §2. */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+/* While the next page or filter loads, the old rows stay visible but dimmed. */
+.results[aria-busy='true'] {
+  opacity: 0.6;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .results[aria-busy='true'] {
+    transition: none;
+  }
+}

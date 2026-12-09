@@ -23,9 +23,9 @@ from app.core.audit import AuditAction
 from app.core.config import get_settings
 from app.core.errors import AccountInactiveError, AccountLockedError, InvalidCredentialsError
 from app.core.models import User
-from app.core.security import dummy_password_hash, verify_password
+from app.core.security import dummy_password_hash, normalize_email, verify_password
 from app.core.time import to_iso_utc, utc_now
-from app.modules.auth.repository import get_user_by_email_for_update, normalize_email
+from app.modules.auth.repository import get_user_by_email_for_update
 
 logger = logging.getLogger(__name__)
 

@@ -41,6 +41,19 @@ COOKIE_PATH = "/"
 _REFRESH_STATE_KEY = "stets.refreshed_session"
 
 
+# --- E-mail addresses -------------------------------------------------------------------------
+
+
+def normalize_email(email: str) -> str:
+    """E-mail addresses are stored and compared lower-case (FR-01: case-insensitive login).
+
+    Python's lower() maps ASCII `I` to `i`. The database cannot do this for us: under
+    utf8mb4_turkish_ci, `I` equals `ı` (dotless), so `YONETICI@…` would not match `yonetici@…`.
+    This is the one case that is compared in Python, not by the collation (D-27).
+    """
+    return email.strip().lower()
+
+
 # --- Passwords (NFR-04) -----------------------------------------------------------------------
 
 

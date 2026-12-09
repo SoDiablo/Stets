@@ -26,6 +26,7 @@ from app.modules.facilities.faults.router import router as faults_router
 from app.modules.facilities.maintenance.router import router as maintenance_router
 from app.modules.inventory.router import router as inventory_router
 from app.modules.reports.router import router as reports_router
+from app.modules.users.router import router as users_router
 
 API_PREFIX = "/api/v1"
 
@@ -33,6 +34,7 @@ API_PREFIX = "/api/v1"
 # router.py; this list never changes for that. A test checks that no module router is missing.
 MODULE_ROUTERS = (
     auth_router,
+    users_router,  # Kusai — /roles, /users (M2-KUS-01)
     inventory_router,  # Lina
     assignments_router,  # Hussam
     facilities_router,  # Hilana
