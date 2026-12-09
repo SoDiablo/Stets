@@ -1,0 +1,149 @@
+"""User management (FR-04, BR-16, BR-17, FR-42). Owner: Kusai — M2-KUS-01.
+
+- Users are never deleted, only made passive (BR-16). A passive user cannot log in, and an open
+  session ends on the next request (`core.security.current_user`).
+- A Yönetici cannot make their own account passive or change their own role, so the system always
+  keeps an active Yönetici (team policy D-29, approved by Kusai 2026-12-09).
+- Each change writes one audit row per action in the same transaction (integration-map §5).
+"""
+
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.core import audit
+from app.core.audit import AuditAction
+from app.core.errors import BusinessRuleError, ConflictError, NotFoundError, ValidationFailedError
+from app.core.models import Role, RoleName, User
+from app.core.pagination import Page, PageParams, apply_sort, paginate
+from app.core.security import hash_password
+from app.modules.users import repository
+from app.modules.users.schemas import UserCreate, UserUpdate
+
+ENTITY = "user"
+
+EMAIL_TAKEN = "Bu e-posta adresi başka bir kullanıcıda kayıtlı."
+OWN_STATUS = "Kendi hesabınızı pasife alamazsınız."
+OWN_ROLE = "Kendi rolünüzü değiştiremezsiniz."
+USER_NOT_FOUND = "Kullanıcı bulunamadı."
+
+
+def list_roles(session: Session) -> list[Role]:
+    return repository.list_roles(session)
+
+
+def list_users(
+    session: Session,
+    params: PageParams,
+    *,
+    q: str | None = None,
+    role: RoleName | None = None,
+    is_active: bool | None = None,
+    sort: str | None = None,
+) -> Page[Any]:
+    statement = apply_sort(
+        repository.users_query(q, role, is_active),
+        sort,
+        repository.SORT_FIELDS,
+        default="full_name",
+    ).order_by(User.user_id)
+    return paginate(session, statement, params)
+
+
+def _role_or_400(session: Session, role_id: int) -> Role:
+    role = repository.get_role(session, role_id)
+    if role is None:
+        raise ValidationFailedError({"role_id": "Geçersiz rol."})
+    return role
+
+
+def _user_or_404(session: Session, user_id: int) -> User:
+    user = repository.get_user(session, user_id, for_update=True)
+    if user is None:
+        raise NotFoundError(USER_NOT_FOUND)
+    return user
+
+
+def _ensure_email_free(session: Session, email: str, except_user_id: int | None = None) -> None:
+    if repository.email_taken(session, email, except_user_id=except_user_id):
+        raise ConflictError(EMAIL_TAKEN, details={"fields": {"email": EMAIL_TAKEN}})
+
+
+def create_user(session: Session, actor: User, data: UserCreate) -> User:
+    role = _role_or_400(session, data.role_id)
+    _ensure_email_free(session, data.email)
+    user = repository.add_user(
+        session,
+        User(
+            full_name=data.full_name,
+            email=data.email,
+            role_id=role.role_id,
+            password_hash=hash_password(data.password),
+            is_active=True,
+        ),
+    )
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.USER_CREATED,
+        ENTITY,
+        user.user_id,
+        {"email": user.email, "role": role.role_name},
+    )
+    session.commit()
+    return user
+
+
+def update_user(session: Session, actor: User, user_id: int, data: UserUpdate) -> User:
+    user = _user_or_404(session, user_id)
+    sent = {field for field in data.model_fields_set if getattr(data, field) is not None}
+
+    changes: dict[str, dict[str, Any]] = {}
+    if "full_name" in sent and data.full_name != user.full_name:
+        changes["full_name"] = {"old": user.full_name, "new": data.full_name}
+    if "email" in sent and data.email != user.email:
+        _ensure_email_free(session, data.email, except_user_id=user.user_id)  # type: ignore[arg-type]
+        changes["email"] = {"old": user.email, "new": data.email}
+
+    new_role: Role | None = None
+    if "role_id" in sent and data.role_id != user.role_id:
+        if user.user_id == actor.user_id:
+            raise BusinessRuleError("BR-17", OWN_ROLE)
+        new_role = _role_or_400(session, data.role_id)  # type: ignore[arg-type]
+
+    if changes:
+        for field, change in changes.items():
+            setattr(user, field, change["new"])
+        audit.log(session, actor.user_id, AuditAction.USER_UPDATED, ENTITY, user.user_id, changes)
+    if new_role is not None:
+        old_role = user.role.role_name
+        user.role_id = new_role.role_id
+        user.role = new_role
+        audit.log(
+            session,
+            actor.user_id,
+            AuditAction.USER_ROLE_CHANGED,
+            ENTITY,
+            user.user_id,
+            {"old": old_role, "new": new_role.role_name},
+        )
+    session.commit()
+    return user
+
+
+def set_user_status(session: Session, actor: User, user_id: int, is_active: bool) -> User:
+    user = _user_or_404(session, user_id)
+    if user.user_id == actor.user_id and not is_active:
+        raise BusinessRuleError("BR-16", OWN_STATUS)
+    if user.is_active != is_active:
+        user.is_active = is_active
+        audit.log(
+            session,
+            actor.user_id,
+            AuditAction.USER_STATUS_CHANGED,
+            ENTITY,
+            user.user_id,
+            {"is_active": is_active},
+        )
+    session.commit()
+    return user

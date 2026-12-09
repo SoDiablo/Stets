@@ -17,6 +17,7 @@ from app.core import scheduler
 
 EXPECTED_ROUTER_MODULES = {
     "app.modules.auth.router",
+    "app.modules.users.router",
     "app.modules.inventory.router",
     "app.modules.assignments.router",
     "app.modules.facilities.facilities.router",
