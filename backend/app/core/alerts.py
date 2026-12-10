@@ -20,11 +20,19 @@ from collections.abc import Iterable
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.core.models import Alert, AlertStatus, AlertType
+from app.core.models import Alert, AlertStatus, AlertType, RoleName
 from app.core.time import utc_now
 
 OPEN_STATUSES = (AlertStatus.ACIK, AlertStatus.OKUNDU)
 MESSAGE_MAX_LENGTH = 500
+
+# Who sees which alerts (system-architecture §5 "Alerts" row, D-19): the dashboard and the
+# notification bell show only these types to a role.
+VISIBLE_ALERT_TYPES: dict[RoleName, frozenset[AlertType]] = {
+    RoleName.YONETICI: frozenset(AlertType),
+    RoleName.DEPO_SORUMLUSU: frozenset({AlertType.DUSUK_STOK, AlertType.IADE_GECIKTI}),
+    RoleName.TEKNIK_PERSONEL: frozenset({AlertType.BAKIM_YAKLASIYOR, AlertType.BAKIM_GECIKTI}),
+}
 
 IDENTIFYING_TARGET: dict[AlertType, str] = {
     AlertType.DUSUK_STOK: "equipment_id",
