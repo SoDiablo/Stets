@@ -27,6 +27,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "app/seed.py" = ["T20"] # command-line tool: printing is its output
+"app/demo/__main__.py" = ["T20"] # command-line tool: printing is its output
 "tests/**" = [
     "S101",       # assert is how pytest works
     "S105", "S106", # fake credentials in test data are intentional
