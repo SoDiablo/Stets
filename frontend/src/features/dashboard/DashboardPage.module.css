@@ -1,0 +1,96 @@
+/* Genel Bakış (screen 9.2). Tokens only — design reference §2. */
+
+.updated {
+  font-size: var(--fs-xs);
+  color: var(--c-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-4);
+}
+
+.alerts {
+  margin-top: var(--s-5);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--s-3);
+  align-items: start;
+  padding: var(--s-3) var(--s-5);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
+/* Colour follows the alert type (warning / danger); the type is always written next to it. */
+.mark {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--c-neutral);
+}
+
+.warning {
+  background: var(--c-warning);
+}
+
+.danger {
+  background: var(--c-danger);
+}
+
+.info {
+  background: var(--c-info);
+}
+
+.success {
+  background: var(--c-success);
+}
+
+.neutral {
+  background: var(--c-neutral);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.text b {
+  font-weight: 600;
+  color: var(--c-ink);
+}
+
+.item time {
+  font-size: var(--fs-xs);
+  color: var(--c-muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-3);
+  }
+
+  .item {
+    padding: var(--s-3) var(--s-4);
+  }
+}

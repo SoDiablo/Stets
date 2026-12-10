@@ -1,0 +1,34 @@
+/**
+ * GET /dashboard/summary (api-contracts §3.1 + overdue_maintenance). Owner: Kusai — K1.
+ * A count is `null` while the module that provides it is not ready yet.
+ */
+import { api } from '../../shared/api/client'
+import type { AlertType } from '../../shared/labels/tr'
+
+export interface RecentAlert {
+  alert_id: number
+  alert_type: AlertType
+  message: string
+  created_at: string
+}
+
+export interface DashboardSummary {
+  total_products: number | null
+  total_quantity: number | null
+  low_stock_products: number | null
+  active_assignments: number | null
+  overdue_assignments: number | null
+  open_faults: number | null
+  upcoming_maintenance: number | null
+  overdue_maintenance: number | null
+  recent_alerts: RecentAlert[]
+}
+
+export const dashboardKeys = {
+  summary: ['dashboard', 'summary'] as const,
+}
+
+export const dashboardApi = {
+  summary: (signal?: AbortSignal) =>
+    api.get<DashboardSummary>('/dashboard/summary', undefined, { signal }),
+}
