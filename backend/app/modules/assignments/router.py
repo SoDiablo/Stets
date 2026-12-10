@@ -9,6 +9,86 @@ Registered in app/main.py — do not edit main.py; add endpoints only in this fi
 Every endpoint declares require_roles(...) or current_user (system-architecture §5).
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.models import RoleName, User
+from app.core.pagination import Page, PageParams, page_params
+from app.core.rbac import require_roles
+from app.modules.assignments import service
+from app.modules.assignments.models import PersonType
+from app.modules.assignments.schemas import (
+    PersonCreate,
+    PersonOut,
+    PersonStatusUpdate,
+    PersonUpdate,
+)
 
 router = APIRouter(tags=["Zimmet / İade"])
+
+read_persons = require_roles(RoleName.YONETICI, RoleName.DEPO_SORUMLUSU)
+write_persons = require_roles(RoleName.DEPO_SORUMLUSU)
+
+
+@router.get(
+    "/persons",
+    response_model=Page[PersonOut],
+    summary="Kişileri listele",
+    description="Personel ve sporcu kayıtlarını arama ve filtrelerle listeler (FR-16).",
+)
+def list_persons(
+    q: str | None = Query(None, max_length=120),
+    person_type: PersonType | None = Query(None),
+    team_unit: str | None = Query(None, max_length=120),
+    is_active: bool | None = Query(None),
+    page: PageParams = Depends(page_params),
+    _user: User = Depends(read_persons),
+    session: Session = Depends(get_db),
+):
+    return service.list_persons(
+        session, page, q=q, person_type=person_type, team_unit=team_unit, is_active=is_active
+    )
+
+
+@router.post(
+    "/persons",
+    response_model=PersonOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Kişi oluştur",
+    description="Yeni personel veya sporcu kaydı oluşturur (FR-16).",
+)
+def create_person(
+    body: PersonCreate, user: User = Depends(write_persons), session: Session = Depends(get_db)
+):
+    return service.create_person(session, user, body)
+
+
+@router.patch(
+    "/persons/{person_id}",
+    response_model=PersonOut,
+    summary="Kişiyi düzenle",
+    description="Kişinin bilgilerini günceller (FR-16).",
+)
+def update_person(
+    person_id: int,
+    body: PersonUpdate,
+    user: User = Depends(write_persons),
+    session: Session = Depends(get_db),
+):
+    return service.update_person(session, user, person_id, body)
+
+
+@router.patch(
+    "/persons/{person_id}/status",
+    response_model=PersonOut,
+    summary="Kişiyi aktifleştir veya pasife al",
+    description="Kişiler silinmez; pasife alınır veya aktifleştirilir (FR-16).",
+)
+def set_person_status(
+    person_id: int,
+    body: PersonStatusUpdate,
+    user: User = Depends(write_persons),
+    session: Session = Depends(get_db),
+):
+    return service.set_person_status(session, user, person_id, body.is_active)
