@@ -1,7 +1,16 @@
 from datetime import date, timedelta
 
-from app.modules.assignments.models import AssignmentStatus
-from tests.factories import make_equipment, make_person
+from app.core.models import RoleName
+from app.modules.assignments import service
+from app.modules.assignments.models import AssignmentStatus, ReturnCondition
+from app.modules.assignments.schemas import AssignmentReturnCreate
+from tests.factories import (
+    make_assignment,
+    make_equipment,
+    make_fault_report,
+    make_person,
+    make_user,
+)
 
 
 def _inventory_stubs(monkeypatch):
@@ -48,3 +57,75 @@ def test_assignment_rejects_due_date_before_issue(depo_client, db_session, monke
     )
     assert response.status_code == 409
     assert response.json()["error"]["rule"] == "BR-06"
+
+
+def test_mixed_returns_close_assignment_and_delegate_to_providers(db_session, monkeypatch):
+    from app.modules.facilities.faults import service as faults_service
+    from app.modules.inventory import service as inventory_service
+
+    calls = []
+    monkeypatch.setattr(
+        inventory_service,
+        "receive_return",
+        lambda session, equipment_id, qty, user_id, assignment_id: calls.append(("stock", qty)),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        faults_service,
+        "create_fault_from_return",
+        lambda session, equipment_id, qty, assignment_id, reported_by, description, severity: (
+            calls.append(("fault", qty, description, severity)) or fault.fault_id
+        ),
+        raising=False,
+    )
+    actor = make_user(db_session, RoleName.DEPO_SORUMLUSU)
+    assignment = make_assignment(db_session, quantity=5, issued_by=actor)
+    fault = make_fault_report(db_session, reported_by=actor, equipment_id=assignment.equipment_id)
+
+    service.create_return(
+        db_session,
+        actor,
+        assignment.assignment_id,
+        AssignmentReturnCreate(quantity=3, return_condition=ReturnCondition.SAGLAM),
+    )
+    service.create_return(
+        db_session,
+        actor,
+        assignment.assignment_id,
+        AssignmentReturnCreate(
+            quantity=1,
+            return_condition=ReturnCondition.HASARLI,
+            fault_description="Kırık",
+            severity="YUKSEK",
+        ),
+    )
+    updated, item, fault_id = service.create_return(
+        db_session,
+        actor,
+        assignment.assignment_id,
+        AssignmentReturnCreate(quantity=1, return_condition=ReturnCondition.KAYIP),
+    )
+    assert updated.status == AssignmentStatus.KAPANDI
+    assert updated.returned_qty == 5
+    assert item.return_condition == ReturnCondition.KAYIP
+    assert fault_id is None
+    assert calls == [("stock", 3), ("fault", 1, "Kırık", "YUKSEK")]
+
+
+def test_return_cannot_exceed_open_quantity(db_session, monkeypatch):
+    actor = make_user(db_session, RoleName.DEPO_SORUMLUSU)
+    assignment = make_assignment(db_session, quantity=2, issued_by=actor)
+    from app.modules.inventory import service as inventory_service
+
+    monkeypatch.setattr(inventory_service, "receive_return", lambda *args: None, raising=False)
+    try:
+        service.create_return(
+            db_session,
+            actor,
+            assignment.assignment_id,
+            AssignmentReturnCreate(quantity=3, return_condition=ReturnCondition.SAGLAM),
+        )
+    except Exception as error:
+        assert getattr(error, "rule", None) == "BR-07"
+    else:
+        raise AssertionError("expected BR-07")

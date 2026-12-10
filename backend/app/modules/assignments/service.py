@@ -18,12 +18,23 @@ from sqlalchemy.orm import Session
 
 from app.core import audit
 from app.core.audit import AuditAction
-from app.core.errors import NotFoundError
+from app.core.errors import BusinessRuleError, NotFoundError
 from app.core.models import User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
 from app.modules.assignments import repository
-from app.modules.assignments.models import Assignment, AssignmentStatus, Person
-from app.modules.assignments.schemas import AssignmentCreate, PersonCreate, PersonUpdate
+from app.modules.assignments.models import (
+    Assignment,
+    AssignmentReturn,
+    AssignmentStatus,
+    Person,
+    ReturnCondition,
+)
+from app.modules.assignments.schemas import (
+    AssignmentCreate,
+    AssignmentReturnCreate,
+    PersonCreate,
+    PersonUpdate,
+)
 
 PERSON_NOT_FOUND = "Kişi bulunamadı."
 
@@ -165,3 +176,65 @@ def get_assigned_qty_by_equipment(session: Session, equipment_ids=None) -> dict[
     if equipment_ids is not None:
         statement = statement.where(Assignment.equipment_id.in_(equipment_ids))
     return {equipment_id: int(quantity) for equipment_id, quantity in session.execute(statement)}
+
+
+def create_return(
+    session: Session, actor: User, assignment_id: int, data: AssignmentReturnCreate
+) -> tuple[Assignment, AssignmentReturn, int | None]:
+    assignment = repository.get_assignment(session, assignment_id, for_update=True)
+    if assignment is None:
+        raise NotFoundError("Zimmet bulunamadı.")
+    open_qty = assignment.quantity - assignment.returned_qty
+    if data.quantity > open_qty:
+        raise BusinessRuleError("BR-07", "İade miktarı açık zimmet miktarını aşamaz.")
+
+    fault_id = None
+    if data.return_condition is ReturnCondition.SAGLAM:
+        from app.modules.inventory import service as inventory_service
+
+        inventory_service.receive_return(
+            session, assignment.equipment_id, data.quantity, actor.user_id, assignment.assignment_id
+        )
+    elif data.return_condition is ReturnCondition.HASARLI:
+        from app.modules.facilities.faults import service as faults_service
+
+        fault_id = faults_service.create_fault_from_return(
+            session,
+            assignment.equipment_id,
+            data.quantity,
+            assignment.assignment_id,
+            actor.user_id,
+            data.fault_description or data.note or "İade sırasında hasar bildirildi.",
+            data.severity,
+        )
+
+    return_date = data.return_date or date.today()
+    item = repository.add_assignment_return(
+        session,
+        AssignmentReturn(
+            assignment_id=assignment.assignment_id,
+            quantity=data.quantity,
+            return_condition=data.return_condition,
+            return_date=return_date,
+            received_by=actor.user_id,
+            fault_id=fault_id,
+            note=data.note,
+        ),
+    )
+    assignment.returned_qty += data.quantity
+    assignment.return_date = return_date
+    assignment.return_condition = data.return_condition
+    if assignment.returned_qty == assignment.quantity:
+        assignment.status = AssignmentStatus.KAPANDI
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.ASSIGNMENT_LOST
+        if data.return_condition is ReturnCondition.KAYIP
+        else AuditAction.ASSIGNMENT_RETURNED,
+        "assignment",
+        assignment.assignment_id,
+        {"quantity": data.quantity, "return_condition": data.return_condition},
+    )
+    session.commit()
+    return assignment, item, fault_id

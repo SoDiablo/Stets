@@ -21,6 +21,8 @@ from app.modules.assignments.models import PersonType
 from app.modules.assignments.schemas import (
     AssignmentCreate,
     AssignmentOut,
+    AssignmentReturnCreate,
+    AssignmentReturnResponse,
     PersonCreate,
     PersonOut,
     PersonStatusUpdate,
@@ -122,3 +124,23 @@ def create_assignment(
     body: AssignmentCreate, user: User = Depends(write_persons), session: Session = Depends(get_db)
 ):
     return service.create_assignment(session, user, body)
+
+
+@router.post(
+    "/assignments/{assignment_id}/returns",
+    response_model=AssignmentReturnResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Zimmet iadesi al",
+    description=(
+        "Zimmetin tamamını veya bir bölümünü sağlam, hasarlı veya kayıp olarak "
+        "iade alır (FR-19, FR-20)."
+    ),
+)
+def create_return(
+    assignment_id: int,
+    body: AssignmentReturnCreate,
+    user: User = Depends(write_persons),
+    session: Session = Depends(get_db),
+):
+    assignment, item, fault_id = service.create_return(session, user, assignment_id, body)
+    return {"assignment": assignment, "return": item, "fault_id": fault_id}

@@ -28,6 +28,10 @@ export function AssignmentsPage() {
   const [dueDate, setDueDate] = useState(() =>
     new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
   )
+  const [returnId, setReturnId] = useState<number | null>(null)
+  const [returnQty, setReturnQty] = useState(1)
+  const [returnCondition, setReturnCondition] = useState<'SAGLAM' | 'HASARLI' | 'KAYIP'>('SAGLAM')
+  const [faultDescription, setFaultDescription] = useState('')
   const load = useCallback(
     () =>
       personsApi
@@ -74,6 +78,17 @@ export function AssignmentsPage() {
       due_date: dueDate,
     })
     setAssignments((await assignmentsApi.list()).items)
+  }
+  const receiveReturn = async () => {
+    if (returnId === null) return
+    await assignmentsApi.return(returnId, {
+      quantity: returnQty,
+      return_condition: returnCondition,
+      fault_description: returnCondition === 'HASARLI' ? faultDescription : undefined,
+    })
+    setAssignments((await assignmentsApi.list()).items)
+    setReturnId(null)
+    setFaultDescription('')
   }
   return (
     <Page
@@ -196,10 +211,48 @@ export function AssignmentsPage() {
             .map((assignment) => (
               <li key={assignment.assignment_id}>
                 Kişi #{assignment.person_id} · Ekipman #{assignment.equipment_id} ·{' '}
-                {assignment.quantity - assignment.returned_qty} adet · Teslim: {assignment.due_date}
+                {assignment.quantity - assignment.returned_qty} adet · Teslim: {assignment.due_date}{' '}
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setReturnId(assignment.assignment_id)
+                    setReturnQty(assignment.quantity - assignment.returned_qty)
+                  }}
+                >
+                  İade Al
+                </Button>
               </li>
             ))}
         </ul>
+        {returnId !== null && (
+          <div aria-label="İade formu">
+            <Input
+              aria-label="İade miktarı"
+              type="number"
+              min={1}
+              value={returnQty}
+              onChange={(e) => setReturnQty(Number(e.target.value))}
+            />
+            <Select
+              aria-label="İade durumu"
+              value={returnCondition}
+              onChange={(e) => setReturnCondition(e.target.value as typeof returnCondition)}
+            >
+              <option value="SAGLAM">Sağlam</option>
+              <option value="HASARLI">Hasarlı</option>
+              <option value="KAYIP">Kayıp</option>
+            </Select>
+            {returnCondition === 'HASARLI' && (
+              <Input
+                aria-label="Hasar açıklaması"
+                value={faultDescription}
+                onChange={(e) => setFaultDescription(e.target.value)}
+                placeholder="Hasar açıklaması"
+              />
+            )}
+            <Button onClick={() => void receiveReturn()}>İadeyi Kaydet</Button>
+          </div>
+        )}
       </section>
     </Page>
   )
