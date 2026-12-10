@@ -9,6 +9,24 @@ export interface Person {
   phone: string | null
   is_active: boolean
 }
+export interface Assignment {
+  assignment_id: number
+  person_id: number
+  equipment_id: number
+  issued_by: number
+  quantity: number
+  returned_qty: number
+  issue_date: string
+  due_date: string
+  status: string
+}
+export interface Equipment {
+  equipment_id: number
+  name: string
+  stock_qty: number
+  status: string
+  serial_no: string | null
+}
 export interface PersonBody {
   full_name: string
   person_type: PersonType
@@ -22,4 +40,11 @@ export const personsApi = {
   update: (id: number, body: Partial<PersonBody>) => api.patch<Person>(`/persons/${id}`, body),
   status: (id: number, is_active: boolean) =>
     api.patch<Person>(`/persons/${id}/status`, { is_active }),
+}
+export const assignmentsApi = {
+  list: () => api.get<Page<Assignment>>('/assignments', { page: 1, page_size: 20 }),
+  create: (body: { person_id: number; equipment_id: number; quantity: number; due_date: string }) =>
+    api.post<Assignment>('/assignments', body),
+  equipment: () =>
+    api.get<Page<Equipment>>('/equipment', { status: 'AKTIF', page: 1, page_size: 100 }),
 }

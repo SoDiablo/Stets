@@ -6,9 +6,33 @@ M2-HUS-03 (returns), M2-HUS-04 (overdue), M2-HUS-05 (exceptions), M2-HUS-06 (his
 Field names and shapes follow api-contracts §5; Turkish messages (NFR-09).
 """
 
+from datetime import date
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.assignments.models import PersonType
+
+
+class AssignmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    person_id: int = Field(gt=0)
+    equipment_id: int = Field(gt=0)
+    quantity: int = Field(gt=0)
+    issue_date: date | None = None
+    due_date: date | None = None
+
+
+class AssignmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    assignment_id: int
+    equipment_id: int
+    person_id: int
+    issued_by: int
+    quantity: int
+    returned_qty: int
+    issue_date: date
+    due_date: date
+    status: str
 
 
 class PersonOut(BaseModel):

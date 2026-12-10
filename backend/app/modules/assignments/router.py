@@ -19,6 +19,8 @@ from app.core.rbac import require_roles
 from app.modules.assignments import service
 from app.modules.assignments.models import PersonType
 from app.modules.assignments.schemas import (
+    AssignmentCreate,
+    AssignmentOut,
     PersonCreate,
     PersonOut,
     PersonStatusUpdate,
@@ -29,6 +31,7 @@ router = APIRouter(tags=["Zimmet / İade"])
 
 read_persons = require_roles(RoleName.YONETICI, RoleName.DEPO_SORUMLUSU)
 write_persons = require_roles(RoleName.DEPO_SORUMLUSU)
+read_assignments = require_roles(RoleName.YONETICI, RoleName.DEPO_SORUMLUSU)
 
 
 @router.get(
@@ -92,3 +95,30 @@ def set_person_status(
     session: Session = Depends(get_db),
 ):
     return service.set_person_status(session, user, person_id, body.is_active)
+
+
+@router.get(
+    "/assignments",
+    response_model=Page[AssignmentOut],
+    summary="Zimmetleri listele",
+    description="Zimmet kayıtlarını sayfalı olarak listeler (FR-17).",
+)
+def list_assignments(
+    page: PageParams = Depends(page_params),
+    _user: User = Depends(read_assignments),
+    session: Session = Depends(get_db),
+):
+    return service.list_assignments(session, page)
+
+
+@router.post(
+    "/assignments",
+    response_model=AssignmentOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Zimmet oluştur",
+    description="Ekipmanı kişiye tek işlemde zimmetler (FR-17, FR-18).",
+)
+def create_assignment(
+    body: AssignmentCreate, user: User = Depends(write_persons), session: Session = Depends(get_db)
+):
+    return service.create_assignment(session, user, body)

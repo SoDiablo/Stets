@@ -6,10 +6,10 @@ M2-HUS-03 (returns), M2-HUS-04 (overdue), M2-HUS-05 (exceptions), M2-HUS-06 (his
 Queries only, no business rules. Only this module's service.py imports it.
 """
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
-from app.modules.assignments.models import Person, PersonType
+from app.modules.assignments.models import Assignment, AssignmentStatus, Person, PersonType
 
 
 def persons_query(
@@ -40,3 +40,34 @@ def add_person(session: Session, person: Person) -> Person:
     session.add(person)
     session.flush()
     return person
+
+
+def add_assignment(session: Session, assignment: Assignment) -> Assignment:
+    session.add(assignment)
+    session.flush()
+    return assignment
+
+
+def assignments_query(*, status: AssignmentStatus | None = None) -> Select[tuple[Assignment]]:
+    statement = select(Assignment)
+    return statement.where(Assignment.status == status) if status is not None else statement
+
+
+def assignment_counts(session: Session) -> tuple[int, int]:
+    active = (
+        session.scalar(
+            select(func.count())
+            .select_from(Assignment)
+            .where(Assignment.status.in_([AssignmentStatus.ACIK, AssignmentStatus.GECIKMIS]))
+        )
+        or 0
+    )
+    overdue = (
+        session.scalar(
+            select(func.count())
+            .select_from(Assignment)
+            .where(Assignment.status == AssignmentStatus.GECIKMIS)
+        )
+        or 0
+    )
+    return active, overdue
