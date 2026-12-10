@@ -1,0 +1,488 @@
+"""End-to-end flows across inventory, assignments and facilities — K2 (#29). Owner: Kusai.
+
+Every test walks one flow of integration-map §6 through the real HTTP API (api-contracts §4–§6),
+as the users of each role would, and ends with the stock consistency check (stock figures equal
+the recorded movements, D-04).
+
+WAITING FOR MEMBERS' CODE: each test starts with `waits_for(...)`. Until the listed issues are
+merged it is skipped, and the reason names the issue, the owner and the missing endpoint or
+function (`pytest tests/integration -rs`). Once they are merged the test runs by itself.
+
+| Test                                   | Flow | Waits for                                  |
+|----------------------------------------|------|--------------------------------------------|
+| test_f1_assignment_takes_stock         | F1   | L2 L3 L4 L7 (Lina), H1 H2 (Hussam)         |
+| test_f1_low_stock_alert_after_assign.  | F1   | + L5 (inside L7)                           |
+| test_f2_mixed_partial_return           | F2   | + H3 (Hussam), F5 (Hilana, fault service)  |
+| test_f2_overdue_and_closing_return     | F2   | + H3, H4 (Hussam)                          |
+| test_f3_warehouse_fault_and_repair     | F3   | L2 L3 L4 L7 (Lina), F5 + F6 (Hilana)       |
+| test_f4_maintenance_record_clears_alert| F4   | F1 F2 F3 F4 (Hilana)                       |
+| test_f5_facility_status_rules          | F5   | F1 F5 (Hilana)                             |
+| test_f6_dashboard_equals_sql_counts    | F6   | L4 (Lina), H2 (Hussam), F3 (Hilana)        |
+| test_life_cycle_of_one_product         | all  | everything above                           |
+"""
+
+import itertools
+from collections.abc import Callable
+from datetime import UTC, datetime, time, timedelta
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.models import Alert, AlertStatus, AlertType, AuditLog, RoleName
+from app.core.time import frozen_time, today_local
+from tests.clients import ApiClient
+from tests.integration.stock_consistency import stock_mismatches
+from tests.integration.waiting import waits_for
+
+API = "/api/v1"
+_numbers = itertools.count(1)
+
+INVENTORY = ("L2", "L3", "L4", "L7")
+ASSIGNMENTS = ("H1", "H2")
+
+
+# --- Small API helpers (contract shapes) --------------------------------------------------------
+
+
+def ok(response, status: int = 200) -> dict:
+    assert response.status_code == status, (
+        f"{response.request.method} {response.request.url.path} -> {response.status_code}: "
+        f"{response.text}"
+    )
+    return response.json()
+
+
+def rule_error(response, rule: str) -> None:
+    assert response.status_code == 409, response.text
+    assert response.json()["error"]["rule"] == rule, response.text
+
+
+def new_product(depo: ApiClient, name: str, quantity: int, min_stock: int = 2) -> dict:
+    """Category + counted product with an initial stock entry (FR-06, FR-07, FR-08)."""
+    category = ok(
+        depo.post(f"{API}/categories", json={"category_name": f"E2E Kategori {next(_numbers)}"}),
+        201,
+    )
+    return ok(
+        depo.post(
+            f"{API}/equipment",
+            json={
+                "name": name,
+                "category_id": category["category_id"],
+                "track_type": "SAYIMLI",
+                "unit": "adet",
+                "min_stock": min_stock,
+                "initial_qty": quantity,
+            },
+        ),
+        201,
+    )
+
+
+def product(api: ApiClient, equipment_id: int) -> dict:
+    return ok(api.get(f"{API}/equipment/{equipment_id}"))
+
+
+def new_person(depo: ApiClient, full_name: str) -> dict:
+    return ok(
+        depo.post(
+            f"{API}/persons",
+            json={"full_name": full_name, "person_type": "SPORCU", "team_unit": "U19"},
+        ),
+        201,
+    )
+
+
+def assign(depo: ApiClient, person: dict, equipment: dict, quantity: int, **extra):
+    return depo.post(
+        f"{API}/assignments",
+        json={
+            "person_id": person["person_id"],
+            "equipment_id": equipment["equipment_id"],
+            "quantity": quantity,
+            **extra,
+        },
+    )
+
+
+def give_back(depo: ApiClient, assignment: dict, quantity: int, condition: str, **extra):
+    return depo.post(
+        f"{API}/assignments/{assignment['assignment_id']}/returns",
+        json={"quantity": quantity, "return_condition": condition, **extra},
+    )
+
+
+def move_fault(api: ApiClient, fault: dict, *statuses: str) -> dict:
+    for status in statuses:
+        fault = ok(
+            api.post(f"{API}/faults/{fault['fault_id']}/transitions", json={"to_status": status})
+        )
+    return fault
+
+
+def open_alerts(session: Session, alert_type: AlertType, **target: int) -> list[Alert]:
+    statement = select(Alert).where(
+        Alert.alert_type == alert_type, Alert.status.in_((AlertStatus.ACIK, AlertStatus.OKUNDU))
+    )
+    for column, value in target.items():
+        statement = statement.where(getattr(Alert, column) == value)
+    return list(session.scalars(statement))
+
+
+def audited(session: Session, action: str) -> int:
+    return session.scalar(select(func.count()).where(AuditLog.action == action)) or 0
+
+
+def at_istanbul_noon(day) -> datetime:
+    """A moment well inside `day` in Europe/Istanbul (UTC+3), as naive UTC."""
+    return datetime.combine(day, time(9, 0), tzinfo=UTC)
+
+
+# --- F1 — Assignment (SRS §8.2) ---------------------------------------------------------------
+
+
+def test_f1_assignment_takes_stock(depo_client: ApiClient, db_session: Session):
+    """Zimmet Ver: stock goes down in the same transaction; more than available is refused."""
+    waits_for(*INVENTORY, *ASSIGNMENTS)
+    ball = new_product(depo_client, "E2E Futbol Topu", quantity=10)
+    person = new_person(depo_client, "Can Kaya")
+
+    assignment = ok(assign(depo_client, person, ball, 3), 201)
+
+    assert assignment["status"] == "ACIK"
+    assert assignment["open_qty"] == 3
+    assert product(depo_client, ball["equipment_id"])["stock_qty"] == 7
+    assert audited(db_session, "ASSIGNMENT_CREATED") == 1
+
+    rule_error(assign(depo_client, person, ball, 8), "BR-04")  # only 7 left
+    assert product(depo_client, ball["equipment_id"])["stock_qty"] == 7
+    assert stock_mismatches(db_session, [ball["equipment_id"]]) == []
+
+
+def test_f1_low_stock_alert_after_assignment(depo_client: ApiClient, db_session: Session):
+    """An assignment that brings stock to the minimum raises one DUSUK_STOK alert (FR-12)."""
+    waits_for(*INVENTORY, *ASSIGNMENTS)
+    cones = new_product(depo_client, "E2E Huni", quantity=5, min_stock=3)
+    person = new_person(depo_client, "Elif Şahin")
+
+    ok(assign(depo_client, person, cones, 2), 201)  # 5 → 3 = minimum
+    ok(assign(depo_client, person, cones, 1), 201)  # 3 → 2, still low: no second alert
+
+    assert (
+        len(open_alerts(db_session, AlertType.DUSUK_STOK, equipment_id=cones["equipment_id"])) == 1
+    )
+    assert stock_mismatches(db_session, [cones["equipment_id"]]) == []
+
+
+# --- F2 — Return (FR-19, FR-20, BR-07, BR-08) ------------------------------------------------
+
+
+def test_f2_mixed_partial_return(depo_client: ApiClient, db_session: Session):
+    """3 Sağlam back to stock, 1 Hasarlı becomes a fault (faulty stock), 1 Kayıp stays gone."""
+    waits_for(*INVENTORY, *ASSIGNMENTS, "H3", "F0", "F5")
+    vests = new_product(depo_client, "E2E Antrenman Yeleği", quantity=10)
+    person = new_person(depo_client, "Mert Aydın")
+    assignment = ok(assign(depo_client, person, vests, 5), 201)
+
+    ok(give_back(depo_client, assignment, 3, "SAGLAM"), 201)
+    damaged = ok(
+        give_back(
+            depo_client,
+            assignment,
+            1,
+            "HASARLI",
+            fault_description="Fermuar kopmuş",
+            severity="ORTA",
+        ),
+        201,
+    )
+    rule_error(give_back(depo_client, assignment, 2, "KAYIP"), "BR-07")  # only 1 open
+    closed = ok(give_back(depo_client, assignment, 1, "KAYIP"), 201)
+
+    assert closed["assignment"]["status"] == "KAPANDI"
+    assert closed["assignment"]["open_qty"] == 0
+    fault = ok(depo_client.get(f"{API}/faults/{damaged['fault_id']}"))
+    assert (fault["status"], fault["affected_qty"]) == ("ACIK", 1)
+    after = product(depo_client, vests["equipment_id"])
+    assert (after["stock_qty"], after["faulty_qty"]) == (8, 1)  # 10 − 5 + 3; 1 faulty; 1 lost
+    assert audited(db_session, "ASSIGNMENT_LOST") == 1
+    assert stock_mismatches(db_session, [vests["equipment_id"]]) == []
+
+
+def test_f2_overdue_and_closing_return(depo_client: ApiClient, db_session: Session):
+    """Daily job marks the assignment overdue once (FR-21); the full return closes it and
+    resolves the İade Gecikti alert."""
+    waits_for(*INVENTORY, *ASSIGNMENTS, "H3", "H4")
+    from app.modules.assignments.jobs import mark_overdue
+
+    rackets = new_product(depo_client, "E2E Raket", quantity=4)
+    person = new_person(depo_client, "Deniz Koç")
+    today = today_local()
+    assignment = ok(
+        assign(depo_client, person, rackets, 2, due_date=(today + timedelta(days=1)).isoformat()),
+        201,
+    )
+
+    with frozen_time(at_istanbul_noon(today + timedelta(days=3))):
+        mark_overdue(db_session)
+        mark_overdue(db_session)  # idempotent
+    db_session.flush()
+
+    overdue = ok(depo_client.get(f"{API}/assignments/{assignment['assignment_id']}"))
+    assert overdue["status"] == "GECIKMIS"
+    target = {"assignment_id": assignment["assignment_id"]}
+    assert len(open_alerts(db_session, AlertType.IADE_GECIKTI, **target)) == 1
+
+    closed = ok(give_back(depo_client, assignment, 2, "SAGLAM"), 201)
+    assert closed["assignment"]["status"] == "KAPANDI"
+    assert open_alerts(db_session, AlertType.IADE_GECIKTI, **target) == []
+    assert stock_mismatches(db_session, [rackets["equipment_id"]]) == []
+
+
+# --- F3 — Fault on warehouse equipment, repaired (FR-33–FR-36) -------------------------------
+
+
+def test_f3_warehouse_fault_and_repair(
+    depo_client: ApiClient, teknik_client: ApiClient, db_session: Session
+):
+    """2 units go to faulty stock; finishing the repair (F6) brings them back to usable stock."""
+    waits_for(*INVENTORY, "F5", "F6")
+    nets = new_product(depo_client, "E2E Kale Filesi", quantity=10)
+
+    fault = ok(
+        teknik_client.post(
+            f"{API}/faults",
+            json={
+                "equipment_id": nets["equipment_id"],
+                "description": "Yırtık",
+                "severity": "YUKSEK",
+                "affected_qty": 2,
+            },
+        ),
+        201,
+    )
+    reported = product(depo_client, nets["equipment_id"])
+    assert (reported["stock_qty"], reported["faulty_qty"]) == (8, 2)
+
+    fault = move_fault(teknik_client, fault, "INCELEMEDE", "ONARIMDA", "COZULDU")
+
+    assert fault["status"] == "COZULDU"
+    repaired = product(depo_client, nets["equipment_id"])
+    assert (repaired["stock_qty"], repaired["faulty_qty"]) == (10, 0)
+    again = teknik_client.post(
+        f"{API}/faults/{fault['fault_id']}/transitions", json={"to_status": "ONARIMDA"}
+    )
+    assert again.status_code == 409  # Çözüldü is final
+    assert stock_mismatches(db_session, [nets["equipment_id"]]) == []
+
+
+# --- F4 — Maintenance record (SRS §8.3) --------------------------------------------------------
+
+
+def test_f4_maintenance_record_clears_alert(
+    yonetici_client: ApiClient, teknik_client: ApiClient, db_session: Session
+):
+    """Plan due tomorrow → Bakım Yaklaşıyor; recording the work moves the next date and
+    resolves the alert (FR-27–FR-30)."""
+    waits_for("F1", "F2", "F3", "F4")
+    from app.modules.facilities.jobs import check_maintenance_due
+
+    today = today_local()
+    field = ok(
+        yonetici_client.post(
+            f"{API}/facilities", json={"name": "E2E Saha 1", "facility_type": "Futbol Sahası"}
+        ),
+        201,
+    )
+    plan = ok(
+        teknik_client.post(
+            f"{API}/maintenance-plans",
+            json={
+                "facility_id": field["facility_id"],
+                "maintenance_type": "BICME",
+                "period_days": 7,
+                "last_date": (today - timedelta(days=6)).isoformat(),
+            },
+        ),
+        201,
+    )
+    assert plan["next_date"] == (today + timedelta(days=1)).isoformat()
+
+    check_maintenance_due(db_session)
+    check_maintenance_due(db_session)  # idempotent
+    db_session.flush()
+    assert len(open_alerts(db_session, AlertType.BAKIM_YAKLASIYOR, plan_id=plan["plan_id"])) == 1
+
+    future = teknik_client.post(
+        f"{API}/maintenance-records",
+        json={
+            "plan_id": plan["plan_id"],
+            "facility_id": field["facility_id"],
+            "maintenance_type": "BICME",
+            "maintenance_date": (today + timedelta(days=1)).isoformat(),
+        },
+    )
+    assert future.status_code in (400, 409), future.text  # BR-13: not in the future
+
+    recorded = ok(
+        teknik_client.post(
+            f"{API}/maintenance-records",
+            json={
+                "plan_id": plan["plan_id"],
+                "facility_id": field["facility_id"],
+                "maintenance_type": "BICME",
+                "maintenance_date": today.isoformat(),
+            },
+        ),
+        201,
+    )
+    assert recorded["plan"]["next_date"] == (today + timedelta(days=7)).isoformat()
+    assert open_alerts(db_session, AlertType.BAKIM_YAKLASIYOR, plan_id=plan["plan_id"]) == []
+
+
+# --- F5 — Facility status change (FR-25, BR-12) ------------------------------------------------
+
+
+def test_f5_facility_status_rules(
+    yonetici_client: ApiClient, teknik_client: ApiClient, db_session: Session
+):
+    """A reason is required; a facility with an open fault cannot be opened again."""
+    waits_for("F1", "F5")
+    field = ok(
+        yonetici_client.post(
+            f"{API}/facilities", json={"name": "E2E Saha 2", "facility_type": "Futbol Sahası"}
+        ),
+        201,
+    )
+    url = f"{API}/facilities/{field['facility_id']}/status"
+
+    assert teknik_client.post(url, json={"status": "ARIZALI"}).status_code == 400  # no reason
+    ok(teknik_client.post(url, json={"status": "ARIZALI", "reason": "Kale direği kırık"}))
+    fault = ok(
+        teknik_client.post(
+            f"{API}/faults",
+            json={
+                "facility_id": field["facility_id"],
+                "description": "Kale direği kırık",
+                "severity": "YUKSEK",
+            },
+        ),
+        201,
+    )
+    rule_error(teknik_client.post(url, json={"status": "ACIK", "reason": "Onarıldı"}), "BR-12")
+
+    move_fault(teknik_client, fault, "INCELEMEDE", "ONARIMDA", "COZULDU")
+    reopened = ok(teknik_client.post(url, json={"status": "ACIK", "reason": "Onarıldı"}))
+
+    assert reopened["status"] == "ACIK"
+    history = ok(teknik_client.get(f"{API}/facilities/{field['facility_id']}/status-history"))
+    assert [row["new_status"] for row in history["items"]][:2] in (
+        ["ACIK", "ARIZALI"],
+        ["ARIZALI", "ACIK"],
+    )
+
+
+# --- F6 — Dashboard with real providers (FR-38) ------------------------------------------------
+
+# Approved by Kusai (2026-12-10, issue #24): "Aktif Zimmet" counts every assignment still out
+# (ACIK and GECIKMIS); "Gecikmiş İade" counts GECIKMIS only, so an overdue one is in both.
+OPEN_ASSIGNMENT_STATUSES = ("ACIK", "GECIKMIS")
+
+
+def sql_counts(session: Session) -> dict[str, int]:
+    """Independent SQL counts for AT-FR-38 (not through any module's code)."""
+    from app.modules.assignments.models import Assignment
+    from app.modules.facilities.faults.models import FaultReport
+    from app.modules.facilities.maintenance.models import MaintenancePlan
+    from app.modules.inventory.models import Equipment
+
+    def count(statement) -> int:
+        return session.scalar(select(func.count()).select_from(statement.subquery())) or 0
+
+    today = today_local()
+    active = select(Equipment).where(Equipment.status == "AKTIF")
+    open_assignments = select(Assignment).where(Assignment.status.in_(OPEN_ASSIGNMENT_STATUSES))
+    active_plans = select(MaintenancePlan).where(MaintenancePlan.is_active.is_(True))
+    warehouse = session.scalar(
+        select(func.coalesce(func.sum(Equipment.stock_qty + Equipment.faulty_qty), 0)).where(
+            Equipment.status == "AKTIF"
+        )
+    )
+    out = session.scalar(
+        select(func.coalesce(func.sum(Assignment.quantity - Assignment.returned_qty), 0)).where(
+            Assignment.status.in_(OPEN_ASSIGNMENT_STATUSES)
+        )
+    )
+    return {
+        "total_products": count(active),
+        "total_quantity": int(warehouse) + int(out),
+        "low_stock_products": count(
+            active.where(
+                Equipment.track_type == "SAYIMLI", Equipment.stock_qty <= Equipment.min_stock
+            )
+        ),
+        "active_assignments": count(open_assignments),
+        "overdue_assignments": count(select(Assignment).where(Assignment.status == "GECIKMIS")),
+        "open_faults": count(
+            select(FaultReport).where(FaultReport.status.not_in(("COZULDU", "HURDA")))
+        ),
+        "upcoming_maintenance": count(
+            active_plans.where(MaintenancePlan.next_date.between(today, today + timedelta(days=3)))
+        ),
+        "overdue_maintenance": count(active_plans.where(MaintenancePlan.next_date < today)),
+    }
+
+
+def test_f6_dashboard_equals_sql_counts(
+    client_as: Callable[..., ApiClient], depo_client: ApiClient, db_session: Session
+):
+    waits_for("L4", "H2", "F3", *INVENTORY, *ASSIGNMENTS)
+    ball = new_product(depo_client, "E2E Basketbol Topu", quantity=6, min_stock=4)
+    ok(assign(depo_client, new_person(depo_client, "Ece Yurt"), ball, 2), 201)
+
+    summary = ok(client_as(RoleName.YONETICI).get(f"{API}/dashboard/summary"))
+
+    assert {key: summary[key] for key in sql_counts(db_session)} == sql_counts(db_session)
+
+
+# --- Whole life cycle (SRS life-cycle walk-through) -------------------------------------------
+
+
+def test_life_cycle_of_one_product(
+    depo_client: ApiClient, teknik_client: ApiClient, db_session: Session
+):
+    """Entry → assignment → damaged return → repair → assigned again → returned. Afterwards the
+    stored stock equals the movements and nothing needed a manual database edit."""
+    waits_for(*INVENTORY, *ASSIGNMENTS, "H3", "F0", "F5", "F6")
+    bags = new_product(depo_client, "E2E Spor Çantası", quantity=6)
+    person = new_person(depo_client, "Kerem Öz")
+
+    first = ok(assign(depo_client, person, bags, 4), 201)
+    ok(give_back(depo_client, first, 3, "SAGLAM"), 201)
+    damaged = ok(
+        give_back(
+            depo_client, first, 1, "HASARLI", fault_description="Askı koptu", severity="DUSUK"
+        ),
+        201,
+    )
+    move_fault(
+        teknik_client, {"fault_id": damaged["fault_id"]}, "INCELEMEDE", "ONARIMDA", "COZULDU"
+    )
+
+    second = ok(assign(depo_client, person, bags, 6), 201)  # repaired unit is usable again
+    ok(give_back(depo_client, second, 6, "SAGLAM"), 201)
+
+    final = product(depo_client, bags["equipment_id"])
+    assert (final["stock_qty"], final["faulty_qty"]) == (6, 0)
+    assert stock_mismatches(db_session, [bags["equipment_id"]]) == []
+
+
+@pytest.fixture(autouse=True)
+def _flows_need_the_real_providers():
+    """The dashboard test must use the members' real stats(), never test stubs."""
+    from app.main import app
+    from app.modules.dashboard import service
+
+    assert service.default_providers not in app.dependency_overrides
+    yield
