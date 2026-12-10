@@ -10,7 +10,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.assignments.models import PersonType
+from app.modules.assignments.models import PersonType, ReturnCondition
 
 
 class AssignmentCreate(BaseModel):
@@ -33,6 +33,36 @@ class AssignmentOut(BaseModel):
     issue_date: date
     due_date: date
     status: str
+
+
+class AssignmentReturnCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quantity: int = Field(gt=0)
+    return_condition: ReturnCondition
+    return_date: date | None = None
+    note: str | None = Field(default=None, max_length=500)
+    fault_description: str | None = Field(default=None, max_length=500)
+    severity: str = Field(default="ORTA", max_length=30)
+
+
+class AssignmentReturnOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    return_id: int
+    assignment_id: int
+    quantity: int
+    return_condition: ReturnCondition
+    return_date: date
+    received_by: int
+    fault_id: int | None
+    note: str | None
+
+
+class AssignmentReturnResponse(BaseModel):
+    assignment: AssignmentOut
+    return_: AssignmentReturnOut = Field(alias="return")
+    fault_id: int | None = None
+
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class PersonOut(BaseModel):

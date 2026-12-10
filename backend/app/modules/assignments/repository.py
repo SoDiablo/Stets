@@ -9,7 +9,13 @@ Queries only, no business rules. Only this module's service.py imports it.
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
-from app.modules.assignments.models import Assignment, AssignmentStatus, Person, PersonType
+from app.modules.assignments.models import (
+    Assignment,
+    AssignmentReturn,
+    AssignmentStatus,
+    Person,
+    PersonType,
+)
 
 
 def persons_query(
@@ -46,6 +52,17 @@ def add_assignment(session: Session, assignment: Assignment) -> Assignment:
     session.add(assignment)
     session.flush()
     return assignment
+
+
+def get_assignment(session: Session, assignment_id: int, *, for_update: bool = False):
+    statement = select(Assignment).where(Assignment.assignment_id == assignment_id)
+    return session.scalar(statement.with_for_update() if for_update else statement)
+
+
+def add_assignment_return(session: Session, item: AssignmentReturn) -> AssignmentReturn:
+    session.add(item)
+    session.flush()
+    return item
 
 
 def assignments_query(*, status: AssignmentStatus | None = None) -> Select[tuple[Assignment]]:

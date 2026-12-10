@@ -47,4 +47,14 @@ export const assignmentsApi = {
     api.post<Assignment>('/assignments', body),
   equipment: () =>
     api.get<Page<Equipment>>('/equipment', { status: 'AKTIF', page: 1, page_size: 100 }),
+  return: (
+    id: number,
+    body: {
+      quantity: number
+      return_condition: 'SAGLAM' | 'HASARLI' | 'KAYIP'
+      note?: string
+      fault_description?: string
+      severity?: string
+    },
+  ) => api.post(`/assignments/${id}/returns`, body),
 }
