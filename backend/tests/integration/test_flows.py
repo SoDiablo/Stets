@@ -385,8 +385,8 @@ def test_f5_facility_status_rules(
 
 # --- F6 — Dashboard with real providers (FR-38) ------------------------------------------------
 
-# To confirm with Hussam: "Aktif Zimmet" counts every assignment still out (ACIK and GECIKMIS);
-# "Gecikmiş İade" counts GECIKMIS only.
+# Approved by Kusai (2026-12-10, issue #24): "Aktif Zimmet" counts every assignment still out
+# (ACIK and GECIKMIS); "Gecikmiş İade" counts GECIKMIS only, so an overdue one is in both.
 OPEN_ASSIGNMENT_STATUSES = ("ACIK", "GECIKMIS")
 
 
