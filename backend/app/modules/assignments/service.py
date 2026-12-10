@@ -11,6 +11,7 @@ names):
 Other modules import only this file — never repository.py or models.py.
 """
 
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -21,8 +22,8 @@ from app.core.errors import NotFoundError
 from app.core.models import User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
 from app.modules.assignments import repository
-from app.modules.assignments.models import Person
-from app.modules.assignments.schemas import PersonCreate, PersonUpdate
+from app.modules.assignments.models import Assignment, AssignmentStatus, Person
+from app.modules.assignments.schemas import AssignmentCreate, PersonCreate, PersonUpdate
 
 PERSON_NOT_FOUND = "Kişi bulunamadı."
 
@@ -99,3 +100,68 @@ def set_person_status(session: Session, actor: User, person_id: int, is_active: 
         )
     session.commit()
     return person
+
+
+def create_assignment(session: Session, actor: User, data: AssignmentCreate) -> Assignment:
+    person = _person_or_404(session, data.person_id)
+    if not person.is_active:
+        from app.core.errors import BusinessRuleError
+
+        raise BusinessRuleError("FR-16", "Pasif kişi yeni zimmet alamaz.")
+    issue_date = data.issue_date or date.today()
+    due_date = data.due_date or issue_date + timedelta(days=30)
+    if due_date < issue_date:
+        from app.core.errors import BusinessRuleError
+
+        raise BusinessRuleError("BR-06", "Planlanan iade tarihi zimmet tarihinden önce olamaz.")
+    from app.modules.inventory import service as inventory_service
+
+    inventory_service.assert_assignable(session, data.equipment_id, data.quantity)
+    assignment = repository.add_assignment(
+        session,
+        Assignment(
+            person_id=person.person_id,
+            equipment_id=data.equipment_id,
+            issued_by=actor.user_id,
+            quantity=data.quantity,
+            issue_date=issue_date,
+            due_date=due_date,
+            status=AssignmentStatus.ACIK,
+        ),
+    )
+    inventory_service.issue_for_assignment(
+        session, data.equipment_id, data.quantity, actor.user_id, assignment.assignment_id
+    )
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.ASSIGNMENT_CREATED,
+        "assignment",
+        assignment.assignment_id,
+        {"quantity": data.quantity},
+    )
+    session.commit()
+    return assignment
+
+
+def list_assignments(session: Session, params: PageParams, status=None) -> Page[Any]:
+    statement = repository.assignments_query(status=status).order_by(Assignment.issue_date.desc())
+    return paginate(session, statement, params)
+
+
+def stats(session: Session) -> dict[str, int]:
+    active, overdue = repository.assignment_counts(session)
+    return {"active_assignments": active, "overdue_assignments": overdue}
+
+
+def get_assigned_qty_by_equipment(session: Session, equipment_ids=None) -> dict[int, int]:
+    from sqlalchemy import func, select
+
+    statement = (
+        select(Assignment.equipment_id, func.sum(Assignment.quantity - Assignment.returned_qty))
+        .where(Assignment.status.in_([AssignmentStatus.ACIK, AssignmentStatus.GECIKMIS]))
+        .group_by(Assignment.equipment_id)
+    )
+    if equipment_ids is not None:
+        statement = statement.where(Assignment.equipment_id.in_(equipment_ids))
+    return {equipment_id: int(quantity) for equipment_id, quantity in session.execute(statement)}

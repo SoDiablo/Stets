@@ -4,7 +4,7 @@
  * Replace the placeholder with the real screen; keep <Page> from shared/ui for the title.
  */
 import { useCallback, useEffect, useState, type ChangeEvent, type KeyboardEvent } from 'react'
-import { personsApi } from './api'
+import { assignmentsApi, personsApi } from './api'
 import type { Person, PersonType } from './api'
 import { Page } from '../../shared/ui/Page'
 import { Button } from '../../shared/ui/Button'
@@ -16,6 +16,18 @@ export function AssignmentsPage() {
   const [type, setType] = useState<PersonType>('PERSONEL')
   const [team, setTeam] = useState('')
   const [q, setQ] = useState('')
+  const [assignments, setAssignments] = useState<
+    Awaited<ReturnType<typeof assignmentsApi.list>>['items']
+  >([])
+  const [equipment, setEquipment] = useState<
+    Awaited<ReturnType<typeof assignmentsApi.equipment>>['items']
+  >([])
+  const [personId, setPersonId] = useState('')
+  const [equipmentId, setEquipmentId] = useState('')
+  const [quantity, setQuantity] = useState(1)
+  const [dueDate, setDueDate] = useState(() =>
+    new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+  )
   const load = useCallback(
     () =>
       personsApi
@@ -27,6 +39,16 @@ export function AssignmentsPage() {
   useEffect(() => {
     void load()
   }, [load])
+  useEffect(() => {
+    void assignmentsApi
+      .list()
+      .then((r) => setAssignments(r.items))
+      .catch(() => undefined)
+    void assignmentsApi
+      .equipment()
+      .then((r) => setEquipment(r.items))
+      .catch(() => undefined)
+  }, [])
   const create = async () => {
     if (!name.trim()) return
     await personsApi.create({
@@ -42,6 +64,16 @@ export function AssignmentsPage() {
     setter(e.target.value)
   const key = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') void load()
+  }
+  const createAssignment = async () => {
+    if (!personId || !equipmentId) return
+    await assignmentsApi.create({
+      person_id: Number(personId),
+      equipment_id: Number(equipmentId),
+      quantity,
+      due_date: dueDate,
+    })
+    setAssignments((await assignmentsApi.list()).items)
   }
   return (
     <Page
@@ -112,6 +144,62 @@ export function AssignmentsPage() {
             ))}
           </tbody>
         </table>
+      </section>
+      <section aria-labelledby="assign-title">
+        <h2 id="assign-title">Zimmet Ver</h2>
+        <Select
+          aria-label="Kişi seçin"
+          value={personId}
+          onChange={(e) => setPersonId(e.target.value)}
+        >
+          <option value="">Kişi seçin</option>
+          {people
+            .filter((person) => person.is_active)
+            .map((person) => (
+              <option key={person.person_id} value={person.person_id}>
+                {person.full_name}
+              </option>
+            ))}
+        </Select>
+        <Select
+          aria-label="Ekipman seçin"
+          value={equipmentId}
+          onChange={(e) => setEquipmentId(e.target.value)}
+        >
+          <option value="">Ekipman seçin</option>
+          {equipment.map((item) => (
+            <option key={item.equipment_id} value={item.equipment_id}>
+              {item.name} · Kullanılabilir: {item.stock_qty}
+            </option>
+          ))}
+        </Select>
+        <Input
+          aria-label="Miktar"
+          type="number"
+          min={1}
+          value={quantity}
+          onChange={(e) => setQuantity(Number(e.target.value))}
+        />
+        <Input
+          aria-label="Teslim tarihi"
+          type="date"
+          value={dueDate}
+          onChange={(e) => setDueDate(e.target.value)}
+        />
+        <Button onClick={() => void createAssignment()}>Zimmet Ver</Button>
+      </section>
+      <section aria-labelledby="active-title">
+        <h2 id="active-title">Aktif Zimmetler</h2>
+        <ul>
+          {assignments
+            .filter((assignment) => assignment.status !== 'KAPANDI')
+            .map((assignment) => (
+              <li key={assignment.assignment_id}>
+                Kişi #{assignment.person_id} · Ekipman #{assignment.equipment_id} ·{' '}
+                {assignment.quantity - assignment.returned_qty} adet · Teslim: {assignment.due_date}
+              </li>
+            ))}
+        </ul>
       </section>
     </Page>
   )
