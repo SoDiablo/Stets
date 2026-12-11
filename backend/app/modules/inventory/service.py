@@ -35,9 +35,68 @@ from typing import Literal
 
 from sqlalchemy.orm import Session
 
-from app.modules.inventory.models import Equipment
+from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
+from app.modules.inventory import repository
+from app.modules.inventory.models import Category, Equipment
+from app.modules.inventory.schemas import CategoryCreate, CategoryUpdate
 
 FaultySource = Literal["DEPO", "IADE"]
+
+CATEGORY_NOT_FOUND = "Kategori bulunamadı."
+CATEGORY_NAME_TAKEN = "Bu adla kayıtlı bir kategori zaten var."
+REQUIRED = "Bu alan boş olamaz."
+
+
+# --- Categories (FR-07) --------------------------------------------------------------------------
+# Every product has exactly one category. Categories are never deleted (team policy P-04).
+# Names are unique ignoring case with Turkish rules (team policy P-07, D-27); the check runs in
+# SQL on the collated column and the UNIQUE index is the second guard (409 CONFLICT either way).
+
+
+def list_categories(session: Session) -> list[Category]:
+    return repository.list_categories(session)
+
+
+def _category_or_404(session: Session, category_id: int, *, for_update: bool = False) -> Category:
+    category = repository.get_category(session, category_id, for_update=for_update)
+    if category is None:
+        raise NotFoundError(CATEGORY_NOT_FOUND)
+    return category
+
+
+def _ensure_category_name_free(
+    session: Session, name: str, except_category_id: int | None = None
+) -> None:
+    if repository.category_name_taken(session, name, except_category_id=except_category_id):
+        raise ConflictError(
+            CATEGORY_NAME_TAKEN, details={"fields": {"category_name": CATEGORY_NAME_TAKEN}}
+        )
+
+
+def create_category(session: Session, data: CategoryCreate) -> Category:
+    _ensure_category_name_free(session, data.category_name)
+    category = repository.add_category(session, Category(**data.model_dump()))
+    session.commit()
+    return category
+
+
+def update_category(session: Session, category_id: int, data: CategoryUpdate) -> Category:
+    """Only the fields that are sent change; the name cannot be cleared."""
+    category = _category_or_404(session, category_id, for_update=True)
+    sent = data.model_dump(include=data.model_fields_set)
+    if "category_name" in sent and sent["category_name"] is None:
+        raise ValidationFailedError({"category_name": REQUIRED})
+    if "category_name" in sent and sent["category_name"] != category.category_name:
+        _ensure_category_name_free(
+            session, sent["category_name"], except_category_id=category.category_id
+        )
+    for field, value in sent.items():
+        setattr(category, field, value)
+    session.commit()
+    return category
+
+
+# --- Functions other modules call (H3) -----------------------------------------------------------
 
 
 def get_equipment(session: Session, equipment_id: int) -> Equipment:
