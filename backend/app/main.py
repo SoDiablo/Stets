@@ -10,6 +10,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+# Loads every table model. Without it a row whose foreign key points to a table of a module that
+# nothing else imports cannot be saved (bug #42: assignments -> equipment).
+from app import models  # noqa: F401
 from app.core import scheduler
 from app.core.audit import ClientIpMiddleware
 from app.core.config import get_settings
