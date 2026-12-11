@@ -2,13 +2,15 @@
 
 from types import SimpleNamespace
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.models import User
+from app.core.models import AuditLog, User
 from app.demo import __main__ as demo
 from app.demo import data
 from app.demo.readiness import DELIVERABLES
+from app.modules.assignments.models import Person
+from app.modules.facilities.facilities.models import Facility
 from app.seed import CATEGORY_NAMES, DEMO_USERS
 from tests.factories import make_equipment
 
@@ -42,6 +44,43 @@ def test_run_loads_only_the_ready_steps(db_session: Session):
     assert done == ready
     emails = set(db_session.scalars(select(User.email)))
     assert {email for _, email, _ in DEMO_USERS} <= emails
+
+
+def test_persons_and_facilities_are_loaded_like_a_user_would(db_session: Session):
+    demo.run(db_session, "Demo-Parola-2026")
+
+    persons = db_session.scalars(select(Person).order_by(Person.person_id)).all()
+    assert [(p.full_name, p.person_type.value, p.team_unit) for p in persons] == [
+        (p.full_name, p.person_type, p.team_unit) for p in data.PERSONS
+    ]
+    facilities = db_session.scalars(select(Facility).order_by(Facility.facility_id)).all()
+    assert [(f.name, f.facility_type, f.surface_type, f.capacity) for f in facilities] == [
+        (f.name, f.facility_type, f.surface_type, f.capacity) for f in data.FACILITIES
+    ]
+    # Written by the role that may do it (H1: Depo Sorumlusu, BR-17: Yönetici).
+    authors = db_session.execute(
+        select(AuditLog.action, User.email, func.count())
+        .join(User, User.user_id == AuditLog.user_id)
+        .group_by(AuditLog.action, User.email)
+    ).all()
+    assert {tuple(row) for row in authors} == {
+        ("PERSON_CREATED", "depo@stets.local", len(data.PERSONS)),
+        ("FACILITY_CREATED", "yonetici@stets.local", len(data.FACILITIES)),
+    }
+
+
+def test_running_again_adds_nothing(db_session: Session):
+    def counts() -> list[int]:
+        return [
+            db_session.scalar(select(func.count()).select_from(model)) or 0
+            for model in (User, Person, Facility, AuditLog)
+        ]
+
+    demo.run(db_session, "Demo-Parola-2026")
+    first = counts()
+    demo.run(db_session, "Demo-Parola-2026")
+
+    assert counts() == first
 
 
 def test_a_database_with_products_is_not_empty(db_session: Session):
