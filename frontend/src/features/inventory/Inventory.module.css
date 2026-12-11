@@ -1,0 +1,7 @@
+/* Stok Yönetimi (screen 9.3) and its tabs. Tokens only - design reference §2. */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
