@@ -7,4 +7,231 @@ names):
     list_available(session)
 
 Other modules import only this file — never repository.py or models.py.
+
+- Only the Yönetici defines and edits facilities (FR-23, BR-17); the router enforces the role.
+- Facilities are never deleted; they are closed with the status KAPALI (team policy P-04).
+- A status change needs a reason and writes one history row (D-05) and one audit row (FR-25).
+- Reopening (BR-12, team policy D-13): ARIZALI → ACIK only without an open fault on the facility;
+  BAKIMDA → ACIK only after a maintenance record dated on or after the day it entered BAKIMDA.
 """
+
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.core import audit
+from app.core.audit import AuditAction
+from app.core.errors import BusinessRuleError, ConflictError, NotFoundError, ValidationFailedError
+from app.core.models import User
+from app.core.pagination import Page, PageParams, apply_sort, paginate
+from app.core.time import to_local, utc_now
+from app.modules.facilities.facilities import repository
+from app.modules.facilities.facilities.models import (
+    Facility,
+    FacilityStatus,
+    FacilityStatusHistory,
+)
+from app.modules.facilities.facilities.schemas import (
+    FacilityCreate,
+    FacilityStatusChange,
+    FacilityUpdate,
+)
+
+ENTITY = "facility"
+
+FACILITY_NOT_FOUND = "Saha bulunamadı."
+NAME_TAKEN = "Bu adla kayıtlı bir saha zaten var."
+SAME_STATUS = "Saha zaten bu durumda."
+REQUIRED = "Bu alan boş olamaz."
+OPEN_FAULT = "Sahada kapatılmamış arıza kaydı var. Arıza çözülmeden saha kullanıma açılamaz."
+NO_MAINTENANCE = (
+    "Saha bakıma alındıktan sonra bakım kaydı girilmedi. "
+    "Bakım kaydedilmeden saha kullanıma açılamaz."
+)
+
+
+# --- Reading -------------------------------------------------------------------------------------
+
+
+def list_facilities(
+    session: Session,
+    params: PageParams,
+    *,
+    q: str | None = None,
+    status: FacilityStatus | None = None,
+    facility_type: str | None = None,
+    available_only: bool = False,
+    sort: str | None = None,
+) -> Page[Any]:
+    """FR-24, FR-26: `available_only` keeps only facilities that are open for use (ACIK)."""
+    statement = repository.facilities_query(q=q, status=status, facility_type=facility_type)
+    if available_only:
+        statement = statement.where(Facility.status == FacilityStatus.ACIK)
+    statement = apply_sort(statement, sort, repository.SORT_FIELDS, default="name").order_by(
+        Facility.facility_id
+    )
+    return paginate(session, statement, params)
+
+
+def list_available(session: Session) -> list[Facility]:
+    """Facilities that can be used now (status ACIK), by name (FR-26)."""
+    statement = (
+        repository.facilities_query(status=FacilityStatus.ACIK)
+        .order_by(Facility.name)
+        .order_by(Facility.facility_id)
+    )
+    return list(session.scalars(statement))
+
+
+def _facility_or_404(session: Session, facility_id: int, *, for_update: bool = False) -> Facility:
+    facility = repository.get_facility(session, facility_id, for_update=for_update)
+    if facility is None:
+        raise NotFoundError(FACILITY_NOT_FOUND)
+    return facility
+
+
+def get_facility_detail(session: Session, facility_id: int) -> dict[str, Any]:
+    """The facility plus last/next maintenance date and open fault count (screen 9.5)."""
+    facility = _facility_or_404(session, facility_id)
+    return {
+        "facility_id": facility.facility_id,
+        "name": facility.name,
+        "facility_type": facility.facility_type,
+        "surface_type": facility.surface_type,
+        "location": facility.location,
+        "capacity": facility.capacity,
+        "status": facility.status,
+        "last_maintenance_date": repository.last_maintenance_date(session, facility_id),
+        "next_maintenance_date": repository.next_maintenance_date(session, facility_id),
+        "open_fault_count": repository.open_fault_count(session, facility_id),
+    }
+
+
+def list_status_history(session: Session, facility_id: int, params: PageParams) -> Page[Any]:
+    """Status changes of one facility, newest first (FR-25, D-05)."""
+    _facility_or_404(session, facility_id)
+    rows = paginate(session, repository.status_history_query(facility_id), params)
+    items = [
+        {
+            "history_id": entry.history_id,
+            "facility_id": entry.facility_id,
+            "old_status": entry.old_status,
+            "new_status": entry.new_status,
+            "reason": entry.reason,
+            "changed_by": entry.changed_by,
+            "changed_by_name": full_name,
+            "changed_at": entry.changed_at,
+        }
+        for entry, full_name in rows.items
+    ]
+    return Page(items=items, total=rows.total, page=rows.page, page_size=rows.page_size)
+
+
+# --- Definition (Yönetici) -----------------------------------------------------------------------
+
+
+def _ensure_name_free(session: Session, name: str, except_facility_id: int | None = None) -> None:
+    if repository.name_taken(session, name, except_facility_id=except_facility_id):
+        raise ConflictError(NAME_TAKEN, details={"fields": {"name": NAME_TAKEN}})
+
+
+def create_facility(session: Session, actor: User, data: FacilityCreate) -> Facility:
+    """FR-23: a new facility; it starts as ACIK."""
+    _ensure_name_free(session, data.name)
+    facility = repository.add_facility(
+        session, Facility(**data.model_dump(), status=FacilityStatus.ACIK)
+    )
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.FACILITY_CREATED,
+        ENTITY,
+        facility.facility_id,
+        {"name": facility.name, "facility_type": facility.facility_type},
+    )
+    session.commit()
+    return facility
+
+
+def update_facility(
+    session: Session, actor: User, facility_id: int, data: FacilityUpdate
+) -> Facility:
+    """FR-23: only the fields that are sent change; the status is changed by `change_status`."""
+    facility = _facility_or_404(session, facility_id, for_update=True)
+    sent = data.model_dump(include=data.model_fields_set)
+
+    cleared = [
+        field for field in ("name", "facility_type") if field in sent and sent[field] is None
+    ]
+    if cleared:
+        raise ValidationFailedError(dict.fromkeys(cleared, REQUIRED))
+    if "name" in sent and sent["name"] != facility.name:
+        _ensure_name_free(session, sent["name"], except_facility_id=facility.facility_id)
+
+    changes = {
+        field: {"old": getattr(facility, field), "new": value}
+        for field, value in sent.items()
+        if getattr(facility, field) != value
+    }
+    for field, change in changes.items():
+        setattr(facility, field, change["new"])
+    if changes:
+        audit.log(
+            session, actor.user_id, AuditAction.FACILITY_UPDATED, ENTITY, facility_id, changes
+        )
+    session.commit()
+    return facility
+
+
+# --- Status (Yönetici, Teknik Personel) ----------------------------------------------------------
+
+
+def _check_reopening(session: Session, facility: Facility) -> None:
+    """BR-12 with the approved reading of D-13 (a team policy, not SRS text)."""
+    if facility.status == FacilityStatus.ARIZALI:
+        open_faults = repository.open_fault_count(session, facility.facility_id)
+        if open_faults:
+            raise BusinessRuleError("BR-12", OPEN_FAULT, {"open_faults": open_faults})
+    elif facility.status == FacilityStatus.BAKIMDA:
+        entered_at = repository.last_entered_at(
+            session, facility.facility_id, FacilityStatus.BAKIMDA
+        )
+        since = to_local(entered_at).date() if entered_at is not None else None
+        if not repository.maintenance_recorded_since(session, facility.facility_id, since):
+            details = {"maintenance_since": since} if since is not None else None
+            raise BusinessRuleError("BR-12", NO_MAINTENANCE, details)
+
+
+def change_status(
+    session: Session, actor: User, facility_id: int, data: FacilityStatusChange
+) -> Facility:
+    """FR-25: new status with a mandatory reason; history row (D-05) and audit row."""
+    facility = _facility_or_404(session, facility_id, for_update=True)
+    old_status = facility.status
+    if data.status == old_status:
+        raise ValidationFailedError({"status": SAME_STATUS})
+    if data.status == FacilityStatus.ACIK:
+        _check_reopening(session, facility)
+
+    facility.status = data.status
+    repository.add_status_history(
+        session,
+        FacilityStatusHistory(
+            facility_id=facility.facility_id,
+            old_status=old_status,
+            new_status=data.status,
+            reason=data.reason,
+            changed_by=actor.user_id,
+            changed_at=utc_now(),
+        ),
+    )
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.FACILITY_STATUS_CHANGED,
+        ENTITY,
+        facility.facility_id,
+        {"old": old_status, "new": data.status, "reason": data.reason},
+    )
+    session.commit()
+    return facility
