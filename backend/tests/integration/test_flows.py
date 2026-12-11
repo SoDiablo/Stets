@@ -19,6 +19,12 @@ function (`pytest tests/integration -rs`). Once they are merged the test runs by
 | test_f5_facility_status_rules          | F5   | F1 F5 (Hilana)                             |
 | test_f6_dashboard_equals_sql_counts    | F6   | L4 (Lina), H2 (Hussam), F3 (Hilana)        |
 | test_life_cycle_of_one_product         | all  | everything above                           |
+
+Running since F0 + F1 and H1–H3 are merged (2026-12-11) — parts of the flows above, with the rows
+of missing endpoints prepared directly by the test factories:
+test_f1_passive_person_gets_no_assignment, test_f2_lost_return_closes_without_stock_change,
+test_f5_status_rules_with_a_prepared_fault, test_f5_maintenance_must_be_recorded_before_reopening,
+test_f6_assignment_numbers_equal_sql_counts.
 """
 
 import itertools
@@ -30,8 +36,16 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.models import Alert, AlertStatus, AlertType, AuditLog, RoleName
-from app.core.time import frozen_time, today_local
+from app.core.time import frozen_time, today_local, utc_now
+from app.demo.readiness import not_ready
+from app.modules.facilities.faults.models import FaultStatus
 from tests.clients import ApiClient
+from tests.factories import (
+    make_assignment,
+    make_equipment,
+    make_fault_report,
+    make_maintenance_record,
+)
 from tests.integration.stock_consistency import stock_mismatches
 from tests.integration.waiting import waits_for
 
@@ -175,7 +189,41 @@ def test_f1_low_stock_alert_after_assignment(depo_client: ApiClient, db_session:
     assert stock_mismatches(db_session, [cones["equipment_id"]]) == []
 
 
+def test_f1_passive_person_gets_no_assignment(depo_client: ApiClient, db_session: Session):
+    """Person created and made passive through the API; Zimmet Ver refuses them before any stock
+    function is called, so this part of F1 runs without the inventory module."""
+    waits_for(*ASSIGNMENTS)
+    equipment = make_equipment(db_session, stock_qty=10)
+    person = new_person(depo_client, "Selin Işık")
+    ok(depo_client.patch(f"{API}/persons/{person['person_id']}/status", json={"is_active": False}))
+
+    refused = assign(depo_client, person, {"equipment_id": equipment.equipment_id}, 1)
+
+    rule_error(refused, "FR-16")
+    db_session.refresh(equipment)
+    assert equipment.stock_qty == 10
+    assert audited(db_session, "ASSIGNMENT_CREATED") == 0
+
+
 # --- F2 — Return (FR-19, FR-20, BR-07, BR-08) ------------------------------------------------
+
+
+def test_f2_lost_return_closes_without_stock_change(depo_client: ApiClient, db_session: Session):
+    """KAYIP needs no stock or fault function (D-20). The assignment row is prepared directly."""
+    waits_for("H3")
+    equipment = make_equipment(db_session, stock_qty=8)
+    prepared = make_assignment(db_session, equipment=equipment, quantity=2)
+    assignment = {"assignment_id": prepared.assignment_id}
+
+    rule_error(give_back(depo_client, assignment, 3, "KAYIP"), "BR-07")  # only 2 are out
+    first = ok(give_back(depo_client, assignment, 1, "KAYIP"), 201)
+    last = ok(give_back(depo_client, assignment, 1, "KAYIP"), 201)
+
+    assert first["assignment"]["status"] == "ACIK"
+    assert (last["assignment"]["status"], last["assignment"]["returned_qty"]) == ("KAPANDI", 2)
+    db_session.refresh(equipment)
+    assert (equipment.stock_qty, equipment.faulty_qty) == (8, 0)
+    assert audited(db_session, "ASSIGNMENT_LOST") == 2
 
 
 def test_f2_mixed_partial_return(depo_client: ApiClient, db_session: Session):
@@ -383,6 +431,75 @@ def test_f5_facility_status_rules(
     )
 
 
+def test_f5_status_rules_with_a_prepared_fault(
+    yonetici_client: ApiClient,
+    teknik_client: ApiClient,
+    depo_client: ApiClient,
+    db_session: Session,
+):
+    """The part of F5 that runs without the fault endpoints (F5 #21): the fault row is prepared
+    and closed directly. Yönetici defines, Teknik changes the status, Depo only reads."""
+    waits_for("F1")
+    body = {"name": "E2E Işıklı Saha", "facility_type": "Futbol Sahası"}
+    assert teknik_client.post(f"{API}/facilities", json=body).status_code == 403  # BR-17
+    field = ok(yonetici_client.post(f"{API}/facilities", json=body), 201)
+    facility_id = field["facility_id"]
+    url = f"{API}/facilities/{facility_id}/status"
+
+    def available() -> set[int]:
+        page = ok(depo_client.get(f"{API}/facilities", params={"available_only": "true"}))
+        return {item["facility_id"] for item in page["items"]}
+
+    assert facility_id in available()
+    assert teknik_client.post(url, json={"status": "ARIZALI"}).status_code == 400  # no reason
+    broken = {"status": "ARIZALI", "reason": "Kale direği kırık"}
+    assert depo_client.post(url, json=broken).status_code == 403
+    ok(teknik_client.post(url, json=broken))
+    fault = make_fault_report(db_session, facility_id=facility_id)
+
+    assert facility_id not in available()  # FR-26
+    assert ok(depo_client.get(f"{API}/facilities/{facility_id}"))["open_fault_count"] == 1
+    reopen = {"status": "ACIK", "reason": "Onarıldı"}
+    rule_error(teknik_client.post(url, json=reopen), "BR-12")
+
+    fault.status = FaultStatus.COZULDU
+    fault.resolved_at = utc_now()
+    db_session.flush()
+    assert ok(teknik_client.post(url, json=reopen))["status"] == "ACIK"
+
+    assert facility_id in available()
+    history = ok(depo_client.get(f"{API}/facilities/{facility_id}/status-history"))["items"]
+    assert {(row["old_status"], row["new_status"]) for row in history} == {
+        ("ACIK", "ARIZALI"),
+        ("ARIZALI", "ACIK"),
+    }
+    assert audited(db_session, "FACILITY_STATUS_CHANGED") == 2  # refused attempts write nothing
+
+
+def test_f5_maintenance_must_be_recorded_before_reopening(
+    yonetici_client: ApiClient, teknik_client: ApiClient, db_session: Session
+):
+    """BAKIMDA → ACIK needs a maintenance record (BR-12, D-13). The record is prepared directly
+    until POST /maintenance-records exists (F3 #19)."""
+    waits_for("F1")
+    field = ok(
+        yonetici_client.post(
+            f"{API}/facilities", json={"name": "E2E Yan Saha", "facility_type": "Futbol Sahası"}
+        ),
+        201,
+    )
+    url = f"{API}/facilities/{field['facility_id']}/status"
+    ok(teknik_client.post(url, json={"status": "BAKIMDA", "reason": "Çim bakımı"}))
+    reopen = {"status": "ACIK", "reason": "Bakım bitti"}
+    rule_error(teknik_client.post(url, json=reopen), "BR-12")
+
+    make_maintenance_record(db_session, facility_id=field["facility_id"])
+
+    assert ok(teknik_client.post(url, json=reopen))["status"] == "ACIK"
+    detail = ok(teknik_client.get(f"{API}/facilities/{field['facility_id']}"))
+    assert detail["last_maintenance_date"] == today_local().isoformat()
+
+
 # --- F6 — Dashboard with real providers (FR-38) ------------------------------------------------
 
 # Approved by Kusai (2026-12-10, issue #24): "Aktif Zimmet" counts every assignment still out
@@ -444,6 +561,30 @@ def test_f6_dashboard_equals_sql_counts(
     summary = ok(client_as(RoleName.YONETICI).get(f"{API}/dashboard/summary"))
 
     assert {key: summary[key] for key in sql_counts(db_session)} == sql_counts(db_session)
+
+
+def test_f6_assignment_numbers_equal_sql_counts(yonetici_client: ApiClient, db_session: Session):
+    """The assignment part of the dashboard runs on Hussam's real stats() (H2); the numbers of
+    modules that are not merged stay null (never a made-up 0)."""
+    waits_for("H2")
+    today = today_local()
+    for status, due in (("ACIK", 5), ("ACIK", 9), ("GECIKMIS", -2)):
+        make_assignment(
+            db_session,
+            status=status,
+            issue_date=today - timedelta(days=10),
+            due_date=today + timedelta(days=due),
+        )
+    make_assignment(db_session, status="KAPANDI", returned_qty=1)
+
+    summary = ok(yonetici_client.get(f"{API}/dashboard/summary"))
+
+    expected = sql_counts(db_session)
+    assert (expected["active_assignments"], expected["overdue_assignments"]) == (3, 1)
+    assert summary["active_assignments"] == expected["active_assignments"]
+    assert summary["overdue_assignments"] == expected["overdue_assignments"]
+    if not_ready("L4"):
+        assert summary["total_products"] is None and summary["total_quantity"] is None
 
 
 # --- Whole life cycle (SRS life-cycle walk-through) -------------------------------------------
