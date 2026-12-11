@@ -1,0 +1,264 @@
+/**
+ * Saha Detay ve Çim Bakımı — screen 9.5, route /sahalar/:id (FR-24, FR-25).
+ * Owner: Hilana (hilananassar) — [F1] #17: tabs Genel Bilgiler and Durum Geçmişi.
+ * The maintenance tabs (Bakım Geçmişi, Planlanan Bakımlar) and "Bakım Kaydı Ekle" come with the
+ * maintenance issues [F2] #18 and [F3] #19.
+ */
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useParams } from 'react-router'
+import { ApiError } from '../../shared/api/client'
+import { formatDate, formatDateTime, formatNumber } from '../../shared/format'
+import { usePermission } from '../../shared/hooks/useAuth'
+import { facilityStatusLabel, facilityStatusTone } from '../../shared/labels/tr'
+import { Badge } from '../../shared/ui/Badge'
+import { Button } from '../../shared/ui/Button'
+import { Card } from '../../shared/ui/Card'
+import { ClockIcon, EditIcon } from '../../shared/ui/icons'
+import { Page } from '../../shared/ui/Page'
+import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
+import { Pagination, Table, type Column } from '../../shared/ui/Table'
+import { TabPanel, Tabs } from '../../shared/ui/Tabs'
+import {
+  PAGE_SIZE,
+  facilitiesApi,
+  facilityKeys,
+  type FacilityDetail,
+  type FacilityStatusChangeEntry,
+} from './api'
+import { FacilityFormModal } from './FacilityFormModal'
+import { StatusChangeModal } from './StatusChangeModal'
+import styles from './Facilities.module.css'
+
+type TabKey = 'genel' | 'durum'
+const TABS = [
+  { key: 'genel', label: 'Genel Bilgiler' },
+  { key: 'durum', label: 'Durum Geçmişi' },
+] as const satisfies readonly { key: TabKey; label: string }[]
+const TAB_PREFIX = 'saha-detay'
+
+const BREADCRUMB = [{ label: 'Saha Yönetimi', to: '/sahalar' }, { label: 'Saha Detayları' }]
+
+export function FacilityDetailPage() {
+  const { id } = useParams()
+  const facilityId = Number(id)
+  const validId = Number.isInteger(facilityId) && facilityId > 0
+  const { hasRole } = usePermission()
+  const [tab, setTab] = useState<TabKey>('genel')
+  const [editing, setEditing] = useState(false)
+  const [changingStatus, setChangingStatus] = useState(false)
+
+  const detail = useQuery({
+    queryKey: facilityKeys.detail(facilityId),
+    queryFn: ({ signal }) => facilitiesApi.get(facilityId, signal),
+    enabled: validId,
+  })
+
+  if (
+    !validId ||
+    (detail.isError && detail.error instanceof ApiError && detail.error.status === 404)
+  ) {
+    return (
+      <Page title="Saha bulunamadı" breadcrumb={BREADCRUMB}>
+        <Card>
+          <EmptyState title="Saha bulunamadı">
+            Aradığınız saha kayıtlı değil. Saha Yönetimi listesinden bir saha seçin.
+          </EmptyState>
+        </Card>
+      </Page>
+    )
+  }
+  if (detail.isPending) {
+    return (
+      <Page title="Saha Detayları" breadcrumb={BREADCRUMB}>
+        <Card padded>
+          <Skeleton lines={6} label="Saha yükleniyor" />
+        </Card>
+      </Page>
+    )
+  }
+  if (detail.isError) {
+    return (
+      <Page title="Saha Detayları" breadcrumb={BREADCRUMB}>
+        <Card>
+          <ErrorState title="Saha yüklenemedi" onRetry={() => void detail.refetch()}>
+            {detail.error instanceof ApiError ? detail.error.message : undefined}
+          </ErrorState>
+        </Card>
+      </Page>
+    )
+  }
+
+  const facility = detail.data
+  return (
+    <Page
+      title={facility.name}
+      breadcrumb={BREADCRUMB}
+      actions={
+        <>
+          {hasRole('YONETICI') ? (
+            <Button variant="secondary" icon={<EditIcon />} onClick={() => setEditing(true)}>
+              Düzenle
+            </Button>
+          ) : null}
+          {hasRole('YONETICI', 'TEKNIK_PERSONEL') ? (
+            <Button onClick={() => setChangingStatus(true)}>Durumu Değiştir</Button>
+          ) : null}
+        </>
+      }
+    >
+      <div className={styles.detail}>
+        <FacilityCard facility={facility} />
+        <Card>
+          <Tabs
+            tabs={TABS}
+            value={tab}
+            onChange={setTab}
+            label="Saha detay bölümleri"
+            idPrefix={TAB_PREFIX}
+          />
+          <TabPanel idPrefix={TAB_PREFIX} tabKey={tab}>
+            {tab === 'genel' ? (
+              <GeneralInfo facility={facility} />
+            ) : (
+              <StatusHistory facilityId={facility.facility_id} />
+            )}
+          </TabPanel>
+        </Card>
+      </div>
+
+      {editing ? <FacilityFormModal facility={facility} onClose={() => setEditing(false)} /> : null}
+      {changingStatus ? (
+        <StatusChangeModal facility={facility} onClose={() => setChangingStatus(false)} />
+      ) : null}
+    </Page>
+  )
+}
+
+function FacilityCard({ facility }: { facility: FacilityDetail }) {
+  return (
+    <Card className={styles.facilityCard}>
+      <div className={styles.photo} role="img" aria-label="Saha görseli yer tutucu" />
+      <div className={styles.facilityBody}>
+        <div className={styles.facilityHead}>
+          <h2>{facility.name}</h2>
+          <Badge tone={facilityStatusTone[facility.status]}>
+            {facilityStatusLabel[facility.status]}
+          </Badge>
+        </div>
+        <dl className={styles.kv}>
+          <div>
+            <dt>Tür</dt>
+            <dd>{facility.facility_type}</dd>
+          </div>
+          <div>
+            <dt>Zemin</dt>
+            <dd>{facility.surface_type ?? '—'}</dd>
+          </div>
+          <div>
+            <dt>Kapasite</dt>
+            <dd>{facility.capacity != null ? `${formatNumber(facility.capacity)} kişi` : '—'}</dd>
+          </div>
+          <div>
+            <dt>Konum</dt>
+            <dd>{facility.location ?? '—'}</dd>
+          </div>
+        </dl>
+      </div>
+    </Card>
+  )
+}
+
+function GeneralInfo({ facility }: { facility: FacilityDetail }) {
+  return (
+    <dl className={`${styles.kv} ${styles.general}`}>
+      <div>
+        <dt>Son bakım tarihi</dt>
+        <dd>
+          {facility.last_maintenance_date
+            ? formatDate(facility.last_maintenance_date)
+            : 'Henüz bakım kaydı yok'}
+        </dd>
+      </div>
+      <div>
+        <dt>Sonraki bakım tarihi</dt>
+        <dd>
+          {facility.next_maintenance_date
+            ? formatDate(facility.next_maintenance_date)
+            : 'Planlanmış bakım yok'}
+        </dd>
+      </div>
+      <div>
+        <dt>Açık arıza</dt>
+        <dd>{formatNumber(facility.open_fault_count)}</dd>
+      </div>
+    </dl>
+  )
+}
+
+const historyColumns: Column<FacilityStatusChangeEntry>[] = [
+  { key: 'time', header: 'Tarih', render: (row) => formatDateTime(row.changed_at) },
+  {
+    key: 'old',
+    header: 'Önceki durum',
+    render: (row) =>
+      row.old_status ? (
+        <Badge tone={facilityStatusTone[row.old_status]}>
+          {facilityStatusLabel[row.old_status]}
+        </Badge>
+      ) : (
+        '—'
+      ),
+  },
+  {
+    key: 'new',
+    header: 'Yeni durum',
+    render: (row) => (
+      <Badge tone={facilityStatusTone[row.new_status]}>{facilityStatusLabel[row.new_status]}</Badge>
+    ),
+  },
+  { key: 'reason', header: 'Gerekçe', render: (row) => row.reason },
+  { key: 'user', header: 'Değiştiren', render: (row) => row.changed_by_name },
+]
+
+function StatusHistory({ facilityId }: { facilityId: number }) {
+  const [page, setPage] = useState(1)
+  const history = useQuery({
+    queryKey: facilityKeys.history(facilityId, page),
+    queryFn: ({ signal }) => facilitiesApi.history(facilityId, page, signal),
+    placeholderData: keepPreviousData,
+  })
+
+  if (history.isPending) return <Skeleton lines={4} label="Durum geçmişi yükleniyor" />
+  if (history.isError) {
+    return (
+      <ErrorState onRetry={() => void history.refetch()}>
+        {history.error instanceof ApiError ? history.error.message : undefined}
+      </ErrorState>
+    )
+  }
+  if (history.data.items.length === 0) {
+    return (
+      <EmptyState icon={<ClockIcon />} title="Durum değişikliği yok" level={3}>
+        Saha eklendiğinden beri durumu değiştirilmedi.
+      </EmptyState>
+    )
+  }
+  return (
+    <div aria-busy={history.isFetching || undefined} className={styles.results}>
+      <Table
+        columns={historyColumns}
+        rows={history.data.items}
+        rowKey={(row) => row.history_id}
+        caption="Durum geçmişi"
+      />
+      <Pagination
+        total={history.data.total}
+        page={history.data.page}
+        pageSize={PAGE_SIZE}
+        ofNoun="kayıttan"
+        onPageChange={setPage}
+      />
+    </div>
+  )
+}

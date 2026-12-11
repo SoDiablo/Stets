@@ -1,0 +1,136 @@
+/* Saha Yönetimi and Saha Detay (screen 9.5). Tokens only — design reference §2. */
+
+/* While the next page or filter loads, the old rows stay visible but dimmed. */
+.results[aria-busy='true'] {
+  opacity: 0.6;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.link {
+  color: var(--c-navy-900);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.current {
+  font-size: var(--fs-sm);
+  color: var(--c-muted);
+}
+
+.current b {
+  color: var(--c-ink);
+}
+
+/* Detail: facility card on the left, tabs on the right; one column under 900 px. */
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: var(--s-5);
+  align-items: start;
+}
+
+.facilityCard {
+  overflow: hidden;
+}
+
+/* Image placeholder: mown-stripe pitch, as in the 9.5 wireframe. */
+.photo {
+  height: 170px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--c-turf) 0 36px,
+    color-mix(in srgb, var(--c-turf) 86%, #000) 36px 72px
+  );
+  position: relative;
+}
+
+.photo::after {
+  content: '';
+  position: absolute;
+  inset: var(--s-4);
+  border: 2px solid rgb(255 255 255 / 0.6);
+}
+
+.facilityBody {
+  padding: var(--s-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.facilityHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.facilityHead h2 {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3) var(--s-4);
+  margin: 0;
+}
+
+.kv dt {
+  font-size: var(--fs-xs);
+  color: var(--c-muted);
+  font-weight: 600;
+}
+
+.kv dd {
+  margin: 2px 0 0;
+  font-size: var(--fs-md);
+  color: var(--c-ink);
+  overflow-wrap: anywhere;
+}
+
+.general {
+  padding: var(--s-5);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .general {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .results[aria-busy='true'] {
+    transition: none;
+  }
+}

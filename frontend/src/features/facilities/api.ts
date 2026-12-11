@@ -1,0 +1,89 @@
+/**
+ * /facilities (api-contracts §6). Owner: Hilana (hilananassar) — [F1] #17, M2-HIL-01.
+ * No delete: a facility is closed with the status KAPALI (team policy P-04).
+ */
+import { api, type Page } from '../../shared/api/client'
+import type { FacilityStatus } from '../../shared/labels/tr'
+
+export type { FacilityStatus }
+
+export interface Facility {
+  facility_id: number
+  name: string
+  facility_type: string
+  surface_type: string | null
+  location: string | null
+  capacity: number | null
+  status: FacilityStatus
+}
+
+export interface FacilityDetail extends Facility {
+  last_maintenance_date: string | null
+  next_maintenance_date: string | null
+  open_fault_count: number
+}
+
+export interface FacilityStatusChangeEntry {
+  history_id: number
+  facility_id: number
+  old_status: FacilityStatus | null
+  new_status: FacilityStatus
+  reason: string
+  changed_by: number
+  changed_by_name: string
+  changed_at: string
+}
+
+export interface FacilityFilters {
+  q: string
+  status: FacilityStatus | ''
+  availableOnly: boolean
+  page: number
+}
+
+export interface FacilityBody {
+  name: string
+  facility_type: string
+  surface_type: string | null
+  location: string | null
+  capacity: number | null
+}
+
+export interface FacilityStatusBody {
+  status: FacilityStatus
+  reason: string
+}
+
+export const PAGE_SIZE = 20
+
+/** Order of the statuses in selects (FR-24). */
+export const FACILITY_STATUSES: readonly FacilityStatus[] = ['ACIK', 'BAKIMDA', 'ARIZALI', 'KAPALI']
+
+export const facilityKeys = {
+  all: ['facilities'] as const,
+  list: (filters: FacilityFilters) => ['facilities', 'list', filters] as const,
+  detail: (id: number) => ['facilities', 'detail', id] as const,
+  history: (id: number, page: number) => ['facilities', 'history', id, page] as const,
+}
+
+export const facilitiesApi = {
+  list: ({ q, status, availableOnly, page }: FacilityFilters, signal?: AbortSignal) =>
+    api.get<Page<Facility>>(
+      '/facilities',
+      { q, status, available_only: availableOnly || undefined, page, page_size: PAGE_SIZE },
+      { signal },
+    ),
+  get: (id: number, signal?: AbortSignal) =>
+    api.get<FacilityDetail>(`/facilities/${id}`, undefined, { signal }),
+  history: (id: number, page: number, signal?: AbortSignal) =>
+    api.get<Page<FacilityStatusChangeEntry>>(
+      `/facilities/${id}/status-history`,
+      { page, page_size: PAGE_SIZE },
+      { signal },
+    ),
+  create: (body: FacilityBody) => api.post<Facility>('/facilities', body),
+  update: (id: number, body: Partial<FacilityBody>) =>
+    api.patch<Facility>(`/facilities/${id}`, body),
+  changeStatus: (id: number, body: FacilityStatusBody) =>
+    api.post<Facility>(`/facilities/${id}/status`, body),
+}
