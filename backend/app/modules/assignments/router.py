@@ -26,6 +26,7 @@ from app.modules.assignments.schemas import (
     AssignmentOut,
     AssignmentReturnCreate,
     AssignmentReturnResponse,
+    PersonAssignmentHistoryOut,
     PersonCreate,
     PersonOut,
     PersonStatusUpdate,
@@ -100,6 +101,22 @@ def set_person_status(
     session: Session = Depends(get_db),
 ):
     return service.set_person_status(session, user, person_id, body.is_active)
+
+
+@router.get(
+    "/persons/{person_id}/assignments",
+    response_model=PersonAssignmentHistoryOut,
+    summary="Kişinin zimmet geçmişini getir",
+    description=(
+        "Kişinin açık, gecikmiş ve kapanmış tüm zimmetlerini iade geçmişleriyle getirir (FR-22)."
+    ),
+)
+def get_person_assignments(
+    person_id: int,
+    _user: User = Depends(read_assignments),
+    session: Session = Depends(get_db),
+):
+    return service.get_person_assignments(session, person_id)
 
 
 @router.get(

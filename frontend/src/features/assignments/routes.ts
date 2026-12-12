@@ -9,4 +9,8 @@ import { lazyPage } from '../../shared/routing'
 
 export const assignmentsRoutes: RouteObject[] = [
   { index: true, ...lazyPage(() => import('./AssignmentsPage').then((m) => m.AssignmentsPage)) },
+  {
+    path: 'kisiler/:id',
+    ...lazyPage(() => import('./PersonDetailPage').then((m) => m.PersonDetailPage)),
+  },
 ]

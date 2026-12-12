@@ -282,3 +282,39 @@ def test_stats_counts_only_gecikmis_assignments(db_session):
     make_assignment(db_session, status=AssignmentStatus.GECIKMIS)
     make_assignment(db_session, status=AssignmentStatus.ACIK)
     assert service.stats(db_session)["overdue_assignments"] == 2
+
+
+def test_person_assignment_history_is_newest_first_with_returns(depo_client, db_session):
+    person = make_person(db_session)
+    older = make_assignment(
+        db_session, person=person, issue_date=date(2026, 12, 1), status=AssignmentStatus.KAPANDI
+    )
+    newer = make_assignment(
+        db_session, person=person, issue_date=date(2026, 12, 10), status=AssignmentStatus.GECIKMIS
+    )
+    from tests.factories import make_assignment_return
+
+    make_assignment_return(db_session, assignment=older)
+    response = depo_client.get(f"/api/v1/persons/{person.person_id}/assignments")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["person"]["person_id"] == person.person_id
+    assert [item["assignment_id"] for item in body["assignments"]] == [
+        newer.assignment_id,
+        older.assignment_id,
+    ]
+    assert body["assignments"][0]["status"] == AssignmentStatus.GECIKMIS
+    assert body["assignments"][1]["status"] == AssignmentStatus.KAPANDI
+    assert len(body["assignments"][1]["returns"]) == 1
+
+
+def test_person_assignment_history_unknown_person_is_404(depo_client):
+    response = depo_client.get("/api/v1/persons/999999/assignments")
+    assert response.status_code == 404
+    assert response.json()["error"]["message"] == "Kişi bulunamadı."
+
+
+def test_person_assignment_history_requires_assignment_read_role(teknik_client, db_session):
+    person = make_person(db_session)
+    response = teknik_client.get(f"/api/v1/persons/{person.person_id}/assignments")
+    assert response.status_code == 403

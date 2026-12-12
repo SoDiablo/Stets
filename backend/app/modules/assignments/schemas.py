@@ -82,6 +82,11 @@ class PersonOut(BaseModel):
     is_active: bool
 
 
+class PersonAssignmentHistoryOut(BaseModel):
+    person: PersonOut
+    assignments: list[AssignmentDetailOut]
+
+
 class PersonCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     full_name: str = Field(min_length=1, max_length=120)
