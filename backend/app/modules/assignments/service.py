@@ -39,6 +39,12 @@ from app.modules.assignments.schemas import (
 PERSON_NOT_FOUND = "Kişi bulunamadı."
 
 
+def _equipment_field(equipment: object, name: str) -> Any:
+    if hasattr(equipment, name):
+        return getattr(equipment, name)
+    return equipment._mapping[name]  # type: ignore[attr-defined]
+
+
 def _assignment_view(
     assignment: Assignment, person: Person, equipment, issued_by: User
 ) -> dict[str, Any]:
@@ -47,9 +53,9 @@ def _assignment_view(
         "assignment_id": assignment.assignment_id,
         "person": {"person_id": person.person_id, "full_name": person.full_name},
         "equipment": {
-            "equipment_id": equipment.equipment_id,
-            "name": equipment.name,
-            "serial_no": equipment.serial_no,
+            "equipment_id": _equipment_field(equipment, "equipment_id"),
+            "name": _equipment_field(equipment, "name"),
+            "serial_no": _equipment_field(equipment, "serial_no"),
         },
         "issued_by": {"user_id": issued_by.user_id, "full_name": issued_by.full_name},
         "quantity": assignment.quantity,

@@ -11,6 +11,7 @@ from datetime import date
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
+from app.core.database import Base
 from app.core.models import User
 from app.modules.assignments.models import (
     Assignment,
@@ -19,7 +20,6 @@ from app.modules.assignments.models import (
     Person,
     PersonType,
 )
-from app.modules.inventory.models import Equipment
 
 
 def persons_query(
@@ -73,11 +73,12 @@ def assignment_rows(
     date_from: date | None = None,
     date_to: date | None = None,
     assignment_id: int | None = None,
-) -> list[tuple[Assignment, Person, Equipment, User]]:
+) -> list[tuple[Assignment, Person, object, User]]:
+    equipment = Base.metadata.tables["equipment"]
     statement = (
-        select(Assignment, Person, Equipment, User)
+        select(Assignment, Person, equipment, User)
         .join(Person, Person.person_id == Assignment.person_id)
-        .join(Equipment, Equipment.equipment_id == Assignment.equipment_id)
+        .join(equipment, equipment.c.equipment_id == Assignment.equipment_id)
         .join(User, User.user_id == Assignment.issued_by)
     )
     if assignment_id is not None:
