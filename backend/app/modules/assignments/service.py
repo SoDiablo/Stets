@@ -255,6 +255,11 @@ def create_return(
     open_qty = assignment.quantity - assignment.returned_qty
     if data.quantity > open_qty:
         raise BusinessRuleError("BR-07", "İade miktarı açık zimmet miktarını aşamaz.")
+    return_date = data.return_date or date.today()
+    if return_date < assignment.issue_date or return_date > date.today():
+        raise BusinessRuleError(
+            "BR-08", "İade tarihi zimmet tarihinden önce veya bugünden sonra olamaz."
+        )
 
     fault_id = None
     if data.return_condition is ReturnCondition.SAGLAM:
@@ -276,7 +281,6 @@ def create_return(
             data.severity,
         )
 
-    return_date = data.return_date or date.today()
     item = repository.add_assignment_return(
         session,
         AssignmentReturn(
