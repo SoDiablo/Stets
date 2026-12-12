@@ -92,6 +92,19 @@ def list_persons(
     return paginate(session, statement, params)
 
 
+def get_person_assignments(session: Session, person_id: int) -> dict[str, Any]:
+    person = repository.get_person(session, person_id)
+    if person is None:
+        raise NotFoundError(PERSON_NOT_FOUND)
+    rows = repository.assignment_rows(session, person_id=person_id)
+    assignments = []
+    for row in rows:
+        item = _assignment_view(*row)
+        item["returns"] = repository.assignment_returns(session, row[0].assignment_id)
+        assignments.append(item)
+    return {"person": person, "assignments": assignments}
+
+
 def _person_or_404(session: Session, person_id: int) -> Person:
     person = repository.get_person(session, person_id, for_update=True)
     if person is None:
