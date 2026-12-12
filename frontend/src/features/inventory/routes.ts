@@ -9,6 +9,10 @@ import { lazyPage } from '../../shared/routing'
 export const inventoryRoutes: RouteObject[] = [
   { index: true, ...lazyPage(() => import('./InventoryPage').then((m) => m.InventoryPage)) },
   {
+    path: 'hareketler',
+    ...lazyPage(() => import('./StockMovementsPage').then((m) => m.StockMovementsPage)),
+  },
+  {
     path: 'kategoriler',
     ...lazyPage(() => import('./CategoriesPage').then((m) => m.CategoriesPage)),
   },

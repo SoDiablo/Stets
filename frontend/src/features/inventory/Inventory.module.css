@@ -96,6 +96,11 @@
   margin: 0;
 }
 
+/* Hareket Geçmişi card under the product facts ([L4] #12). */
+.history {
+  overflow: hidden;
+}
+
 @media (max-width: 900px) {
   .kv {
     grid-template-columns: repeat(2, minmax(0, 1fr));

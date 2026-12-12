@@ -9,6 +9,7 @@
  * people are not part of this screen (integration-map §1).
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { Minus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../../shared/api/client'
@@ -20,13 +21,21 @@ import { EditIcon, EmptyBoxIcon, PlusIcon } from '../../shared/ui/icons'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
-import { PAGE_SIZE, equipmentApi, inventoryKeys, type Equipment } from './api'
+import {
+  PAGE_SIZE,
+  equipmentApi,
+  inventoryKeys,
+  type Equipment,
+  type ManualMovementType,
+} from './api'
 import { EquipmentFormModal } from './EquipmentFormModal'
 import { EquipmentStateBadge, PassivateDialog, StatusAction } from './equipment-status'
 import { InventoryTabs } from './InventoryTabs'
+import { StockMovementModal } from './StockMovementModal'
 import styles from './Inventory.module.css'
 
 type FormTarget = { mode: 'create' } | { mode: 'edit'; equipment: Equipment }
+type MovementTarget = { equipment: Equipment; movementType: ManualMovementType }
 
 export function InventoryPage() {
   const { hasRole } = usePermission()
@@ -34,6 +43,7 @@ export function InventoryPage() {
   const [page, setPage] = useState(1)
   const [formTarget, setFormTarget] = useState<FormTarget | null>(null)
   const [passivating, setPassivating] = useState<Equipment | null>(null)
+  const [moving, setMoving] = useState<MovementTarget | null>(null)
 
   const equipment = useQuery({
     queryKey: inventoryKeys.equipmentList({ page }),
@@ -87,12 +97,28 @@ export function InventoryPage() {
       render: (item) => (
         <span className={styles.actions}>
           {item.status !== 'HURDA' ? (
-            <IconButton
-              label={`${item.name}: düzenle`}
-              onClick={() => setFormTarget({ mode: 'edit', equipment: item })}
-            >
-              <EditIcon />
-            </IconButton>
+            <>
+              <IconButton
+                label={`${item.name}: stok girişi`}
+                onClick={() => setMoving({ equipment: item, movementType: 'GIRIS' })}
+              >
+                <PlusIcon />
+              </IconButton>
+              {/* No exit from an empty or passive product (FR-10, FR-06). */}
+              <IconButton
+                label={`${item.name}: stok çıkışı`}
+                disabled={item.stock_qty === 0 || item.status !== 'AKTIF'}
+                onClick={() => setMoving({ equipment: item, movementType: 'CIKIS' })}
+              >
+                <Minus size={18} strokeWidth={2} aria-hidden="true" />
+              </IconButton>
+              <IconButton
+                label={`${item.name}: düzenle`}
+                onClick={() => setFormTarget({ mode: 'edit', equipment: item })}
+              >
+                <EditIcon />
+              </IconButton>
+            </>
           ) : null}
           <StatusAction equipment={item} onPassivate={setPassivating} compact />
         </span>
@@ -178,6 +204,15 @@ export function InventoryPage() {
           key={passivating.equipment_id}
           equipment={passivating}
           onClose={() => setPassivating(null)}
+        />
+      ) : null}
+
+      {moving ? (
+        <StockMovementModal
+          key={`${moving.equipment.equipment_id}-${moving.movementType}`}
+          equipment={moving.equipment}
+          movementType={moving.movementType}
+          onClose={() => setMoving(null)}
         />
       ) : null}
     </Page>
