@@ -10,6 +10,7 @@ Every endpoint declares require_roles(...) or current_user (system-architecture 
 No DELETE endpoints (FR-06, BR-15, team policy P-04).
 """
 
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, status
@@ -20,7 +21,7 @@ from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, page_params
 from app.core.rbac import require_roles
 from app.modules.inventory import service
-from app.modules.inventory.models import Category, EquipmentStatus, TrackType
+from app.modules.inventory.models import Category, EquipmentStatus, MovementType, TrackType
 from app.modules.inventory.schemas import (
     CategoryCreate,
     CategoryOut,
@@ -29,6 +30,9 @@ from app.modules.inventory.schemas import (
     EquipmentOut,
     EquipmentStatusChange,
     EquipmentUpdate,
+    StockMovementCreate,
+    StockMovementOut,
+    StockMovementResult,
 )
 
 router = APIRouter(tags=["Stok Yönetimi"])
@@ -41,6 +45,8 @@ category_readers = require_roles(
 depo = require_roles(RoleName.DEPO_SORUMLUSU)
 # FR-06: products are read by Y, D, T (api-contracts §4) and managed by the Depo Sorumlusu.
 equipment_readers = category_readers
+# FR-08: the movement history is read by Y and D (api-contracts §4); only D enters movements.
+movement_readers = require_roles(RoleName.YONETICI, RoleName.DEPO_SORUMLUSU)
 
 
 @router.get(
@@ -191,3 +197,87 @@ def change_equipment_status(
     session: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return service.change_equipment_status(session, user, equipment_id, body)
+
+
+# --- Stock movements (FR-08, FR-09, FR-10) -------------------------------------------------------
+
+_DATE_FROM = Query(None, description="Bu günden itibaren (YYYY-AA-GG, İstanbul saati).")
+_DATE_TO = Query(None, description="Bu gün dahil (YYYY-AA-GG, İstanbul saati).")
+_MOVEMENT_TYPE = Query(None, description="Hareket türü kodu, ör. GIRIS.")
+
+
+@router.get(
+    "/equipment/{equipment_id}/movements",
+    response_model=Page[StockMovementOut],
+    summary="Ürünün stok hareketleri",
+    description=(
+        "Tek ürünün hareket geçmişi, en yenisi önce: tür, miktar, kullanıcı, açıklama, tarih "
+        "(FR-08). Tarih ve türe göre süzülebilir. Yönetici ve Depo Sorumlusu."
+    ),
+    responses={400: {}, 401: {}, 403: {}, 404: {}},
+)
+def list_equipment_movements(
+    equipment_id: int,
+    date_from: date | None = _DATE_FROM,
+    date_to: date | None = _DATE_TO,
+    movement_type: MovementType | None = _MOVEMENT_TYPE,
+    page: PageParams = Depends(page_params),
+    _user: User = Depends(movement_readers),
+    session: Session = Depends(get_db),
+) -> Page[Any]:
+    return service.list_equipment_movements(
+        session,
+        equipment_id,
+        page,
+        movement_type=movement_type,
+        date_from=date_from,
+        date_to=date_to,
+    )
+
+
+@router.get(
+    "/stock-movements",
+    response_model=Page[StockMovementOut],
+    summary="Stok hareketlerini listele",
+    description=(
+        "Tüm ürünlerin hareket geçmişi, en yenisi önce (FR-08). Ürüne, türe ve tarihe göre "
+        "süzülebilir. Hareketler silinmez ve değiştirilmez (BR-15). Yönetici ve Depo Sorumlusu."
+    ),
+    responses={400: {}, 401: {}, 403: {}},
+)
+def list_stock_movements(
+    equipment_id: int | None = Query(None, gt=0, description="Ürün."),
+    movement_type: MovementType | None = _MOVEMENT_TYPE,
+    date_from: date | None = _DATE_FROM,
+    date_to: date | None = _DATE_TO,
+    page: PageParams = Depends(page_params),
+    _user: User = Depends(movement_readers),
+    session: Session = Depends(get_db),
+) -> Page[Any]:
+    return service.list_movements(
+        session,
+        page,
+        equipment_id=equipment_id,
+        movement_type=movement_type,
+        date_from=date_from,
+        date_to=date_to,
+    )
+
+
+@router.post(
+    "/stock-movements",
+    response_model=StockMovementResult,
+    status_code=status.HTTP_201_CREATED,
+    summary="Stok hareketi kaydet",
+    description=(
+        "Stok Girişi (GIRIS), Stok Çıkışı (CIKIS) veya Stok Düzeltme (DUZELTME, yön ARTI/EKSI ve "
+        "açıklama zorunlu) kaydeder; hareket ve yeni stok aynı işlemde yazılır (FR-08, FR-09). "
+        "Mevcut stoktan fazla çıkış 409 BR-01 (FR-10); pasif üründen çıkış 409 FR-06; seri "
+        "numaralı üründe stok 1'i aşamaz (409 BR-05). Yalnız Depo Sorumlusu."
+    ),
+    responses={400: {}, 401: {}, 403: {}, 409: {}},
+)
+def create_stock_movement(
+    body: StockMovementCreate, user: User = Depends(depo), session: Session = Depends(get_db)
+) -> dict[str, Any]:
+    return service.create_stock_movement(session, user, body)

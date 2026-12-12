@@ -8,17 +8,19 @@ No delete function exists: categories, equipment and movements are never deleted
 team policy P-04).
 """
 
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Select, exists, select
+from sqlalchemy import Select, exists, func, select
 from sqlalchemy.orm import Session
 
 from app.core.alerts import OPEN_STATUSES
-from app.core.models import Alert, AlertType
+from app.core.models import Alert, AlertType, User
 from app.modules.inventory.models import (
     Category,
     Equipment,
     EquipmentStatus,
+    MovementType,
     StockMovement,
     TrackType,
 )
@@ -120,3 +122,60 @@ def add_movement(session: Session, movement: StockMovement) -> StockMovement:
     session.add(movement)
     session.flush()
     return movement
+
+
+def movement_rows_query(
+    *,
+    equipment_id: int | None = None,
+    movement_type: MovementType | None = None,
+    date_from: datetime | None = None,
+    date_before: datetime | None = None,
+) -> Select[Any]:
+    """Rows of (StockMovement, equipment name, unit, user full name), newest first.
+
+    `date_from` (inclusive) and `date_before` (exclusive) are naive UTC instants, so a whole
+    local calendar day can be selected; the composite index (equipment_id, movement_date) serves
+    the per-product history (NFR-03).
+    """
+    statement = (
+        select(StockMovement, Equipment.name, Equipment.unit, User.full_name)
+        .join(Equipment, Equipment.equipment_id == StockMovement.equipment_id)
+        .join(User, User.user_id == StockMovement.user_id)
+    )
+    if equipment_id is not None:
+        statement = statement.where(StockMovement.equipment_id == equipment_id)
+    if movement_type is not None:
+        statement = statement.where(StockMovement.movement_type == movement_type)
+    if date_from is not None:
+        statement = statement.where(StockMovement.movement_date >= date_from)
+    if date_before is not None:
+        statement = statement.where(StockMovement.movement_date < date_before)
+    return statement.order_by(StockMovement.movement_date.desc(), StockMovement.movement_id.desc())
+
+
+def get_movement_row(session: Session, movement_id: int) -> Any:
+    statement = movement_rows_query().where(StockMovement.movement_id == movement_id)
+    return session.execute(statement).one()
+
+
+# --- Dashboard counts (FR-38, integration-map §2 stats) ------------------------------------------
+
+
+def active_product_counts(session: Session) -> tuple[int, int, int]:
+    """(AKTIF products, Σ stock_qty + faulty_qty of AKTIF products, AKTIF counted products with
+    stock_qty <= min_stock). Low stock covers SAYIMLI products only (D-25)."""
+    active = Equipment.status == EquipmentStatus.AKTIF
+    total, quantity = session.execute(
+        select(
+            func.count(),
+            func.coalesce(func.sum(Equipment.stock_qty + Equipment.faulty_qty), 0),
+        ).where(active)
+    ).one()
+    low = session.scalar(
+        select(func.count()).where(
+            active,
+            Equipment.track_type == TrackType.SAYIMLI,
+            Equipment.stock_qty <= Equipment.min_stock,
+        )
+    )
+    return int(total), int(quantity), int(low or 0)

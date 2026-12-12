@@ -102,7 +102,10 @@ def test_signature_is_published_but_not_implemented_yet(name, db_session):
         getattr(service, name)(*arguments)
 
 
-def test_no_dashboard_provider_is_published_yet():
-    # The dashboard calls inventory.stats when it exists; it arrives working in [L7] #15, never
-    # as a placeholder that would break the dashboard.
-    assert not hasattr(service, "stats")
+def test_dashboard_provider_has_the_agreed_signature():
+    # [L4] #12: stats(session) for the dashboard (integration-map §2). It is published working,
+    # never as a placeholder, because the dashboard calls it as soon as it exists.
+    signature = inspect.signature(service.stats)
+
+    assert list(signature.parameters) == ["session"]
+    assert function_ready("app.modules.inventory.service:stats")
