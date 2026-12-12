@@ -1,7 +1,77 @@
 """Faults (reports, transitions, scrap, unusable equipment) — request/response schemas.
 
-Owner: Hilana (hilananassar). Filled by: M2-HIL-05 (reports, transitions), M2-HIL-06 (repair,
-scrap), M2-HIL-07 (unusable equipment).
+Owner: Hilana (hilananassar). Filled by: [F5] #21 (M2-HIL-05), [F6] #22 (repair, M2-HIL-06).
 
 Field names and shapes follow api-contracts §6; Turkish messages (NFR-09).
 """
+
+from typing import Annotated, Literal
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+from app.core.time import UtcDateTime
+from app.modules.facilities.faults.models import FaultSeverity, FaultStatus
+
+
+def _required_text(value: str) -> str:
+    value = value.strip()
+    if not value:
+        raise ValueError("Arıza açıklaması boş olamaz.")
+    return value
+
+
+def _optional_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    return value or None
+
+
+Description = Annotated[str, Field(min_length=1, max_length=1000), AfterValidator(_required_text)]
+Note = Annotated[str | None, Field(max_length=1000), AfterValidator(_optional_text)]
+
+FaultTarget = Literal["EKIPMAN", "SAHA"]
+# Transitions a user makes (FR-34); HURDA comes only with the scrap approval (postponed in the MVP).
+TransitionStatus = Literal["INCELEMEDE", "ONARIMDA", "COZULDU"]
+
+
+class FaultCreate(BaseModel):
+    """`POST /faults` (FR-33, FR-35, SRS §8.4): exactly one target; equipment needs a quantity."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    equipment_id: int | None = Field(None, gt=0)
+    facility_id: int | None = Field(None, gt=0)
+    description: Description
+    severity: FaultSeverity
+    affected_qty: int | None = Field(None, gt=0)
+
+
+class FaultTransition(BaseModel):
+    """`POST /faults/{id}/transitions` (FR-34): Açık → İncelemede → Onarımda → Çözüldü."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    to_status: TransitionStatus
+    note: Note = None
+
+
+class FaultOut(BaseModel):
+    fault_id: int
+    target: FaultTarget
+    equipment_id: int | None
+    equipment_name: str | None
+    serial_no: str | None
+    facility_id: int | None
+    facility_name: str | None
+    description: str
+    severity: FaultSeverity
+    affected_qty: int | None
+    status: FaultStatus
+    reported_by: int
+    reported_by_name: str
+    reported_at: UtcDateTime
+    resolved_at: UtcDateTime | None
+    resolution_note: str | None
+    # D-08: a scrap request waits for the Yönetici ("Hurda Onayı Bekliyor").
+    scrap_requested_at: UtcDateTime | None

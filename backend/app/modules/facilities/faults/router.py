@@ -1,13 +1,118 @@
 """Faults (reports, transitions, scrap, unusable equipment) — API router.
 
-Owner: Hilana (hilananassar). Filled by: M2-HIL-05 (reports, transitions), M2-HIL-06 (repair,
-scrap), M2-HIL-07 (unusable equipment).
+Owner: Hilana (hilananassar). Filled by: [F5] #21 (M2-HIL-05), [F6] #22 (repair, M2-HIL-06).
 
-Paths: /faults (api-contracts §6).
-Registered in app/main.py — do not edit main.py; add endpoints only in this file.
+Paths: /faults (api-contracts §6). Registered in app/main.py — do not edit main.py.
 Every endpoint declares require_roles(...) or current_user (system-architecture §5).
+No DELETE: fault reports are kept (team policy P-04). Scrap request/approval and the unusable
+equipment list are postponed in the MVP (MVP_PLAN §2).
 """
 
-from fastapi import APIRouter
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.models import RoleName, User
+from app.core.pagination import Page, PageParams, page_params
+from app.core.rbac import require_roles
+from app.core.security import current_user
+from app.modules.facilities.faults import service
+from app.modules.facilities.faults.models import FaultSeverity, FaultStatus
+from app.modules.facilities.faults.schemas import (
+    FaultCreate,
+    FaultOut,
+    FaultTarget,
+    FaultTransition,
+)
 
 router = APIRouter(prefix="/faults", tags=["Arıza Takibi"])
+
+# FR-34: Teknik Personel inspects and repairs faults (HURDA approval is the Yönetici's, BR-17).
+teknik = require_roles(RoleName.TEKNIK_PERSONEL)
+
+
+@router.get(
+    "",
+    response_model=Page[FaultOut],
+    summary="Arızaları listele",
+    description=(
+        "Arıza kayıtları, en yenisi önce (FR-34). Süzgeçler: `status`, `severity`, `target` "
+        "(EKIPMAN veya SAHA), `facility_id`, `equipment_id`. Tüm roller."
+    ),
+    responses={400: {}, 401: {}},
+)
+def list_faults(
+    status_filter: FaultStatus | None = Query(None, alias="status", description="Durum kodu."),
+    severity: FaultSeverity | None = Query(None, description="Öncelik kodu."),
+    target: FaultTarget | None = Query(None, description="EKIPMAN veya SAHA."),
+    facility_id: int | None = Query(None, gt=0, description="Yalnız bu sahanın arızaları."),
+    equipment_id: int | None = Query(None, gt=0, description="Yalnız bu ekipmanın arızaları."),
+    sort: str | None = Query(None, description="Sıralama, ör. `-reported_at`, `severity`."),
+    page: PageParams = Depends(page_params),
+    _user: User = Depends(current_user),
+    session: Session = Depends(get_db),
+) -> Page[Any]:
+    return service.list_faults(
+        session,
+        page,
+        status=status_filter,
+        severity=severity,
+        target=target,
+        facility_id=facility_id,
+        equipment_id=equipment_id,
+        sort=sort,
+    )
+
+
+@router.post(
+    "",
+    response_model=FaultOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Arıza bildir",
+    description=(
+        "Ekipman **veya** saha için arıza bildirir: açıklama, öncelik (Düşük/Orta/Yüksek); "
+        "ekipman arızasında etkilenen miktar zorunludur (FR-33). Depodaki ekipmanın arızalı "
+        "miktarı kullanılabilir stoktan arızalı stoğa geçer (FR-35, BR-10); kullanılabilir stok "
+        "yetmezse 409 BR-01. Tüm roller. Yanıt arıza numarasını (`fault_id`) içerir."
+    ),
+    responses={400: {}, 401: {}, 404: {}, 409: {}},
+)
+def report_fault(
+    body: FaultCreate, user: User = Depends(current_user), session: Session = Depends(get_db)
+) -> dict[str, Any]:
+    return service.report_fault(session, user, body)
+
+
+@router.get(
+    "/{fault_id}",
+    response_model=FaultOut,
+    summary="Arıza detayı",
+    description="Bir arıza kaydı (FR-34). Tüm roller.",
+    responses={401: {}, 404: {}},
+)
+def get_fault(
+    fault_id: int, _user: User = Depends(current_user), session: Session = Depends(get_db)
+) -> dict[str, Any]:
+    return service.get_fault(session, fault_id)
+
+
+@router.post(
+    "/{fault_id}/transitions",
+    response_model=FaultOut,
+    summary="Arıza durumunu ilerlet",
+    description=(
+        "Arıza akışı: Açık → İncelemede → Onarımda → Çözüldü; her seferinde bir adım (FR-34). "
+        "Atlanan veya geri giden adım, Çözüldü ve Hurda kayıtlar 409 (FR-34, BR-14). "
+        "Yalnız Teknik Personel."
+    ),
+    responses={400: {}, 401: {}, 403: {}, 404: {}, 409: {}},
+)
+def change_status(
+    fault_id: int,
+    body: FaultTransition,
+    user: User = Depends(teknik),
+    session: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return service.change_status(session, user, fault_id, body)

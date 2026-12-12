@@ -1,6 +1,6 @@
 """Faults (reports, transitions, scrap, unusable equipment) — service layer.
 
-Owner: Hilana (hilananassar). Filled by: M2-HIL-05…07.
+Owner: Hilana (hilananassar). Filled by: [F5] #21 (M2-HIL-05), [F6] #22 (repair, M2-HIL-06).
 
 Business rules live here. Functions other modules call (integration-map, binding
 names):
@@ -8,11 +8,221 @@ names):
                              description, severity) -> fault_id
 
 Other modules import only this file — never repository.py or models.py.
+
+Rules (FR-33, FR-34, FR-35, BR-10, BR-14; SRS §8.4, integration-map F3):
+- Every role reports faults. A fault belongs to exactly one equipment item or one facility; an
+  equipment fault needs the affected quantity (> 0).
+- A warehouse equipment fault moves the quantity to faulty stock through Lina's
+  inventory.mark_faulty(source="DEPO") (stock −qty, faulty +qty; 409 BR-01 if the usable stock is
+  smaller — team policy P-07). Damaged returns come from Hussam through create_fault_from_return →
+  mark_faulty(source="IADE"). Faulty units are never assignable (BR-10, Lina's assert_assignable).
+- Status flow (FR-34): ACIK → INCELEMEDE → ONARIMDA → COZULDU, one step at a time; anything else
+  is 409. COZULDU is final (team policy P-07); HURDA is final (BR-14). Only Teknik Personel moves a
+  fault; every transition writes FAULT_STATUS_CHANGED.
+- Inventory functions are called through their published signatures (integration-map §2) and
+  imported when first needed.
 """
+
+from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.modules.facilities.faults.models import FaultSeverity
+from app.core import audit
+from app.core.audit import AuditAction
+from app.core.errors import BusinessRuleError, NotFoundError, ValidationFailedError
+from app.core.models import User
+from app.core.pagination import Page, PageParams, apply_sort, paginate
+from app.core.time import utc_now
+from app.modules.facilities.faults import repository
+from app.modules.facilities.faults.models import FaultReport, FaultSeverity, FaultStatus
+from app.modules.facilities.faults.schemas import FaultCreate, FaultTransition
+
+ENTITY = "fault_report"
+
+STATUS_LABELS: dict[FaultStatus, str] = {
+    FaultStatus.ACIK: "Açık",
+    FaultStatus.INCELEMEDE: "İncelemede",
+    FaultStatus.ONARIMDA: "Onarımda",
+    FaultStatus.COZULDU: "Çözüldü",
+    FaultStatus.HURDA: "Hurda",
+}
+# FR-34: the only allowed next step of each open status.
+NEXT_STATUS: dict[FaultStatus, FaultStatus] = {
+    FaultStatus.ACIK: FaultStatus.INCELEMEDE,
+    FaultStatus.INCELEMEDE: FaultStatus.ONARIMDA,
+    FaultStatus.ONARIMDA: FaultStatus.COZULDU,
+}
+
+FAULT_NOT_FOUND = "Arıza kaydı bulunamadı."
+FACILITY_NOT_FOUND = "Saha bulunamadı."
+ONE_TARGET = "Arıza bir ekipmana veya bir sahaya bağlanmalıdır; ikisine birden bağlanamaz."
+QTY_REQUIRED = "Ekipman arızasında etkilenen miktar zorunludur."
+QTY_ONLY_FOR_EQUIPMENT = "Saha arızasında etkilenen miktar girilmez."
+SCRAPPED_IS_FINAL = "Hurdaya ayrılmış arıza kaydının durumu değiştirilemez."
+RESOLVED_IS_FINAL = "Çözülmüş arıza kaydı kapanmıştır; durumu değiştirilemez."
+WRONG_STEP = "Arıza {current} durumundan {wanted} durumuna geçemez. Sıradaki adım: {next}."
+REPAIR_NOT_AVAILABLE = (
+    "Ekipman arızası için onarım tamamlama adımı henüz etkin değil; "
+    "stok iadesiyle birlikte açılacak."
+)
+
+
+def _inventory() -> Any:
+    """Lina's inventory service (integration-map §2), imported when first needed."""
+    from app.modules.inventory import service as inventory_service
+
+    return inventory_service
+
+
+# --- Reading -------------------------------------------------------------------------------------
+
+
+def _equipment_label(session: Session, equipment_id: int) -> tuple[str | None, str | None]:
+    equipment = _inventory().get_equipment(session, equipment_id)
+    return equipment.name, equipment.serial_no
+
+
+def fault_out(
+    session: Session,
+    fault: FaultReport,
+    facility_name: str | None,
+    reporter_name: str,
+    labels: dict[int, tuple[str | None, str | None]] | None = None,
+) -> dict[str, Any]:
+    equipment_name = serial_no = None
+    if fault.equipment_id is not None:
+        labels = labels if labels is not None else {}
+        if fault.equipment_id not in labels:
+            labels[fault.equipment_id] = _equipment_label(session, fault.equipment_id)
+        equipment_name, serial_no = labels[fault.equipment_id]
+    return {
+        "fault_id": fault.fault_id,
+        "target": "EKIPMAN" if fault.equipment_id is not None else "SAHA",
+        "equipment_id": fault.equipment_id,
+        "equipment_name": equipment_name,
+        "serial_no": serial_no,
+        "facility_id": fault.facility_id,
+        "facility_name": facility_name,
+        "description": fault.description,
+        "severity": fault.severity,
+        "affected_qty": fault.affected_qty,
+        "status": fault.status,
+        "reported_by": fault.reported_by,
+        "reported_by_name": reporter_name,
+        "reported_at": fault.reported_at,
+        "resolved_at": fault.resolved_at,
+        "resolution_note": fault.resolution_note,
+        "scrap_requested_at": fault.scrap_requested_at,
+    }
+
+
+def list_faults(
+    session: Session,
+    params: PageParams,
+    *,
+    status: FaultStatus | None = None,
+    severity: FaultSeverity | None = None,
+    target: str | None = None,
+    facility_id: int | None = None,
+    equipment_id: int | None = None,
+    sort: str | None = None,
+) -> Page[Any]:
+    """FR-34: fault list, newest first by default."""
+    statement = repository.faults_query(
+        status=status,
+        severity=severity,
+        target=target,
+        facility_id=facility_id,
+        equipment_id=equipment_id,
+    )
+    statement = apply_sort(
+        statement, sort, repository.SORT_FIELDS, default="-reported_at"
+    ).order_by(FaultReport.fault_id.desc())
+    rows = paginate(session, statement, params)
+    labels: dict[int, tuple[str | None, str | None]] = {}
+    items = [
+        fault_out(session, fault, facility_name, reporter, labels)
+        for fault, facility_name, reporter in rows.items
+    ]
+    return Page(items=items, total=rows.total, page=rows.page, page_size=rows.page_size)
+
+
+def _fault_or_404(session: Session, fault_id: int, *, for_update: bool = False) -> FaultReport:
+    fault = repository.get_fault(session, fault_id, for_update=for_update)
+    if fault is None:
+        raise NotFoundError(FAULT_NOT_FOUND)
+    return fault
+
+
+def _out(session: Session, fault: FaultReport) -> dict[str, Any]:
+    facility = (
+        repository.get_facility(session, fault.facility_id)
+        if fault.facility_id is not None
+        else None
+    )
+    return fault_out(
+        session,
+        fault,
+        facility.name if facility is not None else None,
+        repository.user_name(session, fault.reported_by),
+    )
+
+
+def get_fault(session: Session, fault_id: int) -> dict[str, Any]:
+    return _out(session, _fault_or_404(session, fault_id))
+
+
+# --- Reporting (every role) ----------------------------------------------------------------------
+
+
+def report_fault(session: Session, actor: User, data: FaultCreate) -> dict[str, Any]:
+    """FR-33, FR-35 / SRS §8.4: a new ACIK fault; an equipment fault moves stock to faulty."""
+    if (data.equipment_id is None) == (data.facility_id is None):
+        raise ValidationFailedError({"equipment_id": ONE_TARGET, "facility_id": ONE_TARGET})
+    if data.equipment_id is not None and data.affected_qty is None:
+        raise ValidationFailedError({"affected_qty": QTY_REQUIRED})
+    if data.facility_id is not None:
+        if data.affected_qty is not None:
+            raise ValidationFailedError({"affected_qty": QTY_ONLY_FOR_EQUIPMENT})
+        if repository.get_facility(session, data.facility_id) is None:
+            raise NotFoundError(FACILITY_NOT_FOUND)
+    else:
+        _inventory().get_equipment(session, data.equipment_id)  # 404 if unknown
+
+    fault = repository.add_fault(
+        session,
+        FaultReport(
+            equipment_id=data.equipment_id,
+            facility_id=data.facility_id,
+            reported_by=actor.user_id,
+            description=data.description,
+            severity=data.severity,
+            affected_qty=data.affected_qty,
+            status=FaultStatus.ACIK,
+            reported_at=utc_now(),
+        ),
+    )
+    if fault.equipment_id is not None:
+        # FR-35, BR-10: stock −qty, faulty +qty (409 BR-01 if the usable stock is smaller).
+        _inventory().mark_faulty(
+            session, fault.equipment_id, fault.affected_qty, actor.user_id, fault.fault_id, "DEPO"
+        )
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.FAULT_REPORTED,
+        ENTITY,
+        fault.fault_id,
+        {
+            "equipment_id": fault.equipment_id,
+            "facility_id": fault.facility_id,
+            "severity": fault.severity,
+            "affected_qty": fault.affected_qty,
+            "source": "DEPO" if fault.equipment_id is not None else "SAHA",
+        },
+    )
+    session.commit()
+    return _out(session, fault)
 
 
 def create_fault_from_return(
@@ -42,7 +252,92 @@ def create_fault_from_return(
         The fault_id of the new fault report (status ACIK).
 
     The units go to faulty stock through inventory.mark_faulty(source="IADE"): faulty_qty +qty,
-    stock_qty unchanged (D-04). Implemented in M2-HIL-05 (H7); this is the published signature
-    (H5).
+    stock_qty unchanged (D-04).
     """
-    raise NotImplementedError("create_fault_from_return: implemented in M2-HIL-05 (H7)")
+    if qty <= 0:
+        raise ValidationFailedError({"quantity": "Hasarlı miktar 0'dan büyük olmalıdır."})
+    try:
+        severity = FaultSeverity(severity)
+    except ValueError:
+        raise ValidationFailedError({"severity": "Geçersiz öncelik."}) from None
+    text = " ".join((description or "").split()) or "İade sırasında hasar bildirildi."
+
+    fault = repository.add_fault(
+        session,
+        FaultReport(
+            equipment_id=equipment_id,
+            reported_by=reported_by,
+            description=text[:1000],
+            severity=severity,
+            affected_qty=qty,
+            status=FaultStatus.ACIK,
+            reported_at=utc_now(),
+        ),
+    )
+    # BR-08, D-04: the damaged units are added to faulty stock; usable stock does not change.
+    _inventory().mark_faulty(session, equipment_id, qty, reported_by, fault.fault_id, "IADE")
+    audit.log(
+        session,
+        reported_by,
+        AuditAction.FAULT_REPORTED,
+        ENTITY,
+        fault.fault_id,
+        {
+            "equipment_id": equipment_id,
+            "severity": severity,
+            "affected_qty": qty,
+            "source": "IADE",
+            "assignment_id": assignment_id,
+        },
+    )
+    return fault.fault_id
+
+
+# --- Status flow (Teknik Personel) ---------------------------------------------------------------
+
+
+def _check_step(fault: FaultReport, wanted: FaultStatus) -> None:
+    """FR-34 / BR-14: one step forward from an open status; final statuses never change."""
+    if fault.status == FaultStatus.HURDA:
+        raise BusinessRuleError("BR-14", SCRAPPED_IS_FINAL)
+    if fault.status == FaultStatus.COZULDU:
+        raise BusinessRuleError("FR-34", RESOLVED_IS_FINAL)
+    expected = NEXT_STATUS[fault.status]
+    if wanted != expected:
+        raise BusinessRuleError(
+            "FR-34",
+            WRONG_STEP.format(
+                current=STATUS_LABELS[fault.status],
+                wanted=STATUS_LABELS[wanted],
+                next=STATUS_LABELS[expected],
+            ),
+            {"status": fault.status, "allowed": [expected]},
+        )
+
+
+def change_status(
+    session: Session, actor: User, fault_id: int, data: FaultTransition
+) -> dict[str, Any]:
+    """FR-34: move the fault one step; FAULT_STATUS_CHANGED is audited."""
+    fault = _fault_or_404(session, fault_id, for_update=True)
+    wanted = FaultStatus(data.to_status)
+    _check_step(fault, wanted)
+
+    old_status = fault.status
+    if wanted == FaultStatus.COZULDU:
+        if fault.equipment_id is not None:
+            raise BusinessRuleError("FR-36", REPAIR_NOT_AVAILABLE)
+        fault.resolved_at = utc_now()
+        fault.resolution_note = data.note
+    fault.status = wanted
+
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.FAULT_STATUS_CHANGED,
+        ENTITY,
+        fault.fault_id,
+        {"old": old_status, "new": wanted, "note": data.note},
+    )
+    session.commit()
+    return _out(session, fault)
