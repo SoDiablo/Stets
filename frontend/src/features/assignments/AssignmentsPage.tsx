@@ -283,12 +283,16 @@ export function AssignmentsPage() {
               />
               {canWrite ? <Button onClick={() => void create()}>Kişi Ekle</Button> : null}
             </div>
-            <Table
-              columns={personColumns}
-              rows={people}
-              rowKey={(person) => person.person_id}
-              caption="Kişi listesi"
-            />
+            {people.length === 0 ? (
+              <p role="status">Sonuç bulunamadı.</p>
+            ) : (
+              <Table
+                columns={personColumns}
+                rows={people}
+                rowKey={(person) => person.person_id}
+                caption="Kişi listesi"
+              />
+            )}
             <Pagination
               total={peopleTotal}
               page={peoplePage}
