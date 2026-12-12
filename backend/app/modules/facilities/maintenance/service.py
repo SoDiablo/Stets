@@ -13,6 +13,14 @@ Plans (FR-27, FR-28, BR-11):
 - Plans are never deleted; `is_active=false` deactivates them. Deactivating a plan or moving its
   next date resolves the plan's open maintenance alerts (integration-map §4); the daily job raises
   a new one if the plan is still due (FR-30).
+
+Records (FR-29, FR-31, FR-32, BR-13, BR-15) — SRS §8.3, integration-map F4:
+- Exactly one target: a facility (fields and other facilities, FR-32) or an equipment unit
+  (serial-numbered items, FR-32; read through inventory.get_equipment). Date not in the future.
+- In one transaction: insert the record; if it belongs to a plan, `last_date` becomes the record
+  date (never moved back by an older, back-dated record) and `next_date = last_date + period`;
+  the plan's open BAKIM_YAKLASIYOR / BAKIM_GECIKTI alerts are resolved; audit MAINTENANCE_RECORDED.
+- Records are never edited or deleted (BR-15): there is no update or delete function.
 """
 
 from datetime import date, timedelta
@@ -27,13 +35,19 @@ from app.core.models import AlertType, User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
 from app.core.time import today_local
 from app.modules.facilities.maintenance import repository
-from app.modules.facilities.maintenance.models import MaintenancePlan, MaintenanceType
+from app.modules.facilities.maintenance.models import (
+    MaintenancePlan,
+    MaintenanceRecord,
+    MaintenanceType,
+)
 from app.modules.facilities.maintenance.schemas import (
     MaintenancePlanCreate,
     MaintenancePlanUpdate,
+    MaintenanceRecordCreate,
 )
 
 PLAN_ENTITY = "maintenance_plan"
+RECORD_ENTITY = "maintenance_record"
 
 # FR-30: "upcoming" means due within the next 3 days (today … today+3).
 UPCOMING_WINDOW_DAYS = 3
@@ -46,6 +60,10 @@ NEXT_DATE_MISMATCH = (
     "Sonraki bakım tarihi, son bakım tarihi ile periyottan hesaplanır "
     "(son bakım + periyot = {expected})."
 )
+ONE_TARGET = "Bakım kaydı bir sahaya veya bir ekipmana bağlanmalıdır; ikisine birden bağlanamaz."
+FUTURE_DATE = "Bakım tarihi gelecekte olamaz."
+PLAN_OF_OTHER_FACILITY = "Seçilen bakım planı bu sahaya ait değil."
+DATE_RANGE = "Başlangıç tarihi bitiş tarihinden sonra olamaz."
 
 
 # --- Date rules ----------------------------------------------------------------------------------
@@ -207,3 +225,151 @@ def update_plan(
 
     session.commit()
     return plan_out(plan, _facility_name(session, plan.facility_id))
+
+
+# --- Records -------------------------------------------------------------------------------------
+
+
+def _inventory() -> Any:
+    """Lina's inventory service (integration-map §2), imported when first needed."""
+    from app.modules.inventory import service as inventory_service
+
+    return inventory_service
+
+
+def _equipment_label(session: Session, equipment_id: int) -> tuple[str | None, str | None]:
+    equipment = _inventory().get_equipment(session, equipment_id)
+    return equipment.name, equipment.serial_no
+
+
+def record_out(
+    session: Session,
+    record: MaintenanceRecord,
+    facility_name: str | None,
+    performer_name: str,
+    equipment_labels: dict[int, tuple[str | None, str | None]] | None = None,
+) -> dict[str, Any]:
+    equipment_name = serial_no = None
+    if record.equipment_id is not None:
+        labels = equipment_labels if equipment_labels is not None else {}
+        if record.equipment_id not in labels:
+            labels[record.equipment_id] = _equipment_label(session, record.equipment_id)
+        equipment_name, serial_no = labels[record.equipment_id]
+    return {
+        "record_id": record.record_id,
+        "plan_id": record.plan_id,
+        "facility_id": record.facility_id,
+        "facility_name": facility_name,
+        "equipment_id": record.equipment_id,
+        "equipment_name": equipment_name,
+        "serial_no": serial_no,
+        "maintenance_type": record.maintenance_type,
+        "maintenance_date": record.maintenance_date,
+        "materials_used": record.materials_used,
+        "duration_min": record.duration_min,
+        "notes": record.notes,
+        "performed_by": record.performed_by,
+        "performed_by_name": performer_name,
+    }
+
+
+def list_records(
+    session: Session,
+    params: PageParams,
+    *,
+    facility_id: int | None = None,
+    equipment_id: int | None = None,
+    maintenance_type: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    sort: str | None = None,
+) -> Page[Any]:
+    """FR-31: maintenance history, newest first, filtered by target, type and date range."""
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise ValidationFailedError({"date_from": DATE_RANGE})
+    statement = repository.records_query(
+        facility_id=facility_id,
+        equipment_id=equipment_id,
+        maintenance_type=maintenance_type,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    statement = apply_sort(
+        statement, sort, repository.RECORD_SORT_FIELDS, default="-maintenance_date"
+    ).order_by(MaintenanceRecord.record_id.desc())
+    rows = paginate(session, statement, params)
+    labels: dict[int, tuple[str | None, str | None]] = {}
+    items = [
+        record_out(session, record, facility_name, performer, labels)
+        for record, facility_name, performer in rows.items
+    ]
+    return Page(items=items, total=rows.total, page=rows.page, page_size=rows.page_size)
+
+
+def create_record(session: Session, actor: User, data: MaintenanceRecordCreate) -> dict[str, Any]:
+    """FR-29 / SRS §8.3: save a performed maintenance and move the plan forward."""
+    # BR-13: exactly one target and no future date (the database also checks the target).
+    if (data.facility_id is None) == (data.equipment_id is None):
+        raise ValidationFailedError({"facility_id": ONE_TARGET, "equipment_id": ONE_TARGET})
+    if data.maintenance_date > today_local():
+        raise ValidationFailedError({"maintenance_date": FUTURE_DATE})
+
+    facility_name = None
+    if data.facility_id is not None:
+        facility_name = _facility_name(session, data.facility_id)
+    else:
+        # FR-32: an equipment unit from Lina's inventory (404 if it does not exist).
+        _inventory().get_equipment(session, data.equipment_id)
+
+    plan = None
+    if data.plan_id is not None:
+        plan = _plan_or_404(session, data.plan_id, for_update=True)
+        if plan.facility_id != data.facility_id:
+            raise ValidationFailedError({"plan_id": PLAN_OF_OTHER_FACILITY})
+
+    record = repository.add_record(
+        session,
+        MaintenanceRecord(
+            plan_id=data.plan_id,
+            facility_id=data.facility_id,
+            equipment_id=data.equipment_id,
+            performed_by=actor.user_id,
+            maintenance_type=data.maintenance_type,
+            maintenance_date=data.maintenance_date,
+            materials_used=data.materials_used,
+            duration_min=data.duration_min,
+            notes=data.notes,
+        ),
+    )
+
+    if plan is not None:
+        # FR-28, BR-11: the last maintenance is the latest recorded one.
+        if plan.last_date is None or data.maintenance_date >= plan.last_date:
+            plan.last_date = data.maintenance_date
+            plan.next_date = calculate_next_date(plan.last_date, plan.period_days)
+        # SRS §8.3 step 14 / FR-30: the maintenance is done, its due alerts are closed.
+        alerts.resolve_alerts(session, MAINTENANCE_ALERTS, plan_id=plan.plan_id)
+
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.MAINTENANCE_RECORDED,
+        RECORD_ENTITY,
+        record.record_id,
+        {
+            "plan_id": record.plan_id,
+            "facility_id": record.facility_id,
+            "equipment_id": record.equipment_id,
+            "maintenance_type": record.maintenance_type,
+            "maintenance_date": record.maintenance_date,
+            "next_date": plan.next_date if plan is not None else None,
+        },
+    )
+    session.commit()
+
+    return {
+        "record": record_out(
+            session, record, facility_name, repository.user_name(session, actor.user_id)
+        ),
+        "plan": plan_out(plan, facility_name or "") if plan is not None else None,
+    }
