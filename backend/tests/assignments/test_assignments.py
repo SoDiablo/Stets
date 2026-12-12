@@ -131,6 +131,15 @@ def test_return_cannot_exceed_open_quantity(db_session, monkeypatch):
         raise AssertionError("expected BR-07")
 
 
+def test_person_name_cannot_be_only_whitespace(depo_client):
+    response = depo_client.post(
+        "/api/v1/persons",
+        json={"full_name": "   ", "person_type": "SPORCU"},
+    )
+    assert response.status_code == 400
+    assert "full_name" in response.json()["error"]["details"]["fields"]
+
+
 def test_return_date_must_be_between_issue_date_and_today(db_session, monkeypatch):
     actor = make_user(db_session, RoleName.DEPO_SORUMLUSU)
     assignment = make_assignment(
@@ -157,7 +166,7 @@ def test_return_date_must_be_between_issue_date_and_today(db_session, monkeypatc
         except Exception as error:
             assert getattr(error, "rule", None) == "BR-08"
         else:
-            raise AssertionError("expected P-07")
+            raise AssertionError("expected BR-08")
 
 
 def test_assignment_list_uses_contract_shape_and_filters(depo_client, db_session):
