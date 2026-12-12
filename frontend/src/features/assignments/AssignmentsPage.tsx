@@ -25,6 +25,8 @@ export function AssignmentsPage() {
   const [tab, setTab] = useState<'persons' | 'assignments'>('persons')
   const [people, setPeople] = useState<Person[]>([])
   const [allPeople, setAllPeople] = useState<Person[]>([])
+  const [peoplePage, setPeoplePage] = useState(1)
+  const [peopleTotal, setPeopleTotal] = useState(0)
   const [name, setName] = useState('')
   const [type, setType] = useState<PersonType>('PERSONEL')
   const [team, setTeam] = useState('')
@@ -32,6 +34,8 @@ export function AssignmentsPage() {
   const [assignments, setAssignments] = useState<
     Awaited<ReturnType<typeof assignmentsApi.list>>['items']
   >([])
+  const [assignmentsPage, setAssignmentsPage] = useState(1)
+  const [assignmentsTotal, setAssignmentsTotal] = useState(0)
   const [equipment, setEquipment] = useState<
     Awaited<ReturnType<typeof assignmentsApi.equipment>>['items']
   >([])
@@ -50,10 +54,13 @@ export function AssignmentsPage() {
   const load = useCallback(
     () =>
       personsApi
-        .list({ q: q || undefined, page: 1, page_size: 20 })
-        .then((r) => setPeople(r.items))
+        .list({ q: q || undefined, page: peoplePage, page_size: 20 })
+        .then((r) => {
+          setPeople(r.items)
+          setPeopleTotal(r.total)
+        })
         .catch(() => undefined),
-    [q],
+    [peoplePage, q],
   )
   useEffect(() => {
     void load()
@@ -64,14 +71,17 @@ export function AssignmentsPage() {
       .then((r) => setAllPeople(r.items))
       .catch(() => undefined)
     void assignmentsApi
-      .list()
-      .then((r) => setAssignments(r.items))
+      .list({ page: assignmentsPage, page_size: 20 })
+      .then((r) => {
+        setAssignments(r.items)
+        setAssignmentsTotal(r.total)
+      })
       .catch(() => undefined)
     void assignmentsApi
       .equipment()
       .then((r) => setEquipment(r.items))
       .catch(() => undefined)
-  }, [])
+  }, [assignmentsPage])
   const create = async () => {
     if (!name.trim()) return
     setFormError(null)
@@ -105,7 +115,9 @@ export function AssignmentsPage() {
         quantity,
         due_date: dueDate,
       })
-      setAssignments((await assignmentsApi.list()).items)
+      const refreshed = await assignmentsApi.list({ page: assignmentsPage, page_size: 20 })
+      setAssignments(refreshed.items)
+      setAssignmentsTotal(refreshed.total)
       toast.show('Zimmet verildi.')
     } catch (error) {
       if (error instanceof ApiError) setReturnError(error)
@@ -121,7 +133,9 @@ export function AssignmentsPage() {
         return_condition: returnCondition,
         fault_description: returnCondition === 'HASARLI' ? faultDescription : undefined,
       })
-      setAssignments((await assignmentsApi.list()).items)
+      const refreshed = await assignmentsApi.list({ page: assignmentsPage, page_size: 20 })
+      setAssignments(refreshed.items)
+      setAssignmentsTotal(refreshed.total)
       setReturnId(null)
       setFaultDescription('')
       toast.show('İade kaydedildi.')
@@ -280,10 +294,10 @@ export function AssignmentsPage() {
               />
             )}
             <Pagination
-              total={people.length}
-              page={1}
+              total={peopleTotal}
+              page={peoplePage}
               pageSize={20}
-              onPageChange={() => undefined}
+              onPageChange={setPeoplePage}
               ofNoun="kişiden"
             />
           </section>
@@ -348,10 +362,10 @@ export function AssignmentsPage() {
               caption="Zimmet listesi"
             />
             <Pagination
-              total={assignments.length}
-              page={1}
+              total={assignmentsTotal}
+              page={assignmentsPage}
               pageSize={20}
-              onPageChange={() => undefined}
+              onPageChange={setAssignmentsPage}
               ofNoun="zimmetten"
             />
             {returnId !== null && (
