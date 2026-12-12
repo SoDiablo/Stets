@@ -13,8 +13,13 @@ from typing import Any
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
+from app.core.models import User
 from app.modules.facilities.facilities.models import Facility
-from app.modules.facilities.maintenance.models import MaintenancePlan, MaintenanceType
+from app.modules.facilities.maintenance.models import (
+    MaintenancePlan,
+    MaintenanceRecord,
+    MaintenanceType,
+)
 
 PLAN_SORT_FIELDS: dict[str, Any] = {
     "next_date": MaintenancePlan.next_date,
@@ -63,3 +68,50 @@ def add_plan(session: Session, plan: MaintenancePlan) -> MaintenancePlan:
     session.flush()
     session.refresh(plan)
     return plan
+
+
+# --- Records (insert and read only, BR-15) -----------------------------------------------------
+
+RECORD_SORT_FIELDS: dict[str, Any] = {
+    "maintenance_date": MaintenanceRecord.maintenance_date,
+    "maintenance_type": MaintenanceRecord.maintenance_type,
+    "duration_min": MaintenanceRecord.duration_min,
+}
+
+
+def records_query(
+    *,
+    facility_id: int | None = None,
+    equipment_id: int | None = None,
+    maintenance_type: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> Select[Any]:
+    """Records with the facility name (if any) and the performer's name (without order)."""
+    statement = (
+        select(MaintenanceRecord, Facility.name, User.full_name)
+        .join(User, User.user_id == MaintenanceRecord.performed_by)
+        .outerjoin(Facility, Facility.facility_id == MaintenanceRecord.facility_id)
+    )
+    if facility_id is not None:
+        statement = statement.where(MaintenanceRecord.facility_id == facility_id)
+    if equipment_id is not None:
+        statement = statement.where(MaintenanceRecord.equipment_id == equipment_id)
+    if maintenance_type:
+        statement = statement.where(MaintenanceRecord.maintenance_type == maintenance_type)
+    if date_from is not None:
+        statement = statement.where(MaintenanceRecord.maintenance_date >= date_from)
+    if date_to is not None:
+        statement = statement.where(MaintenanceRecord.maintenance_date <= date_to)
+    return statement
+
+
+def add_record(session: Session, record: MaintenanceRecord) -> MaintenanceRecord:
+    session.add(record)
+    session.flush()
+    session.refresh(record)
+    return record
+
+
+def user_name(session: Session, user_id: int) -> str:
+    return session.scalar(select(User.full_name).where(User.user_id == user_id)) or ""
