@@ -16,11 +16,12 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.core import audit
+from app.core import alerts, audit
 from app.core.audit import AuditAction
 from app.core.errors import BusinessRuleError, NotFoundError
-from app.core.models import User
+from app.core.models import AlertType, User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
+from app.core.time import today_local
 from app.modules.assignments import repository
 from app.modules.assignments.models import (
     Assignment,
@@ -67,7 +68,7 @@ def _assignment_view(
         "return_condition": assignment.return_condition,
         "status": assignment.status,
         "is_overdue": assignment.status == AssignmentStatus.GECIKMIS
-        or (assignment.status == AssignmentStatus.ACIK and assignment.due_date < date.today()),
+        or (assignment.status == AssignmentStatus.ACIK and assignment.due_date < today_local()),
     }
 
 
@@ -151,7 +152,7 @@ def create_assignment(session: Session, actor: User, data: AssignmentCreate) -> 
         from app.core.errors import BusinessRuleError
 
         raise BusinessRuleError("FR-16", "Pasif kişi yeni zimmet alamaz.")
-    issue_date = data.issue_date or date.today()
+    issue_date = data.issue_date or today_local()
     due_date = data.due_date or issue_date + timedelta(days=30)
     if due_date < issue_date:
         from app.core.errors import BusinessRuleError
@@ -255,8 +256,8 @@ def create_return(
     open_qty = assignment.quantity - assignment.returned_qty
     if data.quantity > open_qty:
         raise BusinessRuleError("BR-07", "İade miktarı açık zimmet miktarını aşamaz.")
-    return_date = data.return_date or date.today()
-    if return_date < assignment.issue_date or return_date > date.today():
+    return_date = data.return_date or today_local()
+    if return_date < assignment.issue_date or return_date > today_local():
         raise BusinessRuleError(
             "BR-08", "İade tarihi zimmet tarihinden önce veya bugünden sonra olamaz."
         )
@@ -298,6 +299,11 @@ def create_return(
     assignment.return_condition = data.return_condition
     if assignment.returned_qty == assignment.quantity:
         assignment.status = AssignmentStatus.KAPANDI
+        alerts.resolve_alerts(
+            session,
+            AlertType.IADE_GECIKTI,
+            assignment_id=assignment.assignment_id,
+        )
     audit.log(
         session,
         actor.user_id,
