@@ -12,9 +12,12 @@ import { Button } from '../../shared/ui/Button'
 import { Input, Select } from '../../shared/ui/Field'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { useToast } from '../../shared/ui/toast-context'
+import { usePermission } from '../../shared/hooks/useAuth'
 
 export function AssignmentsPage() {
   const toast = useToast()
+  const { hasRole } = usePermission()
+  const canWrite = hasRole('DEPO_SORUMLUSU')
   const [people, setPeople] = useState<Person[]>([])
   const [name, setName] = useState('')
   const [type, setType] = useState<PersonType>('PERSONEL')
@@ -158,7 +161,7 @@ export function AssignmentsPage() {
             value={team}
             onChange={change(setTeam)}
           />
-          <Button onClick={() => void create()}>Kişi Ekle</Button>
+          {canWrite ? <Button onClick={() => void create()}>Kişi Ekle</Button> : null}
         </div>
         <table>
           <thead>
@@ -178,14 +181,16 @@ export function AssignmentsPage() {
                 <td>{person.team_unit ?? '—'}</td>
                 <td>{person.is_active ? 'Aktif' : 'Pasif'}</td>
                 <td>
-                  <Button
-                    variant="ghost"
-                    onClick={() =>
-                      void personsApi.status(person.person_id, !person.is_active).then(load)
-                    }
-                  >
-                    {person.is_active ? 'Pasife Al' : 'Aktifleştir'}
-                  </Button>
+                  {canWrite ? (
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        void personsApi.status(person.person_id, !person.is_active).then(load)
+                      }
+                    >
+                      {person.is_active ? 'Pasife Al' : 'Aktifleştir'}
+                    </Button>
+                  ) : null}
                 </td>
               </tr>
             ))}
@@ -238,7 +243,7 @@ export function AssignmentsPage() {
           value={dueDate}
           onChange={(e) => setDueDate(e.target.value)}
         />
-        <Button onClick={() => void createAssignment()}>Zimmet Ver</Button>
+        {canWrite ? <Button onClick={() => void createAssignment()}>Zimmet Ver</Button> : null}
       </section>
       <section aria-labelledby="active-title">
         <h2 id="active-title">Aktif Zimmetler</h2>
@@ -249,15 +254,17 @@ export function AssignmentsPage() {
               <li key={assignment.assignment_id}>
                 Kişi #{assignment.person_id} · Ekipman #{assignment.equipment_id} ·{' '}
                 {assignment.quantity - assignment.returned_qty} adet · Teslim: {assignment.due_date}{' '}
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setReturnId(assignment.assignment_id)
-                    setReturnQty(assignment.quantity - assignment.returned_qty)
-                  }}
-                >
-                  İade Al
-                </Button>
+                {canWrite ? (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setReturnId(assignment.assignment_id)
+                      setReturnQty(assignment.quantity - assignment.returned_qty)
+                    }}
+                  >
+                    İade Al
+                  </Button>
+                ) : null}
               </li>
             ))}
         </ul>
