@@ -24,27 +24,63 @@ Quantity model (D-04): stock_qty = usable units in the warehouse (the available 
 faulty_qty = units held as faulty, never counted as available (BR-10); assigned units are not
 stored here.
 
-[L1] #9 publishes the signatures (H3). Bodies raise NotImplementedError until [L3] #11
-(get_equipment, get_available_qty, assert_assignable) and [L7] #15 (the stock-changing
-functions) implement them.
+[L1] #9 published the signatures (H3). [L3] #11 implements get_equipment, get_available_qty and
+assert_assignable; the stock-changing functions raise NotImplementedError until [L7] #15.
 
 Other modules import only this file - never repository.py or models.py.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
-from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
+from app.core import audit
+from app.core.audit import AuditAction
+from app.core.errors import BusinessRuleError, ConflictError, NotFoundError, ValidationFailedError
+from app.core.models import User
+from app.core.pagination import Page, PageParams, paginate
 from app.modules.inventory import repository
-from app.modules.inventory.models import Category, Equipment
-from app.modules.inventory.schemas import CategoryCreate, CategoryUpdate
+from app.modules.inventory.models import (
+    Category,
+    Equipment,
+    EquipmentStatus,
+    MovementType,
+    StockMovement,
+    TrackType,
+)
+from app.modules.inventory.schemas import (
+    CategoryCreate,
+    CategoryUpdate,
+    EquipmentCreate,
+    EquipmentStatusChange,
+    EquipmentUpdate,
+    StockState,
+)
 
 FaultySource = Literal["DEPO", "IADE"]
 
 CATEGORY_NOT_FOUND = "Kategori bulunamadı."
 CATEGORY_NAME_TAKEN = "Bu adla kayıtlı bir kategori zaten var."
 REQUIRED = "Bu alan boş olamaz."
+
+EQUIPMENT_ENTITY = "equipment"
+MOVEMENT_ENTITY = "stock_movement"
+SERIAL_UNIT = "adet"  # D-12: one row per serial-numbered unit, counted in "adet"
+INITIAL_QTY_NOTE = "Başlangıç miktarı"
+
+EQUIPMENT_NOT_FOUND = "Ürün bulunamadı."
+SERIAL_REQUIRED = "Seri numaralı ürün için seri numarası zorunludur."
+SERIAL_NOT_ALLOWED = "Sayımlı üründe seri numarası girilmez."
+SERIAL_TAKEN = "Bu seri numarası başka bir üründe kayıtlı."
+SERIAL_MAX_ONE = "Seri numaralı ürünün başlangıç miktarı 0 veya 1 olabilir."
+SERIAL_UNIT_ONLY = 'Seri numaralı ürünün birimi "adet" olmalıdır.'
+SAME_STATUS = "Ürün zaten bu durumda."
+SCRAPPED_STATUS_LOCKED = "Hurdaya ayrılmış ürünün durumu değiştirilemez."
+# D-26 (integration-map §2 assert_assignable).
+PASSIVE_NOT_ASSIGNABLE = "Pasif ürün zimmetlenemez."
+SCRAPPED_NOT_ASSIGNABLE = "Hurdaya ayrılmış ürün zimmetlenemez."
+SERIAL_ASSIGN_ONE = "Seri numaralı ürün yalnız 1 adet olarak zimmetlenebilir."
+NOT_ENOUGH_STOCK = "Zimmet miktarı kullanılabilir stoktan fazla olamaz."
 
 
 # --- Categories (FR-07) --------------------------------------------------------------------------
@@ -96,6 +132,243 @@ def update_category(session: Session, category_id: int, data: CategoryUpdate) ->
     return category
 
 
+# --- Equipment (FR-06, BR-02, BR-05, D-12) -------------------------------------------------------
+# A product is counted (SAYIMLI: no serial number) or one serial-numbered unit (SERINO: unique
+# serial number, unit "adet", 0 or 1 in stock). Products are never deleted: they are made PASIF
+# and can be activated again. Editing never changes stock (FR-06); stock changes only through
+# movements, each with its audit row.
+
+
+def stock_state(equipment: Equipment) -> StockState:
+    """D-17: Tükendi at 0, Düşük Stok when 0 < stock <= minimum, otherwise Yeterli."""
+    if equipment.stock_qty == 0:
+        return StockState.TUKENDI
+    if equipment.stock_qty <= equipment.min_stock:
+        return StockState.DUSUK
+    return StockState.YETERLI
+
+
+def _equipment_out(equipment: Equipment, category: Category, has_alert: bool) -> dict[str, Any]:
+    return {
+        "equipment_id": equipment.equipment_id,
+        "name": equipment.name,
+        "category": {
+            "category_id": category.category_id,
+            "category_name": category.category_name,
+        },
+        "track_type": equipment.track_type,
+        "serial_no": equipment.serial_no,
+        "unit": equipment.unit,
+        "stock_qty": equipment.stock_qty,
+        "min_stock": equipment.min_stock,
+        "faulty_qty": equipment.faulty_qty,
+        "stock_state": stock_state(equipment),
+        "status": equipment.status,
+        "has_open_low_stock_alert": bool(has_alert),
+    }
+
+
+def list_equipment(
+    session: Session,
+    params: PageParams,
+    *,
+    status: EquipmentStatus | None = None,
+    category_id: int | None = None,
+    track_type: TrackType | None = None,
+) -> Page[Any]:
+    """Products by name (Turkish collation order). Search, stock-state filter and sorting
+    come with [L6] #14 (FR-11)."""
+    statement = repository.equipment_rows_query(
+        status=status, category_id=category_id, track_type=track_type
+    ).order_by(Equipment.name, Equipment.equipment_id)
+    rows = paginate(session, statement, params)
+    items = [_equipment_out(*row) for row in rows.items]
+    return Page(items=items, total=rows.total, page=rows.page, page_size=rows.page_size)
+
+
+def get_equipment_detail(session: Session, equipment_id: int) -> dict[str, Any]:
+    row = repository.get_equipment_row(session, equipment_id)
+    if row is None:
+        raise NotFoundError(EQUIPMENT_NOT_FOUND)
+    return _equipment_out(*row)
+
+
+def _existing_category(session: Session, category_id: int) -> Category:
+    """A category id sent in a form must exist; otherwise the field is invalid (400)."""
+    category = repository.get_category(session, category_id)
+    if category is None:
+        raise ValidationFailedError({"category_id": CATEGORY_NOT_FOUND})
+    return category
+
+
+def _check_serial_rules(session: Session, data: EquipmentCreate) -> None:
+    """D-12 and BR-05, each error on its own field."""
+    if data.track_type == TrackType.SAYIMLI:
+        if data.serial_no is not None:
+            raise ValidationFailedError({"serial_no": SERIAL_NOT_ALLOWED})
+        return
+    errors: dict[str, str] = {}
+    if data.serial_no is None:
+        errors["serial_no"] = SERIAL_REQUIRED
+    if data.unit != SERIAL_UNIT:
+        errors["unit"] = SERIAL_UNIT_ONLY
+    if (data.initial_qty or 0) > 1:
+        errors["initial_qty"] = SERIAL_MAX_ONE
+    if errors:
+        raise ValidationFailedError(errors)
+    if repository.serial_no_taken(session, data.serial_no):
+        raise ConflictError(SERIAL_TAKEN, details={"fields": {"serial_no": SERIAL_TAKEN}})
+
+
+def _record_movement(
+    session: Session,
+    equipment: Equipment,
+    movement_type: MovementType,
+    quantity: int,
+    user_id: int,
+    note: str | None = None,
+) -> StockMovement:
+    """One movement row and its audit entry, in the caller's transaction (FR-08, FR-42)."""
+    movement = repository.add_movement(
+        session,
+        StockMovement(
+            equipment_id=equipment.equipment_id,
+            user_id=user_id,
+            movement_type=movement_type,
+            quantity=quantity,
+            note=note,
+        ),
+    )
+    audit.log(
+        session,
+        user_id,
+        AuditAction.STOCK_MOVEMENT_CREATED,
+        MOVEMENT_ENTITY,
+        movement.movement_id,
+        {
+            "equipment_id": equipment.equipment_id,
+            "movement_type": movement_type,
+            "quantity": quantity,
+        },
+    )
+    return movement
+
+
+def create_equipment(session: Session, actor: User, data: EquipmentCreate) -> dict[str, Any]:
+    """FR-06: a new AKTIF product. A positive initial quantity becomes a GIRIS movement in the
+    same transaction, so stock_qty always equals the recorded movements (D-04)."""
+    _existing_category(session, data.category_id)
+    _check_serial_rules(session, data)
+
+    equipment = repository.add_equipment(
+        session,
+        Equipment(
+            category_id=data.category_id,
+            name=data.name,
+            track_type=data.track_type,
+            serial_no=data.serial_no,
+            unit=data.unit,
+            min_stock=data.min_stock,
+            stock_qty=0,
+            faulty_qty=0,
+            status=EquipmentStatus.AKTIF,
+        ),
+    )
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.EQUIPMENT_CREATED,
+        EQUIPMENT_ENTITY,
+        equipment.equipment_id,
+        {
+            "name": equipment.name,
+            "category_id": equipment.category_id,
+            "track_type": equipment.track_type,
+            "serial_no": equipment.serial_no,
+            "min_stock": equipment.min_stock,
+            "initial_qty": data.initial_qty or 0,
+        },
+    )
+    if data.initial_qty:
+        _record_movement(
+            session,
+            equipment,
+            MovementType.GIRIS,
+            data.initial_qty,
+            actor.user_id,
+            INITIAL_QTY_NOTE,
+        )
+        equipment.stock_qty += data.initial_qty
+        session.flush()
+    session.commit()
+    return get_equipment_detail(session, equipment.equipment_id)
+
+
+def update_equipment(
+    session: Session, actor: User, equipment_id: int, data: EquipmentUpdate
+) -> dict[str, Any]:
+    """FR-06: name, category, unit and minimum stock; only the fields that are sent change.
+    The stock is never changed here, and the track type and serial number are fixed (D-12)."""
+    equipment = repository.get_equipment(session, equipment_id, for_update=True)
+    if equipment is None:
+        raise NotFoundError(EQUIPMENT_NOT_FOUND)
+    sent = data.model_dump(include=data.model_fields_set)
+
+    cleared = [field for field, value in sent.items() if value is None]
+    if cleared:
+        raise ValidationFailedError(dict.fromkeys(cleared, REQUIRED))
+    if "category_id" in sent and sent["category_id"] != equipment.category_id:
+        _existing_category(session, sent["category_id"])
+    if equipment.track_type == TrackType.SERINO and "unit" in sent and sent["unit"] != SERIAL_UNIT:
+        raise ValidationFailedError({"unit": SERIAL_UNIT_ONLY})
+
+    changes = {
+        field: {"old": getattr(equipment, field), "new": value}
+        for field, value in sent.items()
+        if getattr(equipment, field) != value
+    }
+    for field, change in changes.items():
+        setattr(equipment, field, change["new"])
+    if changes:
+        audit.log(
+            session,
+            actor.user_id,
+            AuditAction.EQUIPMENT_UPDATED,
+            EQUIPMENT_ENTITY,
+            equipment_id,
+            changes,
+        )
+    session.commit()
+    return get_equipment_detail(session, equipment_id)
+
+
+def change_equipment_status(
+    session: Session, actor: User, equipment_id: int, data: EquipmentStatusChange
+) -> dict[str, Any]:
+    """FR-06: make a product passive (it can no longer be assigned) or active again.
+    A scrapped (HURDA) unit stays scrapped (BR-14)."""
+    equipment = repository.get_equipment(session, equipment_id, for_update=True)
+    if equipment is None:
+        raise NotFoundError(EQUIPMENT_NOT_FOUND)
+    if equipment.status == EquipmentStatus.HURDA:
+        raise BusinessRuleError("BR-14", SCRAPPED_STATUS_LOCKED)
+    if equipment.status == data.status:
+        raise ValidationFailedError({"status": SAME_STATUS})
+
+    old_status = equipment.status
+    equipment.status = data.status
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.EQUIPMENT_STATUS_CHANGED,
+        EQUIPMENT_ENTITY,
+        equipment_id,
+        {"old": old_status, "new": data.status},
+    )
+    session.commit()
+    return get_equipment_detail(session, equipment_id)
+
+
 # --- Functions other modules call (H3) -----------------------------------------------------------
 
 
@@ -114,7 +387,10 @@ def get_equipment(session: Session, equipment_id: int) -> Equipment:
 
     Called by: all modules (e.g. facilities for fault and maintenance forms).
     """
-    raise NotImplementedError("get_equipment: implemented in [L3] #11 (M2-LIN-03)")
+    equipment = repository.get_equipment(session, equipment_id)
+    if equipment is None:
+        raise NotFoundError(EQUIPMENT_NOT_FOUND)
+    return equipment
 
 
 def get_available_qty(session: Session, equipment_id: int) -> int:
@@ -134,7 +410,7 @@ def get_available_qty(session: Session, equipment_id: int) -> int:
 
     Called by: assignments (Hussam).
     """
-    raise NotImplementedError("get_available_qty: implemented in [L3] #11 (M2-LIN-03)")
+    return get_equipment(session, equipment_id).stock_qty
 
 
 def assert_assignable(session: Session, equipment_id: int, qty: int) -> None:
@@ -162,7 +438,17 @@ def assert_assignable(session: Session, equipment_id: int, qty: int) -> None:
 
     Called by: assignments (Hussam) before creating an assignment (flow F1).
     """
-    raise NotImplementedError("assert_assignable: implemented in [L3] #11 (M2-LIN-03)")
+    equipment = get_equipment(session, equipment_id)
+    if equipment.status == EquipmentStatus.PASIF:
+        raise BusinessRuleError("FR-06", PASSIVE_NOT_ASSIGNABLE)
+    if equipment.status == EquipmentStatus.HURDA:
+        raise BusinessRuleError("BR-14", SCRAPPED_NOT_ASSIGNABLE)
+    if equipment.track_type == TrackType.SERINO and qty != 1:
+        raise BusinessRuleError("BR-05", SERIAL_ASSIGN_ONE, {"requested": qty})
+    if qty > equipment.stock_qty:
+        raise BusinessRuleError(
+            "BR-04", NOT_ENOUGH_STOCK, {"available": equipment.stock_qty, "requested": qty}
+        )
 
 
 def issue_for_assignment(

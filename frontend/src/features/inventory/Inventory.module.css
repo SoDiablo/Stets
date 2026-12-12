@@ -1,7 +1,116 @@
-/* Stok Yönetimi (screen 9.3) and its tabs. Tokens only - design reference §2. */
+/* Stok Yönetimi (screen 9.3), its tabs and Ürün Detayı. Tokens only - design reference §2. */
 
 .form {
   display: flex;
   flex-direction: column;
   gap: var(--s-4);
+}
+
+/* Two fields side by side in a form (Takip türü + Birim, Minimum stok + Başlangıç miktarı). */
+.row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-4);
+  align-items: start;
+}
+
+/* Values that the edit form does not change (track type, serial number, stock). */
+.fixed {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-muted);
+}
+
+.fixed b {
+  color: var(--c-ink);
+}
+
+/* While the next page loads, the old rows stay visible but dimmed. */
+.results[aria-busy='true'] {
+  opacity: 0.6;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.link {
+  color: var(--c-navy-900);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+/* Ürün Detayı */
+.detailHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  margin-bottom: var(--s-5);
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-4) var(--s-5);
+  margin: 0;
+}
+
+.kv dt {
+  font-size: var(--fs-xs);
+  color: var(--c-muted);
+  font-weight: 600;
+}
+
+.kv dd {
+  margin: 2px 0 0;
+  font-size: var(--fs-md);
+  color: var(--c-ink);
+  overflow-wrap: anywhere;
+}
+
+.figure {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.note {
+  margin: var(--s-4) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--c-muted);
+}
+
+.detailHead .note {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .kv {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .row,
+  .kv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .results[aria-busy='true'] {
+    transition: none;
+  }
 }

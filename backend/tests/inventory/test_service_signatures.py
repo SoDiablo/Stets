@@ -78,7 +78,17 @@ def test_assert_assignable_documents_the_d26_errors_in_order():
     assert "Hurdaya ayrılmış ürün zimmetlenemez." in doc
 
 
-@pytest.mark.parametrize("name", AGREED_PARAMETERS)
+IMPLEMENTED_IN_L3 = ("get_equipment", "get_available_qty", "assert_assignable")
+WAITING_FOR_L7 = [name for name in AGREED_PARAMETERS if name not in IMPLEMENTED_IN_L3]
+
+
+@pytest.mark.parametrize("name", IMPLEMENTED_IN_L3)
+def test_read_functions_are_implemented(name):
+    # [L3] #11: real bodies, so consumers and the readiness check see them as delivered.
+    assert function_ready(f"app.modules.inventory.service:{name}")
+
+
+@pytest.mark.parametrize("name", WAITING_FOR_L7)
 def test_signature_is_published_but_not_implemented_yet(name, db_session):
     reference = f"app.modules.inventory.service:{name}"
     assert function_ready(reference, signature_only=True)
