@@ -3,6 +3,7 @@
  *
  * Only Teknik Personel moves a fault, one step at a time: İncelemeye Al → Onarıma Al →
  * Çözüldü Olarak Kapat. Çözüldü and Hurda are final. Other roles see the detail only.
+ * [F6] #22: closing an equipment fault returns its units to usable stock (the toast says so).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -51,7 +52,12 @@ export function FaultDetailModal({ faultId, onClose }: FaultDetailModalProps) {
       queryClient.setQueryData(faultKeys.detail(faultId), saved)
       void queryClient.invalidateQueries({ queryKey: faultKeys.all })
       void queryClient.invalidateQueries({ queryKey: facilityKeys.all })
-      toast.show(`Arıza ${saved.fault_id}: ${faultStatusLabel[saved.status]}.`)
+      // [F6] #22: a repaired equipment fault returns its units to usable stock (FR-36).
+      const restored =
+        saved.status === 'COZULDU' && saved.target === 'EKIPMAN' && saved.affected_qty
+          ? ` ${formatNumber(saved.affected_qty)} adet kullanılabilir stoğa döndü.`
+          : ''
+      toast.show(`Arıza ${saved.fault_id}: ${faultStatusLabel[saved.status]}.${restored}`)
       setNote('')
       setFailure(null)
     },

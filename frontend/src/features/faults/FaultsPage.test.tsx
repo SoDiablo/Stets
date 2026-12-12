@@ -255,6 +255,37 @@ describe('Arıza Takibi (9.6) — status flow (FR-34)', () => {
     ).toBeInTheDocument()
   })
 
+  it('closing a repaired equipment fault says the units are back in stock (FR-36)', async () => {
+    let status = 'ONARIMDA'
+    const api = openFaults('TEKNIK_PERSONEL', {
+      'GET /api/v1/faults/:id': () => ({ ...EQUIPMENT_FAULT, status }),
+      'POST /api/v1/faults/:id/transitions': ({ body }: ApiCall) => {
+        status = (body as { to_status: string }).to_status
+        return { ...EQUIPMENT_FAULT, status, resolved_at: '2026-12-12T09:00:00Z' }
+      },
+    })
+    await faultTable()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza 8: detay' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Arıza 8' })
+    await userEvent.click(
+      await within(dialog).findByRole('button', { name: 'Çözüldü Olarak Kapat' }),
+    )
+
+    expect(
+      await screen.findByText('Arıza 8: Çözüldü. 3 adet kullanılabilir stoğa döndü.'),
+    ).toBeInTheDocument()
+    expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({
+      to_status: 'COZULDU',
+    })
+    // Çözüldü is final: no further step.
+    await waitFor(() =>
+      expect(
+        within(dialog).queryByRole('button', { name: 'Çözüldü Olarak Kapat' }),
+      ).not.toBeInTheDocument(),
+    )
+  })
+
   it('a refused step shows the rule', async () => {
     openFaults('TEKNIK_PERSONEL', {
       'POST /api/v1/faults/:id/transitions': apiError(
