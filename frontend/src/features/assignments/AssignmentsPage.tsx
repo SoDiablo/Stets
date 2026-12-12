@@ -6,14 +6,19 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import { assignmentsApi, personsApi } from './api'
 import type { Person, PersonType } from './api'
+import { formatDate } from '../../shared/format'
+import { usePermission } from '../../shared/hooks/useAuth'
+import { Card } from '../../shared/ui/Card'
 import { Page } from '../../shared/ui/Page'
 import { Button } from '../../shared/ui/Button'
 import { Input, Select } from '../../shared/ui/Field'
-import { usePermission } from '../../shared/hooks/useAuth'
+import { TabPanel, Tabs } from '../../shared/ui/Tabs'
+import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
 
 export function AssignmentsPage() {
   const { hasRole } = usePermission()
   const canWrite = hasRole('DEPO_SORUMLUSU')
+  const [tab, setTab] = useState<'persons' | 'assignments'>('persons')
   const [people, setPeople] = useState<Person[]>([])
   const [name, setName] = useState('')
   const [type, setType] = useState<PersonType>('PERSONEL')
@@ -93,174 +98,248 @@ export function AssignmentsPage() {
     setReturnId(null)
     setFaultDescription('')
   }
+  const personColumns: Column<Person>[] = [
+    {
+      key: 'name',
+      header: 'Ad Soyad',
+      render: (person) => (
+        <CellText
+          main={person.full_name}
+          sub={person.person_type === 'PERSONEL' ? 'Personel' : 'Sporcu'}
+        />
+      ),
+    },
+    { key: 'team', header: 'Birim / Takım', render: (person) => person.team_unit ?? '—' },
+    { key: 'status', header: 'Durum', render: (person) => (person.is_active ? 'Aktif' : 'Pasif') },
+    ...(canWrite
+      ? [
+          {
+            key: 'actions',
+            header: 'İşlemler',
+            align: 'actions' as const,
+            render: (person: Person) => (
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  void personsApi.status(person.person_id, !person.is_active).then(load)
+                }
+              >
+                {person.is_active ? 'Pasife Al' : 'Aktifleştir'}
+              </Button>
+            ),
+          },
+        ]
+      : []),
+  ]
+  const assignmentColumns: Column<
+    Awaited<ReturnType<typeof assignmentsApi.list>>['items'][number]
+  >[] = [
+    { key: 'person', header: 'Kişi', render: (assignment) => assignment.person.full_name },
+    {
+      key: 'equipment',
+      header: 'Ekipman',
+      render: (assignment) => (
+        <CellText
+          main={assignment.equipment.name}
+          sub={assignment.equipment.serial_no ?? undefined}
+        />
+      ),
+    },
+    {
+      key: 'quantity',
+      header: 'Açık Miktar',
+      align: 'num',
+      render: (assignment) => assignment.open_qty,
+    },
+    { key: 'due', header: 'İade Tarihi', render: (assignment) => formatDate(assignment.due_date) },
+    {
+      key: 'status',
+      header: 'Durum',
+      render: (assignment) =>
+        assignment.is_overdue ? 'Gecikmiş' : assignment.status === 'KAPANDI' ? 'Kapandı' : 'Açık',
+    },
+    ...(canWrite
+      ? [
+          {
+            key: 'actions',
+            header: 'İşlemler',
+            align: 'actions' as const,
+            render: (
+              assignment: Awaited<ReturnType<typeof assignmentsApi.list>>['items'][number],
+            ) =>
+              assignment.status !== 'KAPANDI' ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setReturnId(assignment.assignment_id)
+                    setReturnQty(assignment.open_qty)
+                  }}
+                >
+                  İade Al
+                </Button>
+              ) : null,
+          },
+        ]
+      : []),
+  ]
   return (
     <Page
       title="Zimmet / İade"
       breadcrumb={[{ label: 'Zimmet / İade' }, { label: 'Kişiler' }]}
       wide
     >
-      <section aria-labelledby="persons-title">
-        <h2 id="persons-title">Kişiler</h2>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Input
-            aria-label="Kişi ara"
-            placeholder="Kişi ara"
-            value={q}
-            onChange={change(setQ)}
-            onKeyDown={key}
-          />
-          <Input
-            aria-label="Ad soyad"
-            placeholder="Ad Soyad"
-            value={name}
-            onChange={change(setName)}
-          />
-          <Select
-            aria-label="Kişi türü"
-            value={type}
-            onChange={(e) => setType(e.target.value as PersonType)}
-          >
-            <option value="PERSONEL">Personel</option>
-            <option value="SPORCU">Sporcu</option>
-          </Select>
-          <Input
-            aria-label="Birim veya takım"
-            placeholder="Birim / Takım"
-            value={team}
-            onChange={change(setTeam)}
-          />
-          {canWrite ? <Button onClick={() => void create()}>Kişi Ekle</Button> : null}
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Ad Soyad</th>
-              <th>Tür</th>
-              <th>Birim / Takım</th>
-              <th>Durum</th>
-              <th>İşlem</th>
-            </tr>
-          </thead>
-          <tbody>
-            {people.map((person) => (
-              <tr key={person.person_id}>
-                <td>{person.full_name}</td>
-                <td>{person.person_type === 'PERSONEL' ? 'Personel' : 'Sporcu'}</td>
-                <td>{person.team_unit ?? '—'}</td>
-                <td>{person.is_active ? 'Aktif' : 'Pasif'}</td>
-                <td>
-                  {canWrite ? (
-                    <Button
-                      variant="ghost"
-                      onClick={() =>
-                        void personsApi.status(person.person_id, !person.is_active).then(load)
-                      }
-                    >
-                      {person.is_active ? 'Pasife Al' : 'Aktifleştir'}
-                    </Button>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-      <section aria-labelledby="assign-title">
-        <h2 id="assign-title">Zimmet Ver</h2>
-        <Select
-          aria-label="Kişi seçin"
-          value={personId}
-          onChange={(e) => setPersonId(e.target.value)}
-        >
-          <option value="">Kişi seçin</option>
-          {people
-            .filter((person) => person.is_active)
-            .map((person) => (
-              <option key={person.person_id} value={person.person_id}>
-                {person.full_name}
-              </option>
-            ))}
-        </Select>
-        <Select
-          aria-label="Ekipman seçin"
-          value={equipmentId}
-          onChange={(e) => setEquipmentId(e.target.value)}
-        >
-          <option value="">Ekipman seçin</option>
-          {equipment.map((item) => (
-            <option key={item.equipment_id} value={item.equipment_id}>
-              {item.name} · Kullanılabilir: {item.stock_qty}
-            </option>
-          ))}
-        </Select>
-        <Input
-          aria-label="Miktar"
-          type="number"
-          min={1}
-          value={quantity}
-          onChange={(e) => setQuantity(Number(e.target.value))}
-        />
-        <Input
-          aria-label="Teslim tarihi"
-          type="date"
-          value={dueDate}
-          onChange={(e) => setDueDate(e.target.value)}
-        />
-        {canWrite ? <Button onClick={() => void createAssignment()}>Zimmet Ver</Button> : null}
-      </section>
-      <section aria-labelledby="active-title">
-        <h2 id="active-title">Aktif Zimmetler</h2>
-        <ul>
-          {assignments
-            .filter((assignment) => assignment.status !== 'KAPANDI')
-            .map((assignment) => (
-              <li key={assignment.assignment_id}>
-                Kişi #{assignment.person_id} · Ekipman #{assignment.equipment_id} ·{' '}
-                {assignment.quantity - assignment.returned_qty} adet · Teslim: {assignment.due_date}{' '}
-                {canWrite ? (
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setReturnId(assignment.assignment_id)
-                      setReturnQty(assignment.quantity - assignment.returned_qty)
-                    }}
-                  >
-                    İade Al
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-        </ul>
-        {returnId !== null && (
-          <div aria-label="İade formu">
+      <Tabs
+        tabs={[
+          { key: 'persons', label: 'Kişiler' },
+          { key: 'assignments', label: 'Aktif Zimmetler' },
+        ]}
+        value={tab}
+        onChange={setTab}
+        label="Zimmet bölümleri"
+        idPrefix="assignments"
+      />
+      <TabPanel idPrefix="assignments" tabKey="persons">
+        <Card>
+          <section aria-labelledby="persons-title">
+            <h2 id="persons-title">Kişiler</h2>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Input
+                aria-label="Kişi ara"
+                placeholder="Kişi ara"
+                value={q}
+                onChange={change(setQ)}
+                onKeyDown={key}
+              />
+              <Input
+                aria-label="Ad soyad"
+                placeholder="Ad Soyad"
+                value={name}
+                onChange={change(setName)}
+              />
+              <Select
+                aria-label="Kişi türü"
+                value={type}
+                onChange={(e) => setType(e.target.value as PersonType)}
+              >
+                <option value="PERSONEL">Personel</option>
+                <option value="SPORCU">Sporcu</option>
+              </Select>
+              <Input
+                aria-label="Birim veya takım"
+                placeholder="Birim / Takım"
+                value={team}
+                onChange={change(setTeam)}
+              />
+              {canWrite ? <Button onClick={() => void create()}>Kişi Ekle</Button> : null}
+            </div>
+            <Table
+              columns={personColumns}
+              rows={people}
+              rowKey={(person) => person.person_id}
+              caption="Kişi listesi"
+            />
+            <Pagination
+              total={people.length}
+              page={1}
+              pageSize={20}
+              onPageChange={() => undefined}
+              ofNoun="kişiden"
+            />
+          </section>
+        </Card>
+      </TabPanel>
+      <TabPanel idPrefix="assignments" tabKey="assignments">
+        <Card>
+          <section aria-labelledby="assign-title">
+            <h2 id="assign-title">Zimmet Ver</h2>
+            <Select
+              aria-label="Kişi seçin"
+              value={personId}
+              onChange={(e) => setPersonId(e.target.value)}
+            >
+              <option value="">Kişi seçin</option>
+              {people
+                .filter((person) => person.is_active)
+                .map((person) => (
+                  <option key={person.person_id} value={person.person_id}>
+                    {person.full_name}
+                  </option>
+                ))}
+            </Select>
+            <Select
+              aria-label="Ekipman seçin"
+              value={equipmentId}
+              onChange={(e) => setEquipmentId(e.target.value)}
+            >
+              <option value="">Ekipman seçin</option>
+              {equipment.map((item) => (
+                <option key={item.equipment_id} value={item.equipment_id}>
+                  {item.name} · Kullanılabilir: {item.stock_qty}
+                </option>
+              ))}
+            </Select>
             <Input
-              aria-label="İade miktarı"
+              aria-label="Miktar"
               type="number"
               min={1}
-              value={returnQty}
-              onChange={(e) => setReturnQty(Number(e.target.value))}
+              value={quantity}
+              onChange={(e) => setQuantity(Number(e.target.value))}
             />
-            <Select
-              aria-label="İade durumu"
-              value={returnCondition}
-              onChange={(e) => setReturnCondition(e.target.value as typeof returnCondition)}
-            >
-              <option value="SAGLAM">Sağlam</option>
-              <option value="HASARLI">Hasarlı</option>
-              <option value="KAYIP">Kayıp</option>
-            </Select>
-            {returnCondition === 'HASARLI' && (
-              <Input
-                aria-label="Hasar açıklaması"
-                value={faultDescription}
-                onChange={(e) => setFaultDescription(e.target.value)}
-                placeholder="Hasar açıklaması"
-              />
+            <Input
+              aria-label="Teslim tarihi"
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+            />
+            {canWrite ? <Button onClick={() => void createAssignment()}>Zimmet Ver</Button> : null}
+          </section>
+          <section aria-labelledby="active-title">
+            <h2 id="active-title">Aktif Zimmetler</h2>
+            <Table
+              columns={assignmentColumns}
+              rows={assignments}
+              rowKey={(assignment) => assignment.assignment_id}
+              caption="Zimmet listesi"
+            />
+            <Pagination
+              total={assignments.length}
+              page={1}
+              pageSize={20}
+              onPageChange={() => undefined}
+              ofNoun="zimmetten"
+            />
+            {returnId !== null && (
+              <div aria-label="İade formu">
+                <Input
+                  aria-label="İade miktarı"
+                  type="number"
+                  min={1}
+                  value={returnQty}
+                  onChange={(e) => setReturnQty(Number(e.target.value))}
+                />
+                <Select
+                  aria-label="İade durumu"
+                  value={returnCondition}
+                  onChange={(e) => setReturnCondition(e.target.value as typeof returnCondition)}
+                >
+                  <option value="SAGLAM">Sağlam</option>
+                  <option value="HASARLI">Hasarlı</option>
+                  <option value="KAYIP">Kayıp</option>
+                </Select>
+                {returnCondition === 'HASARLI' && (
+                  <Input
+                    aria-label="Hasar açıklaması"
+                    value={faultDescription}
+                    onChange={(e) => setFaultDescription(e.target.value)}
+                    placeholder="Hasar açıklaması"
+                  />
+                )}
+                <Button onClick={() => void receiveReturn()}>İadeyi Kaydet</Button>
+              </div>
             )}
-            <Button onClick={() => void receiveReturn()}>İadeyi Kaydet</Button>
-          </div>
-        )}
-      </section>
+          </section>
+        </Card>
+      </TabPanel>
     </Page>
   )
 }
