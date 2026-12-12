@@ -89,3 +89,21 @@ describe('Assignments person search (#46)', () => {
     await waitFor(() => expect(within(assignmentPerson).getByText('Can Kaya')).toBeInTheDocument())
   })
 })
+
+describe('Person form validation (#67)', () => {
+  it('shows a Turkish required error and does not call the API for an empty name', async () => {
+    const api = mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: [], total: 0, page: 1, page_size: 20 },
+    })
+    window.localStorage.setItem('stets.v1.hadSession', '1')
+    window.history.replaceState(null, '', '/zimmet')
+    render(<App />)
+
+    await screen.findByRole('heading', { name: 'Kişiler' })
+    await userEvent.click(screen.getByRole('button', { name: 'Kişi Ekle' }))
+
+    expect(screen.getByText('Ad Soyad zorunludur.')).toBeInTheDocument()
+    expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+  })
+})

@@ -13,7 +13,7 @@ import { usePermission } from '../../shared/hooks/useAuth'
 import { Card } from '../../shared/ui/Card'
 import { Page } from '../../shared/ui/Page'
 import { Button } from '../../shared/ui/Button'
-import { Input, Select } from '../../shared/ui/Field'
+import { Field, Input, Select } from '../../shared/ui/Field'
 import { TabPanel, Tabs } from '../../shared/ui/Tabs'
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
@@ -29,7 +29,7 @@ export function AssignmentsPage() {
   const [peoplePage, setPeoplePage] = useState(1)
   const [peopleTotal, setPeopleTotal] = useState(0)
   const [name, setName] = useState('')
-  const [type, setType] = useState<PersonType>('PERSONEL')
+  const [type, setType] = useState<PersonType | ''>('')
   const [team, setTeam] = useState('')
   const [q, setQ] = useState('')
   const [assignments, setAssignments] = useState<
@@ -52,6 +52,10 @@ export function AssignmentsPage() {
   const [returnCondition, setReturnCondition] = useState<'SAGLAM' | 'HASARLI' | 'KAYIP'>('SAGLAM')
   const [faultDescription, setFaultDescription] = useState('')
   const [formError, setFormError] = useState<ApiError | null>(null)
+  const [personFieldErrors, setPersonFieldErrors] = useState<{
+    name?: string
+    type?: string
+  }>({})
   const [returnError, setReturnError] = useState<ApiError | null>(null)
   const load = useCallback(
     () =>
@@ -85,12 +89,19 @@ export function AssignmentsPage() {
       .catch(() => undefined)
   }, [assignmentsPage, overdueOnly])
   const create = async () => {
-    if (!name.trim()) return
+    const errors: typeof personFieldErrors = {}
+    if (!name.trim()) errors.name = 'Ad Soyad zorunludur.'
+    if (!type) errors.type = 'Kişi türü zorunludur.'
+    if (Object.keys(errors).length > 0) {
+      setPersonFieldErrors(errors)
+      return
+    }
+    setPersonFieldErrors({})
     setFormError(null)
     try {
       await personsApi.create({
         full_name: name.trim(),
-        person_type: type,
+        person_type: type as PersonType,
         team_unit: team || undefined,
       })
       setName('')
@@ -282,20 +293,25 @@ export function AssignmentsPage() {
                 onChange={change(setQ)}
                 onKeyDown={key}
               />
-              <Input
-                aria-label="Ad soyad"
-                placeholder="Ad Soyad"
-                value={name}
-                onChange={change(setName)}
-              />
-              <Select
-                aria-label="Kişi türü"
-                value={type}
-                onChange={(e) => setType(e.target.value as PersonType)}
-              >
-                <option value="PERSONEL">Personel</option>
-                <option value="SPORCU">Sporcu</option>
-              </Select>
+              <Field label="Ad Soyad" error={personFieldErrors.name}>
+                <Input
+                  aria-label="Ad soyad"
+                  placeholder="Ad Soyad"
+                  value={name}
+                  onChange={change(setName)}
+                />
+              </Field>
+              <Field label="Kişi türü" error={personFieldErrors.type}>
+                <Select
+                  aria-label="Kişi türü"
+                  value={type}
+                  onChange={(e) => setType(e.target.value as PersonType | '')}
+                >
+                  <option value="">Kişi türü seçin</option>
+                  <option value="PERSONEL">Personel</option>
+                  <option value="SPORCU">Sporcu</option>
+                </Select>
+              </Field>
               <Input
                 aria-label="Birim veya takım"
                 placeholder="Birim / Takım"
