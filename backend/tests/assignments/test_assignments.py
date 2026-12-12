@@ -131,6 +131,15 @@ def test_return_cannot_exceed_open_quantity(db_session, monkeypatch):
         raise AssertionError("expected BR-07")
 
 
+def test_person_name_cannot_be_only_whitespace(depo_client):
+    response = depo_client.post(
+        "/api/v1/persons",
+        json={"full_name": "   ", "person_type": "SPORCU"},
+    )
+    assert response.status_code == 400
+    assert "full_name" in response.json()["error"]["details"]
+
+
 def test_assignment_list_uses_contract_shape_and_filters(depo_client, db_session):
     person = make_person(db_session)
     equipment = make_equipment(db_session)
