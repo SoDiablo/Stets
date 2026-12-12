@@ -166,6 +166,51 @@ describe('Saha Detay (9.5)', () => {
     )
   })
 
+  it("Planlanan Bakımlar lists this facility's plans; Teknik Personel can add one (FR-27)", async () => {
+    const api = openDetail('TEKNIK_PERSONEL', {
+      'GET /api/v1/maintenance-plans': {
+        items: [
+          {
+            plan_id: 4,
+            facility_id: 7,
+            facility_name: 'Ana Saha',
+            maintenance_type: 'BICME',
+            period_days: 7,
+            last_date: '2026-12-02',
+            next_date: '2026-12-09',
+            is_active: true,
+            due_state: 'BAKIM_YAKLASIYOR',
+          },
+        ],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      },
+    })
+    await screen.findByRole('heading', { level: 1, name: 'Ana Saha' }, PAGE_LOAD)
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Planlanan Bakımlar' }))
+
+    const table = await screen.findByRole('table', { name: 'Bakım planları' })
+    expect(within(table).getByText('Biçme')).toBeInTheDocument()
+    expect(within(table).getByText('Bakım Yaklaşıyor')).toBeInTheDocument()
+    expect(within(table).queryByText('Ana Saha')).not.toBeInTheDocument() // no Saha column here
+    const call = api.calls.find((item) => item.path === '/api/v1/maintenance-plans')
+    expect(call?.query.get('facility_id')).toBe('7')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Bakım Planı Ekle' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Bakım Planı Ekle' })
+    expect(dialog).toHaveTextContent('Saha: Ana Saha')
+    expect(within(dialog).queryByLabelText('Saha')).not.toBeInTheDocument()
+  })
+
+  it('Depo Sorumlusu does not see Planlanan Bakımlar (plans are Yönetici/Teknik only)', async () => {
+    openDetail('DEPO_SORUMLUSU')
+    await screen.findByRole('heading', { level: 1, name: 'Ana Saha' }, PAGE_LOAD)
+
+    expect(screen.queryByRole('tab', { name: 'Planlanan Bakımlar' })).not.toBeInTheDocument()
+  })
+
   it('an unknown facility shows "Saha bulunamadı"', async () => {
     openDetail(
       'YONETICI',
