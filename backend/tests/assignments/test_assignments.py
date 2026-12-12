@@ -155,7 +155,7 @@ def test_return_date_must_be_between_issue_date_and_today(db_session, monkeypatc
                 ),
             )
         except Exception as error:
-            assert getattr(error, "rule", None) == "P-07"
+            assert getattr(error, "rule", None) == "BR-08"
         else:
             raise AssertionError("expected P-07")
 

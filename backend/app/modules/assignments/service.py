@@ -258,7 +258,7 @@ def create_return(
     return_date = data.return_date or date.today()
     if return_date < assignment.issue_date or return_date > date.today():
         raise BusinessRuleError(
-            "P-07", "İade tarihi zimmet tarihinden önce veya bugünden sonra olamaz."
+            "BR-08", "İade tarihi zimmet tarihinden önce veya bugünden sonra olamaz."
         )
 
     fault_id = None
