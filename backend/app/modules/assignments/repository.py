@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import Base
 from app.core.models import User
+from app.core.time import today_local
 from app.modules.assignments.models import (
     Assignment,
     AssignmentReturn,
@@ -98,7 +99,7 @@ def assignment_rows(
     if equipment_id is not None:
         statement = statement.where(Assignment.equipment_id == equipment_id)
     if overdue_only:
-        statement = statement.where(Assignment.due_date < date.today())
+        statement = statement.where(Assignment.due_date < today_local())
     if date_from is not None:
         statement = statement.where(Assignment.issue_date >= date_from)
     if date_to is not None:

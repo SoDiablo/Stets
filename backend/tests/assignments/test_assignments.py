@@ -1,7 +1,9 @@
 from datetime import date, timedelta
 
-from app.core.models import RoleName
+from app.core.models import Alert, AlertStatus, AlertType, RoleName
+from app.core.time import frozen_time
 from app.modules.assignments import service
+from app.modules.assignments.jobs import mark_overdue
 from app.modules.assignments.models import AssignmentStatus, ReturnCondition
 from app.modules.assignments.schemas import AssignmentReturnCreate
 from tests.factories import (
@@ -198,3 +200,32 @@ def test_assignment_detail_includes_returns(depo_client, db_session):
     assert body["person"]["person_id"] == assignment.person_id
     assert body["equipment"]["equipment_id"] == assignment.equipment_id
     assert body["returns"] == []
+
+
+def test_mark_overdue_uses_istanbul_date_and_is_idempotent(db_session):
+    from datetime import UTC, datetime
+
+    actor = make_user(db_session, RoleName.DEPO_SORUMLUSU)
+    assignment = make_assignment(
+        db_session,
+        issued_by=actor,
+        issue_date=date(2026, 12, 10),
+        due_date=date(2026, 12, 11),
+    )
+    with frozen_time(datetime(2026, 12, 11, 20, 59, tzinfo=UTC)):
+        assert mark_overdue(db_session) == 0
+        with frozen_time(datetime(2026, 12, 11, 21, 5, tzinfo=UTC)):
+            assert mark_overdue(db_session) == 1
+            assert mark_overdue(db_session) == 0
+    db_session.refresh(assignment)
+    assert assignment.status.value == "GECIKMIS"
+    alerts = (
+        db_session.query(Alert)
+        .filter(
+            Alert.alert_type == AlertType.IADE_GECIKTI,
+            Alert.assignment_id == assignment.assignment_id,
+            Alert.status.in_((AlertStatus.ACIK, AlertStatus.OKUNDU)),
+        )
+        .all()
+    )
+    assert len(alerts) == 1
