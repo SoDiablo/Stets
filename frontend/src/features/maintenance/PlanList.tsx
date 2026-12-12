@@ -3,8 +3,8 @@
  * Saha Detay → Planlanan Bakımlar (one facility). Sorted by the next date (server default).
  * Owner: Hilana (hilananassar) — [F2] #18.
  *
- * Teknik Personel changes the period and (de)activates plans; the Yönetici only reads (D-18).
- * Plans are never deleted.
+ * Teknik Personel records the maintenance of a plan ("Kaydet", [F3] #19), changes the period and
+ * (de)activates plans; the Yönetici only reads (D-18). Plans are never deleted.
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
@@ -26,6 +26,7 @@ import {
   type MaintenancePlan,
   type PlanFilters,
 } from './api'
+import { MaintenanceRecordModal } from './MaintenanceRecordModal'
 import { PlanPeriodModal } from './PlanPeriodModal'
 import styles from './Maintenance.module.css'
 
@@ -53,6 +54,7 @@ export function PlanList({
   const toast = useToast()
   const queryClient = useQueryClient()
   const [periodTarget, setPeriodTarget] = useState<MaintenancePlan | null>(null)
+  const [recordTarget, setRecordTarget] = useState<MaintenancePlan | null>(null)
 
   const plans = useQuery({
     queryKey: maintenanceKeys.plans(filters),
@@ -122,12 +124,21 @@ export function PlanList({
         return (
           <span className={styles.actions}>
             {plan.is_active ? (
-              <IconButton
-                label={`${what}: periyodu değiştir`}
-                onClick={() => setPeriodTarget(plan)}
-              >
-                <EditIcon />
-              </IconButton>
+              <>
+                <Button
+                  variant="secondary"
+                  aria-label={`${what}: bakım kaydet`}
+                  onClick={() => setRecordTarget(plan)}
+                >
+                  Kaydet
+                </Button>
+                <IconButton
+                  label={`${what}: periyodu değiştir`}
+                  onClick={() => setPeriodTarget(plan)}
+                >
+                  <EditIcon />
+                </IconButton>
+              </>
             ) : null}
             <Button
               variant="ghost"
@@ -191,6 +202,13 @@ export function PlanList({
           key={periodTarget.plan_id}
           plan={periodTarget}
           onClose={() => setPeriodTarget(null)}
+        />
+      ) : null}
+      {recordTarget ? (
+        <MaintenanceRecordModal
+          key={recordTarget.plan_id}
+          plan={recordTarget}
+          onClose={() => setRecordTarget(null)}
         />
       ) : null}
     </>

@@ -2,7 +2,7 @@
  * Saha Detay ve Çim Bakımı — screen 9.5, route /sahalar/:id (FR-24, FR-25, FR-27, FR-28).
  * Owner: Hilana (hilananassar) — [F1] #17: tabs Genel Bilgiler and Durum Geçmişi;
  * [F2] #18: tab Planlanan Bakımlar with "Bakım Planı Ekle" (Teknik Personel).
- * The Bakım Geçmişi tab and "Bakım Kaydı Ekle" come with [F3] #19.
+ * [F3] #19: tab Bakım Geçmişi (FR-31: date range and type filters) with "Bakım Kaydı Ekle".
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -19,9 +19,12 @@ import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
 import { Pagination, Table, type Column } from '../../shared/ui/Table'
 import { TabPanel, Tabs } from '../../shared/ui/Tabs'
-import type { PlanFilters } from '../maintenance/api'
+import { Toolbar } from '../../shared/ui/Toolbar'
+import { NO_RECORD_FILTERS, type PlanFilters, type RecordFilters } from '../maintenance/api'
 import { MaintenancePlanModal } from '../maintenance/MaintenancePlanModal'
+import { MaintenanceRecordModal } from '../maintenance/MaintenanceRecordModal'
 import { PlanList } from '../maintenance/PlanList'
+import { RecordFilterFields, RecordList } from '../maintenance/RecordList'
 import {
   PAGE_SIZE,
   facilitiesApi,
@@ -33,9 +36,10 @@ import { FacilityFormModal } from './FacilityFormModal'
 import { StatusChangeModal } from './StatusChangeModal'
 import styles from './Facilities.module.css'
 
-type TabKey = 'genel' | 'planlar' | 'durum'
+type TabKey = 'genel' | 'gecmis' | 'planlar' | 'durum'
 const TABS = [
   { key: 'genel', label: 'Genel Bilgiler' },
+  { key: 'gecmis', label: 'Bakım Geçmişi' },
   { key: 'planlar', label: 'Planlanan Bakımlar' },
   { key: 'durum', label: 'Durum Geçmişi' },
 ] as const satisfies readonly { key: TabKey; label: string }[]
@@ -125,6 +129,7 @@ export function FacilityDetailPage() {
           />
           <TabPanel idPrefix={TAB_PREFIX} tabKey={tab}>
             {tab === 'genel' ? <GeneralInfo facility={facility} /> : null}
+            {tab === 'gecmis' ? <MaintenanceHistory facility={facility} /> : null}
             {tab === 'planlar' ? <PlannedMaintenance facility={facility} /> : null}
             {tab === 'durum' ? <StatusHistory facilityId={facility.facility_id} /> : null}
           </TabPanel>
@@ -197,6 +202,45 @@ function GeneralInfo({ facility }: { facility: FacilityDetail }) {
         <dd>{formatNumber(facility.open_fault_count)}</dd>
       </div>
     </dl>
+  )
+}
+
+/** Bakım Geçmişi (FR-31): this facility's records, newest first; every role reads it. */
+function MaintenanceHistory({ facility }: { facility: FacilityDetail }) {
+  const { hasRole } = usePermission()
+  const empty: RecordFilters = { facilityId: facility.facility_id, ...NO_RECORD_FILTERS }
+  const [filters, setFilters] = useState<RecordFilters>(empty)
+  const [adding, setAdding] = useState(false)
+  const update = (change: Partial<RecordFilters>) =>
+    setFilters((current) => ({ ...current, page: 1, ...change }))
+  const filtersActive =
+    filters.maintenanceType !== '' || filters.dateFrom !== '' || filters.dateTo !== ''
+  const addButton = hasRole('TEKNIK_PERSONEL') ? (
+    <Button icon={<PlusIcon />} onClick={() => setAdding(true)}>
+      Bakım Kaydı Ekle
+    </Button>
+  ) : undefined
+
+  return (
+    <>
+      {addButton ? <div className={styles.panelHead}>{addButton}</div> : null}
+      <Toolbar>
+        <RecordFilterFields filters={filters} onChange={update} />
+      </Toolbar>
+      <RecordList
+        filters={filters}
+        onPageChange={(page) => setFilters((current) => ({ ...current, page }))}
+        hideTarget
+        filtersActive={filtersActive}
+        onClearFilters={() => setFilters(empty)}
+      />
+      {adding ? (
+        <MaintenanceRecordModal
+          facility={{ facility_id: facility.facility_id, name: facility.name }}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
+    </>
   )
 }
 
