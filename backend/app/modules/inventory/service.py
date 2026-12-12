@@ -41,7 +41,7 @@ from app.core import alerts, audit
 from app.core.audit import AuditAction
 from app.core.errors import BusinessRuleError, ConflictError, NotFoundError, ValidationFailedError
 from app.core.models import AlertType, User
-from app.core.pagination import Page, PageParams, paginate
+from app.core.pagination import Page, PageParams, apply_sort, paginate
 from app.core.time import local_timezone, utc_now
 from app.modules.inventory import repository
 from app.modules.inventory.models import (
@@ -191,15 +191,26 @@ def list_equipment(
     session: Session,
     params: PageParams,
     *,
+    q: str | None = None,
     status: EquipmentStatus | None = None,
     category_id: int | None = None,
     track_type: TrackType | None = None,
+    stock_state: StockState | None = None,
+    sort: str | None = None,
 ) -> Page[Any]:
-    """Products by name (Turkish collation order). Search, stock-state filter and sorting
-    come with [L6] #14 (FR-11)."""
+    """FR-11: products searched by name or category (Turkish case rules, in SQL) and filtered
+    by category, stock state, status and track type; filters combine. Sorted by `sort`
+    (default name, Turkish collation order); the id keeps the order stable across pages."""
     statement = repository.equipment_rows_query(
-        status=status, category_id=category_id, track_type=track_type
-    ).order_by(Equipment.name, Equipment.equipment_id)
+        q=q,
+        status=status,
+        category_id=category_id,
+        track_type=track_type,
+        stock_state=stock_state.value if stock_state is not None else None,
+    )
+    statement = apply_sort(
+        statement, sort, repository.EQUIPMENT_SORT_FIELDS, default="name"
+    ).order_by(Equipment.equipment_id)
     rows = paginate(session, statement, params)
     items = [_equipment_out(*row) for row in rows.items]
     return Page(items=items, total=rows.total, page=rows.page, page_size=rows.page_size)
