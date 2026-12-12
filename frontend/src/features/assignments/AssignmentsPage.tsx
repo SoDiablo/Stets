@@ -4,6 +4,7 @@
  * Replace the placeholder with the real screen; keep <Page> from shared/ui for the title.
  */
 import { useCallback, useEffect, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { ApiError } from '../../shared/api/client'
 import { assignmentsApi, personsApi } from './api'
 import type { Person, PersonType } from './api'
 import { formatDate } from '../../shared/format'
@@ -14,8 +15,11 @@ import { Button } from '../../shared/ui/Button'
 import { Input, Select } from '../../shared/ui/Field'
 import { TabPanel, Tabs } from '../../shared/ui/Tabs'
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
+import { InlineAlert } from '../../shared/ui/InlineAlert'
+import { useToast } from '../../shared/ui/toast-context'
 
 export function AssignmentsPage() {
+  const toast = useToast()
   const { hasRole } = usePermission()
   const canWrite = hasRole('DEPO_SORUMLUSU')
   const [tab, setTab] = useState<'persons' | 'assignments'>('persons')
@@ -40,6 +44,8 @@ export function AssignmentsPage() {
   const [returnQty, setReturnQty] = useState(1)
   const [returnCondition, setReturnCondition] = useState<'SAGLAM' | 'HASARLI' | 'KAYIP'>('SAGLAM')
   const [faultDescription, setFaultDescription] = useState('')
+  const [formError, setFormError] = useState<ApiError | null>(null)
+  const [returnError, setReturnError] = useState<ApiError | null>(null)
   const load = useCallback(
     () =>
       personsApi
@@ -63,14 +69,21 @@ export function AssignmentsPage() {
   }, [])
   const create = async () => {
     if (!name.trim()) return
-    await personsApi.create({
-      full_name: name.trim(),
-      person_type: type,
-      team_unit: team || undefined,
-    })
-    setName('')
-    setTeam('')
-    await load()
+    setFormError(null)
+    try {
+      await personsApi.create({
+        full_name: name.trim(),
+        person_type: type,
+        team_unit: team || undefined,
+      })
+      setName('')
+      setTeam('')
+      await load()
+      toast.show('Kişi oluşturuldu.')
+    } catch (error) {
+      if (error instanceof ApiError) setFormError(error)
+      else toast.show('Kişi oluşturulamadı.', 'error')
+    }
   }
   const change = (setter: (value: string) => void) => (e: ChangeEvent<HTMLInputElement>) =>
     setter(e.target.value)
@@ -79,24 +92,38 @@ export function AssignmentsPage() {
   }
   const createAssignment = async () => {
     if (!personId || !equipmentId) return
-    await assignmentsApi.create({
-      person_id: Number(personId),
-      equipment_id: Number(equipmentId),
-      quantity,
-      due_date: dueDate,
-    })
-    setAssignments((await assignmentsApi.list()).items)
+    setReturnError(null)
+    try {
+      await assignmentsApi.create({
+        person_id: Number(personId),
+        equipment_id: Number(equipmentId),
+        quantity,
+        due_date: dueDate,
+      })
+      setAssignments((await assignmentsApi.list()).items)
+      toast.show('Zimmet verildi.')
+    } catch (error) {
+      if (error instanceof ApiError) setReturnError(error)
+      else toast.show('Zimmet verilemedi.', 'error')
+    }
   }
   const receiveReturn = async () => {
     if (returnId === null) return
-    await assignmentsApi.return(returnId, {
-      quantity: returnQty,
-      return_condition: returnCondition,
-      fault_description: returnCondition === 'HASARLI' ? faultDescription : undefined,
-    })
-    setAssignments((await assignmentsApi.list()).items)
-    setReturnId(null)
-    setFaultDescription('')
+    setReturnError(null)
+    try {
+      await assignmentsApi.return(returnId, {
+        quantity: returnQty,
+        return_condition: returnCondition,
+        fault_description: returnCondition === 'HASARLI' ? faultDescription : undefined,
+      })
+      setAssignments((await assignmentsApi.list()).items)
+      setReturnId(null)
+      setFaultDescription('')
+      toast.show('İade kaydedildi.')
+    } catch (error) {
+      if (error instanceof ApiError) setReturnError(error)
+      else toast.show('İade kaydedilemedi.', 'error')
+    }
   }
   const personColumns: Column<Person>[] = [
     {
@@ -201,6 +228,11 @@ export function AssignmentsPage() {
       <TabPanel idPrefix="assignments" tabKey="persons">
         <Card>
           <section aria-labelledby="persons-title">
+            {formError ? (
+              <InlineAlert tone="danger" title="Kişi oluşturulamadı" rule={formError.rule}>
+                {formError.message}
+              </InlineAlert>
+            ) : null}
             <h2 id="persons-title">Kişiler</h2>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Input
@@ -251,6 +283,11 @@ export function AssignmentsPage() {
       <TabPanel idPrefix="assignments" tabKey="assignments">
         <Card>
           <section aria-labelledby="assign-title">
+            {returnError ? (
+              <InlineAlert tone="danger" title="İşlem başarısız" rule={returnError.rule}>
+                {returnError.message}
+              </InlineAlert>
+            ) : null}
             <h2 id="assign-title">Zimmet Ver</h2>
             <Select
               aria-label="Kişi seçin"
