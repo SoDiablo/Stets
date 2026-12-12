@@ -78,28 +78,11 @@ def test_assert_assignable_documents_the_d26_errors_in_order():
     assert "Hurdaya ayrılmış ürün zimmetlenemez." in doc
 
 
-IMPLEMENTED_IN_L3 = ("get_equipment", "get_available_qty", "assert_assignable")
-WAITING_FOR_L7 = [name for name in AGREED_PARAMETERS if name not in IMPLEMENTED_IN_L3]
-
-
-@pytest.mark.parametrize("name", IMPLEMENTED_IN_L3)
-def test_read_functions_are_implemented(name):
-    # [L3] #11: real bodies, so consumers and the readiness check see them as delivered.
+@pytest.mark.parametrize("name", AGREED_PARAMETERS)
+def test_every_published_function_is_implemented(name):
+    # [L3] #11 delivered the read functions, [L7] #15 the stock-changing ones (H6): real bodies,
+    # so the readiness check (K2) counts them as delivered and the waiting flows run.
     assert function_ready(f"app.modules.inventory.service:{name}")
-
-
-@pytest.mark.parametrize("name", WAITING_FOR_L7)
-def test_signature_is_published_but_not_implemented_yet(name, db_session):
-    reference = f"app.modules.inventory.service:{name}"
-    assert function_ready(reference, signature_only=True)
-    # Not counted as delivered yet, so the waiting integration tests keep skipping (K2).
-    assert not function_ready(reference)
-
-    arguments = [db_session] + [1] * (len(AGREED_PARAMETERS[name]) - 1)
-    if name == "mark_faulty":
-        arguments[-1] = "DEPO"
-    with pytest.raises(NotImplementedError):
-        getattr(service, name)(*arguments)
 
 
 def test_dashboard_provider_has_the_agreed_signature():
