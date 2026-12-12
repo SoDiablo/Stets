@@ -24,6 +24,7 @@ export function AssignmentsPage() {
   const canWrite = hasRole('DEPO_SORUMLUSU')
   const [tab, setTab] = useState<'persons' | 'assignments'>('persons')
   const [people, setPeople] = useState<Person[]>([])
+  const [allPeople, setAllPeople] = useState<Person[]>([])
   const [name, setName] = useState('')
   const [type, setType] = useState<PersonType>('PERSONEL')
   const [team, setTeam] = useState('')
@@ -58,6 +59,10 @@ export function AssignmentsPage() {
     void load()
   }, [load])
   useEffect(() => {
+    void personsApi
+      .list({ page: 1, page_size: 100 })
+      .then((r) => setAllPeople(r.items))
+      .catch(() => undefined)
     void assignmentsApi
       .list()
       .then((r) => setAssignments(r.items))
@@ -264,12 +269,16 @@ export function AssignmentsPage() {
               />
               {canWrite ? <Button onClick={() => void create()}>Kişi Ekle</Button> : null}
             </div>
-            <Table
-              columns={personColumns}
-              rows={people}
-              rowKey={(person) => person.person_id}
-              caption="Kişi listesi"
-            />
+            {people.length === 0 ? (
+              <p role="status">Sonuç bulunamadı.</p>
+            ) : (
+              <Table
+                columns={personColumns}
+                rows={people}
+                rowKey={(person) => person.person_id}
+                caption="Kişi listesi"
+              />
+            )}
             <Pagination
               total={people.length}
               page={1}
@@ -295,7 +304,7 @@ export function AssignmentsPage() {
               onChange={(e) => setPersonId(e.target.value)}
             >
               <option value="">Kişi seçin</option>
-              {people
+              {allPeople
                 .filter((person) => person.is_active)
                 .map((person) => (
                   <option key={person.person_id} value={person.person_id}>
