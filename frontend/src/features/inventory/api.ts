@@ -55,9 +55,17 @@ export interface EquipmentUpdateBody {
   min_stock: number
 }
 
+/** Ürün / Stok Listesi filters (FR-11); empty text = no filter. */
 export interface EquipmentFilters {
   page: number
+  /** Product or category name; Turkish case rules are applied by the backend (D-27). */
+  q: string
+  category_id: string
+  stock_state: StockState | ''
 }
+
+/** Order of the stock states in the "Tüm Durumlar" filter (design reference 9.3). */
+export const STOCK_STATES: readonly StockState[] = ['YETERLI', 'DUSUK', 'TUKENDI']
 
 /** Only these three are entered by hand; the others come from assignments and faults. */
 export type ManualMovementType = Extract<MovementType, 'GIRIS' | 'CIKIS' | 'DUZELTME'>
@@ -136,8 +144,18 @@ export const categoriesApi = {
 }
 
 export const equipmentApi = {
-  list: ({ page }: EquipmentFilters, signal?: AbortSignal) =>
-    api.get<Page<Equipment>>('/equipment', { page, page_size: PAGE_SIZE }, { signal }),
+  list: ({ page, q, category_id, stock_state }: EquipmentFilters, signal?: AbortSignal) =>
+    api.get<Page<Equipment>>(
+      '/equipment',
+      {
+        page,
+        page_size: PAGE_SIZE,
+        q: q || undefined,
+        category_id: category_id || undefined,
+        stock_state: stock_state || undefined,
+      },
+      { signal },
+    ),
   get: (id: number, signal?: AbortSignal) =>
     api.get<Equipment>(`/equipment/${id}`, undefined, { signal }),
   create: (body: EquipmentCreateBody) => api.post<Equipment>('/equipment', body),

@@ -15,18 +15,25 @@ import { Link } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import { formatNumber } from '../../shared/format'
 import { usePermission } from '../../shared/hooks/useAuth'
+import { stockStateLabel } from '../../shared/labels/tr'
 import { Button, IconButton } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
+import { Select } from '../../shared/ui/Field'
 import { EditIcon, EmptyBoxIcon, PlusIcon } from '../../shared/ui/icons'
 import { Page } from '../../shared/ui/Page'
-import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
+import { EmptyState, ErrorState, NoResults, Skeleton } from '../../shared/ui/States'
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
+import { SearchInput, Toolbar } from '../../shared/ui/Toolbar'
 import {
   PAGE_SIZE,
+  STOCK_STATES,
+  categoriesApi,
   equipmentApi,
   inventoryKeys,
   type Equipment,
+  type EquipmentFilters,
   type ManualMovementType,
+  type StockState,
 } from './api'
 import { EquipmentFormModal } from './EquipmentFormModal'
 import { EquipmentStateBadge, PassivateDialog, StatusAction } from './equipment-status'
@@ -37,19 +44,37 @@ import styles from './Inventory.module.css'
 type FormTarget = { mode: 'create' } | { mode: 'edit'; equipment: Equipment }
 type MovementTarget = { equipment: Equipment; movementType: ManualMovementType }
 
+const NO_FILTERS: EquipmentFilters = { page: 1, q: '', category_id: '', stock_state: '' }
+
 export function InventoryPage() {
   const { hasRole } = usePermission()
   const canManage = hasRole('DEPO_SORUMLUSU')
-  const [page, setPage] = useState(1)
+  const [filters, setFilters] = useState<EquipmentFilters>(NO_FILTERS)
+  // Changing the key clears the search box when "Filtreleri Temizle" is used.
+  const [searchKey, setSearchKey] = useState(0)
   const [formTarget, setFormTarget] = useState<FormTarget | null>(null)
   const [passivating, setPassivating] = useState<Equipment | null>(null)
   const [moving, setMoving] = useState<MovementTarget | null>(null)
 
   const equipment = useQuery({
-    queryKey: inventoryKeys.equipmentList({ page }),
-    queryFn: ({ signal }) => equipmentApi.list({ page }, signal),
+    queryKey: inventoryKeys.equipmentList(filters),
+    queryFn: ({ signal }) => equipmentApi.list(filters, signal),
     placeholderData: keepPreviousData,
   })
+  // Every role may read categories (api-contracts §4); used for the "Tüm Kategoriler" filter.
+  const categories = useQuery({
+    queryKey: inventoryKeys.categories,
+    queryFn: ({ signal }) => categoriesApi.list(signal),
+  })
+
+  // Filters apply at once and always start again from page 1 (design reference §4 Toolbar).
+  const update = (change: Partial<EquipmentFilters>) =>
+    setFilters((current) => ({ ...current, page: 1, ...change }))
+  const filtersActive = filters.q !== '' || filters.category_id !== '' || filters.stock_state !== ''
+  const clearFilters = () => {
+    setFilters(NO_FILTERS)
+    setSearchKey((key) => key + 1)
+  }
 
   const openCreate = () => setFormTarget({ mode: 'create' })
 
@@ -136,6 +161,8 @@ export function InventoryPage() {
         {equipment.error instanceof ApiError ? equipment.error.message : undefined}
       </ErrorState>
     )
+  } else if (data && data.items.length === 0 && filtersActive) {
+    body = <NoResults query={filters.q || undefined} noun="ürün" onClear={clearFilters} />
   } else if (data && data.items.length === 0) {
     body = (
       <EmptyState
@@ -168,7 +195,7 @@ export function InventoryPage() {
           page={data.page}
           pageSize={PAGE_SIZE}
           ofNoun="üründen"
-          onPageChange={setPage}
+          onPageChange={(page) => setFilters((current) => ({ ...current, page }))}
         />
       </div>
     )
@@ -188,7 +215,41 @@ export function InventoryPage() {
       wide
     >
       <Card>
-        <InventoryTabs active="urunler">{body}</InventoryTabs>
+        <InventoryTabs active="urunler">
+          <Toolbar>
+            <SearchInput
+              key={searchKey}
+              label="Ürün ara"
+              placeholder="Ürün adı veya kategori ara"
+              onSearch={(q) => update({ q })}
+            />
+            <Select
+              aria-label="Kategori"
+              value={filters.category_id}
+              onChange={(event) => update({ category_id: event.target.value })}
+            >
+              <option value="">Tüm Kategoriler</option>
+              {categories.data?.map((category) => (
+                <option key={category.category_id} value={String(category.category_id)}>
+                  {category.category_name}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label="Stok durumu"
+              value={filters.stock_state}
+              onChange={(event) => update({ stock_state: event.target.value as StockState | '' })}
+            >
+              <option value="">Tüm Durumlar</option>
+              {STOCK_STATES.map((state) => (
+                <option key={state} value={state}>
+                  {stockStateLabel[state]}
+                </option>
+              ))}
+            </Select>
+          </Toolbar>
+          {body}
+        </InventoryTabs>
       </Card>
 
       {formTarget ? (
