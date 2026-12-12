@@ -9,6 +9,8 @@ Registered in app/main.py — do not edit main.py; add endpoints only in this fi
 Every endpoint declares require_roles(...) or current_user (system-architecture §5).
 """
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
@@ -17,9 +19,10 @@ from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, page_params
 from app.core.rbac import require_roles
 from app.modules.assignments import service
-from app.modules.assignments.models import PersonType
+from app.modules.assignments.models import AssignmentStatus, PersonType
 from app.modules.assignments.schemas import (
     AssignmentCreate,
+    AssignmentDetailOut,
     AssignmentOut,
     AssignmentReturnCreate,
     AssignmentReturnResponse,
@@ -106,11 +109,40 @@ def set_person_status(
     description="Zimmet kayıtlarını sayfalı olarak listeler (FR-17).",
 )
 def list_assignments(
+    status_filter: AssignmentStatus | None = Query(None, alias="status"),
+    person_id: int | None = Query(None, gt=0),
+    equipment_id: int | None = Query(None, gt=0),
+    overdue_only: bool = Query(False),
+    date_from: date | None = Query(None),
+    date_to: date | None = Query(None),
     page: PageParams = Depends(page_params),
     _user: User = Depends(read_assignments),
     session: Session = Depends(get_db),
 ):
-    return service.list_assignments(session, page)
+    return service.list_assignments(
+        session,
+        page,
+        status=status_filter,
+        person_id=person_id,
+        equipment_id=equipment_id,
+        overdue_only=overdue_only,
+        date_from=date_from,
+        date_to=date_to,
+    )
+
+
+@router.get(
+    "/assignments/{assignment_id}",
+    response_model=AssignmentDetailOut,
+    summary="Zimmet detayını getir",
+    description="Zimmeti ve iade geçmişini getirir (FR-19).",
+)
+def get_assignment(
+    assignment_id: int,
+    _user: User = Depends(read_assignments),
+    session: Session = Depends(get_db),
+):
+    return service.get_assignment(session, assignment_id)
 
 
 @router.post(
@@ -143,4 +175,6 @@ def create_return(
     session: Session = Depends(get_db),
 ):
     assignment, item, fault_id = service.create_return(session, user, assignment_id, body)
-    return {"assignment": assignment, "return": item, "fault_id": fault_id}
+    assignment_view = service.get_assignment(session, assignment.assignment_id)
+    assignment_view.pop("returns", None)
+    return {"assignment": assignment_view, "return": item, "fault_id": fault_id}

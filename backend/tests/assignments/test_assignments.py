@@ -129,3 +129,34 @@ def test_return_cannot_exceed_open_quantity(db_session, monkeypatch):
         assert getattr(error, "rule", None) == "BR-07"
     else:
         raise AssertionError("expected BR-07")
+
+
+def test_assignment_list_uses_contract_shape_and_filters(depo_client, db_session):
+    person = make_person(db_session)
+    equipment = make_equipment(db_session)
+    assignment = make_assignment(db_session, person=person, equipment=equipment, quantity=4)
+    response = depo_client.get("/api/v1/assignments", params={"person_id": assignment.person_id})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 1
+    item = body["items"][0]
+    assert item["person"]["full_name"] == person.full_name
+    assert item["equipment"]["name"] == equipment.name
+    assert item["issued_by"]["user_id"] == assignment.issued_by
+    assert item["open_qty"] == 4
+    assert item["is_overdue"] is False
+
+    empty = depo_client.get("/api/v1/assignments", params={"person_id": 999999})
+    assert empty.status_code == 200
+    assert empty.json()["total"] == 0
+
+
+def test_assignment_detail_includes_returns(depo_client, db_session):
+    assignment = make_assignment(db_session)
+    response = depo_client.get(f"/api/v1/assignments/{assignment.assignment_id}")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["assignment_id"] == assignment.assignment_id
+    assert body["person"]["person_id"] == assignment.person_id
+    assert body["equipment"]["equipment_id"] == assignment.equipment_id
+    assert body["returns"] == []
