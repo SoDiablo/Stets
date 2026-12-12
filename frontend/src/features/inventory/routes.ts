@@ -12,4 +12,8 @@ export const inventoryRoutes: RouteObject[] = [
     path: 'kategoriler',
     ...lazyPage(() => import('./CategoriesPage').then((m) => m.CategoriesPage)),
   },
+  {
+    path: 'urunler/:id',
+    ...lazyPage(() => import('./EquipmentDetailPage').then((m) => m.EquipmentDetailPage)),
+  },
 ]

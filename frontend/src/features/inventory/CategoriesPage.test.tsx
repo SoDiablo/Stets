@@ -26,6 +26,8 @@ function open(path: string, role: Role, routes: Record<string, unknown> = {}) {
   const api = mockApi({
     'GET /api/v1/auth/me': me(role),
     'GET /api/v1/categories': CATEGORIES,
+    // The Ürünler tab (/stok) loads the product list ([L3] #11).
+    'GET /api/v1/equipment': { items: [], total: 0, page: 1, page_size: 20 },
     ...(routes as Record<string, RouteHandler>),
   })
   window.localStorage.setItem('stets.v1.hadSession', '1')
