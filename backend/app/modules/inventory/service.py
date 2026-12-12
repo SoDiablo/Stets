@@ -18,14 +18,16 @@ Rules shared by every stock-changing function above (integration-map §2, system
     - runs inside the caller's session and transaction and never commits;
     - locks the equipment row (SELECT ... FOR UPDATE) before reading quantities;
     - writes exactly one stock_movements row and one STOCK_MOVEMENT_CREATED audit entry;
-    - runs the low-stock check afterwards (DUSUK_STOK only for SAYIMLI products, D-25).
+    - runs the low-stock check afterwards (DUSUK_STOK only for SAYIMLI products, D-25);
+    - raises ValueError for qty <= 0 (a bug in the caller, not a user error).
 
 Quantity model (D-04): stock_qty = usable units in the warehouse (the available stock);
 faulty_qty = units held as faulty, never counted as available (BR-10); assigned units are not
 stored here.
 
-[L1] #9 published the signatures (H3). [L3] #11 implements get_equipment, get_available_qty and
-assert_assignable; the stock-changing functions raise NotImplementedError until [L7] #15.
+[L1] #9 published the signatures (H3). [L3] #11 implemented get_equipment, get_available_qty and
+assert_assignable; [L7] #15 implements the stock-changing functions (H6) and the low-stock check
+they run.
 
 Other modules import only this file - never repository.py or models.py.
 """
@@ -35,10 +37,10 @@ from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
-from app.core import audit
+from app.core import alerts, audit
 from app.core.audit import AuditAction
 from app.core.errors import BusinessRuleError, ConflictError, NotFoundError, ValidationFailedError
-from app.core.models import User
+from app.core.models import AlertType, User
 from app.core.pagination import Page, PageParams, paginate
 from app.core.time import local_timezone, utc_now
 from app.modules.inventory import repository
@@ -93,6 +95,11 @@ DIRECTION_REQUIRED = "Düzeltme için yön seçin (artır veya azalt)."
 DIRECTION_NOT_ALLOWED = "Yön yalnız stok düzeltmesinde seçilir."
 CORRECTION_NOTE_REQUIRED = "Düzeltme için açıklama zorunludur."
 DATE_RANGE_INVALID = "Bitiş tarihi başlangıç tarihinden önce olamaz."
+# Services for assignments and faults ([L7] #15, integration-map §2).
+FAULTY_MORE_THAN_STOCK = "Arızalı miktar depodaki kullanılabilir stoktan fazla olamaz."
+MORE_THAN_FAULTY = "Miktar arızalı stoktan fazla olamaz."
+# FR-12 message format (Lina.md §B6): "Futbol Topu stok seviyesi kritik (8/10)."
+LOW_STOCK_MESSAGE = "{name} stok seviyesi kritik ({stock}/{minimum})."
 
 
 # --- Categories (FR-07) --------------------------------------------------------------------------
@@ -240,8 +247,12 @@ def _record_movement(
     user_id: int,
     note: str | None = None,
     direction: MovementDirection | None = None,
+    *,
+    assignment_id: int | None = None,
+    fault_id: int | None = None,
 ) -> StockMovement:
-    """One movement row and its audit entry, in the caller's transaction (FR-08, FR-42)."""
+    """One movement row and its audit entry, in the caller's transaction (FR-08, FR-42).
+    `assignment_id` / `fault_id` are the optional references of D-04 / D-31."""
     movement = repository.add_movement(
         session,
         StockMovement(
@@ -252,6 +263,8 @@ def _record_movement(
             quantity=quantity,
             movement_date=utc_now(),
             note=note,
+            assignment_id=assignment_id,
+            fault_id=fault_id,
         ),
     )
     details: dict[str, Any] = {
@@ -261,6 +274,10 @@ def _record_movement(
     }
     if direction is not None:
         details["direction"] = direction
+    if assignment_id is not None:
+        details["assignment_id"] = assignment_id
+    if fault_id is not None:
+        details["fault_id"] = fault_id
     audit.log(
         session,
         user_id,
@@ -557,6 +574,52 @@ def stats(session: Session) -> dict[str, int]:
     }
 
 
+# --- Low-stock check (FR-12, FR-14, FR-15, BR-03, D-25) ------------------------------------------
+# Private to this module, not a contract (Plan M2-LIN-05). [L7] #15 runs it after every stock
+# change made for assignments and faults; [L5] #13 adds it to manual movements and min-stock edits.
+
+
+def _check_low_stock(session: Session, equipment: Equipment) -> None:
+    """Raise DUSUK_STOK when stock_qty <= min_stock (also 0 <= 0), resolve it when stock is back
+    above the minimum. Only counted (SAYIMLI) products; serial units never raise it (D-25).
+
+    Runs under the caller's lock on the equipment row, so two parallel changes cannot both pass
+    the duplicate check in `alerts.raise_alert` (BR-03, FR-15)."""
+    if equipment.track_type != TrackType.SAYIMLI:
+        return
+    if equipment.stock_qty <= equipment.min_stock:
+        alerts.raise_alert(
+            session,
+            AlertType.DUSUK_STOK,
+            LOW_STOCK_MESSAGE.format(
+                name=equipment.name, stock=equipment.stock_qty, minimum=equipment.min_stock
+            ),
+            equipment_id=equipment.equipment_id,
+        )
+    else:
+        alerts.resolve_alerts(session, AlertType.DUSUK_STOK, equipment_id=equipment.equipment_id)
+
+
+# --- Shared steps of the functions other modules call ([L7] #15) ---------------------------------
+
+
+def _locked_equipment(session: Session, equipment_id: int, qty: int) -> Equipment:
+    """Validate the quantity and lock the equipment row (SELECT ... FOR UPDATE) in the caller's
+    transaction. A non-positive quantity is a programming error of the caller."""
+    if qty <= 0:
+        raise ValueError(f"qty must be greater than 0, got {qty}")
+    equipment = repository.get_equipment(session, equipment_id, for_update=True)
+    if equipment is None:
+        raise NotFoundError(EQUIPMENT_NOT_FOUND)
+    return equipment
+
+
+def _finish_change(session: Session, equipment: Equipment) -> None:
+    """Write the new quantities, run the low-stock check; never commit (the caller does)."""
+    session.flush()
+    _check_low_stock(session, equipment)
+
+
 # --- Functions other modules call (H3) -----------------------------------------------------------
 
 
@@ -661,7 +724,16 @@ def issue_for_assignment(
 
     Called by: assignments (Hussam), flow F1.
     """
-    raise NotImplementedError("issue_for_assignment: implemented in [L7] #15 (M2-LIN-07)")
+    equipment = _locked_equipment(session, equipment_id, qty)
+    if qty > equipment.stock_qty:
+        raise BusinessRuleError(
+            "BR-04", NOT_ENOUGH_STOCK, {"available": equipment.stock_qty, "requested": qty}
+        )
+    _record_movement(
+        session, equipment, MovementType.ZIMMET, qty, user_id, assignment_id=assignment_id
+    )
+    equipment.stock_qty -= qty
+    _finish_change(session, equipment)
 
 
 def receive_return(
@@ -684,10 +756,18 @@ def receive_return(
 
     Raises:
         NotFoundError (404): no equipment with this id.
+        BusinessRuleError (409) rule "BR-05": a serial unit would hold more than 1 (D-12).
 
     Called by: assignments (Hussam), flow F2.
     """
-    raise NotImplementedError("receive_return: implemented in [L7] #15 (M2-LIN-07)")
+    equipment = _locked_equipment(session, equipment_id, qty)
+    if equipment.track_type == TrackType.SERINO and equipment.stock_qty + qty > 1:
+        raise BusinessRuleError("BR-05", SERIAL_STOCK_MAX_ONE, {"available": equipment.stock_qty})
+    _record_movement(
+        session, equipment, MovementType.IADE, qty, user_id, assignment_id=assignment_id
+    )
+    equipment.stock_qty += qty
+    _finish_change(session, equipment)
 
 
 def mark_faulty(
@@ -722,7 +802,20 @@ def mark_faulty(
     Called by: facilities/faults (Hilana) - directly for warehouse faults (flow F3) and inside
     create_fault_from_return for damaged returns (flow F2).
     """
-    raise NotImplementedError("mark_faulty: implemented in [L7] #15 (M2-LIN-07)")
+    if source not in ("DEPO", "IADE"):
+        raise ValueError(f'source must be "DEPO" or "IADE", got {source!r}')
+    equipment = _locked_equipment(session, equipment_id, qty)
+    if source == "DEPO" and qty > equipment.stock_qty:
+        raise BusinessRuleError(
+            "BR-01", FAULTY_MORE_THAN_STOCK, {"available": equipment.stock_qty, "requested": qty}
+        )
+    # D-31: every ARIZA movement stores its fault; a damaged return is traced through
+    # assignment_returns.fault_id, so no assignment_id is needed here.
+    _record_movement(session, equipment, MovementType.ARIZA, qty, user_id, fault_id=fault_id)
+    if source == "DEPO":
+        equipment.stock_qty -= qty
+    equipment.faulty_qty += qty
+    _finish_change(session, equipment)
 
 
 def restore_from_repair(
@@ -747,15 +840,23 @@ def restore_from_repair(
 
     Called by: facilities/faults (Hilana), flow F3 step 3a.
     """
-    raise NotImplementedError("restore_from_repair: implemented in [L7] #15 (M2-LIN-07)")
+    equipment = _locked_equipment(session, equipment_id, qty)
+    if qty > equipment.faulty_qty:
+        raise BusinessRuleError(
+            "BR-01", MORE_THAN_FAULTY, {"faulty": equipment.faulty_qty, "requested": qty}
+        )
+    _record_movement(session, equipment, MovementType.ONARIM, qty, user_id, fault_id=fault_id)
+    equipment.faulty_qty -= qty
+    equipment.stock_qty += qty
+    _finish_change(session, equipment)
 
 
 def scrap(session: Session, equipment_id: int, qty: int, user_id: int, fault_id: int) -> None:
     """Remove `qty` faulty units permanently after the scrap approval (FR-36, BR-14).
 
     Effect (D-04): faulty_qty -= qty; one HURDA movement that stores fault_id; a SERINO unit also
-    gets status HURDA (it can never be assigned again). Audit STOCK_MOVEMENT_CREATED. Locks the
-    equipment row and never commits.
+    gets status HURDA (it can never be assigned again) with an EQUIPMENT_STATUS_CHANGED audit
+    row. Audit STOCK_MOVEMENT_CREATED; low-stock check. Locks the equipment row and never commits.
 
     Args:
         session: the caller's database session (the scrap approval's transaction).
@@ -771,4 +872,23 @@ def scrap(session: Session, equipment_id: int, qty: int, user_id: int, fault_id:
     Called by: facilities/faults (Hilana), flow F3 step 3b. Scrap approval is postponed in the
     MVP; the signature is published so the contract is complete.
     """
-    raise NotImplementedError("scrap: implemented in [L7] #15 (M2-LIN-07)")
+    equipment = _locked_equipment(session, equipment_id, qty)
+    if qty > equipment.faulty_qty:
+        raise BusinessRuleError(
+            "BR-01", MORE_THAN_FAULTY, {"faulty": equipment.faulty_qty, "requested": qty}
+        )
+    _record_movement(session, equipment, MovementType.HURDA, qty, user_id, fault_id=fault_id)
+    equipment.faulty_qty -= qty
+    if equipment.track_type == TrackType.SERINO:
+        # BR-14: a scrapped serial unit can never be assigned or reactivated.
+        old_status = equipment.status
+        equipment.status = EquipmentStatus.HURDA
+        audit.log(
+            session,
+            user_id,
+            AuditAction.EQUIPMENT_STATUS_CHANGED,
+            EQUIPMENT_ENTITY,
+            equipment.equipment_id,
+            {"old": old_status, "new": EquipmentStatus.HURDA, "fault_id": fault_id},
+        )
+    _finish_change(session, equipment)
