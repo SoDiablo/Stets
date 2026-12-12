@@ -131,6 +131,35 @@ def test_return_cannot_exceed_open_quantity(db_session, monkeypatch):
         raise AssertionError("expected BR-07")
 
 
+def test_return_date_must_be_between_issue_date_and_today(db_session, monkeypatch):
+    actor = make_user(db_session, RoleName.DEPO_SORUMLUSU)
+    assignment = make_assignment(
+        db_session, issued_by=actor, issue_date=date.today() - timedelta(days=2)
+    )
+    from app.modules.inventory import service as inventory_service
+
+    monkeypatch.setattr(inventory_service, "receive_return", lambda *args: None, raising=False)
+    for return_date in (
+        assignment.issue_date - timedelta(days=1),
+        date.today() + timedelta(days=1),
+    ):
+        try:
+            service.create_return(
+                db_session,
+                actor,
+                assignment.assignment_id,
+                AssignmentReturnCreate(
+                    quantity=1,
+                    return_condition=ReturnCondition.SAGLAM,
+                    return_date=return_date,
+                ),
+            )
+        except Exception as error:
+            assert getattr(error, "rule", None) == "P-07"
+        else:
+            raise AssertionError("expected P-07")
+
+
 def test_assignment_list_uses_contract_shape_and_filters(depo_client, db_session):
     person = make_person(db_session)
     equipment = make_equipment(db_session)
