@@ -6,9 +6,12 @@ M2-HUS-03 (returns), M2-HUS-04 (overdue), M2-HUS-05 (exceptions), M2-HUS-06 (his
 Queries only, no business rules. Only this module's service.py imports it.
 """
 
+from datetime import date
+
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
+from app.core.models import User
 from app.modules.assignments.models import (
     Assignment,
     AssignmentReturn,
@@ -16,6 +19,7 @@ from app.modules.assignments.models import (
     Person,
     PersonType,
 )
+from app.modules.inventory.models import Equipment
 
 
 def persons_query(
@@ -57,6 +61,51 @@ def add_assignment(session: Session, assignment: Assignment) -> Assignment:
 def get_assignment(session: Session, assignment_id: int, *, for_update: bool = False):
     statement = select(Assignment).where(Assignment.assignment_id == assignment_id)
     return session.scalar(statement.with_for_update() if for_update else statement)
+
+
+def assignment_rows(
+    session: Session,
+    *,
+    status: AssignmentStatus | None = None,
+    person_id: int | None = None,
+    equipment_id: int | None = None,
+    overdue_only: bool = False,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    assignment_id: int | None = None,
+) -> list[tuple[Assignment, Person, Equipment, User]]:
+    statement = (
+        select(Assignment, Person, Equipment, User)
+        .join(Person, Person.person_id == Assignment.person_id)
+        .join(Equipment, Equipment.equipment_id == Assignment.equipment_id)
+        .join(User, User.user_id == Assignment.issued_by)
+    )
+    if assignment_id is not None:
+        statement = statement.where(Assignment.assignment_id == assignment_id)
+    if status is not None:
+        statement = statement.where(Assignment.status == status)
+    if person_id is not None:
+        statement = statement.where(Assignment.person_id == person_id)
+    if equipment_id is not None:
+        statement = statement.where(Assignment.equipment_id == equipment_id)
+    if overdue_only:
+        statement = statement.where(Assignment.due_date < date.today())
+    if date_from is not None:
+        statement = statement.where(Assignment.issue_date >= date_from)
+    if date_to is not None:
+        statement = statement.where(Assignment.issue_date <= date_to)
+    statement = statement.order_by(Assignment.issue_date.desc(), Assignment.assignment_id.desc())
+    return list(session.execute(statement).all())
+
+
+def assignment_returns(session: Session, assignment_id: int) -> list[AssignmentReturn]:
+    return list(
+        session.scalars(
+            select(AssignmentReturn)
+            .where(AssignmentReturn.assignment_id == assignment_id)
+            .order_by(AssignmentReturn.return_date.desc(), AssignmentReturn.return_id.desc())
+        )
+    )
 
 
 def add_assignment_return(session: Session, item: AssignmentReturn) -> AssignmentReturn:

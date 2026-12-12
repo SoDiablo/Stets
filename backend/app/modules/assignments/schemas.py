@@ -23,16 +23,19 @@ class AssignmentCreate(BaseModel):
 
 
 class AssignmentOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
     assignment_id: int
-    equipment_id: int
-    person_id: int
-    issued_by: int
+    person: dict
+    equipment: dict
+    issued_by: dict
     quantity: int
     returned_qty: int
+    open_qty: int
     issue_date: date
     due_date: date
+    return_date: date | None = None
+    return_condition: ReturnCondition | None = None
     status: str
+    is_overdue: bool
 
 
 class AssignmentReturnCreate(BaseModel):
@@ -63,6 +66,10 @@ class AssignmentReturnResponse(BaseModel):
     fault_id: int | None = None
 
     model_config = ConfigDict(populate_by_name=True)
+
+
+class AssignmentDetailOut(AssignmentOut):
+    returns: list[AssignmentReturnOut]
 
 
 class PersonOut(BaseModel):

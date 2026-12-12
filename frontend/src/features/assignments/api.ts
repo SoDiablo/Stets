@@ -11,14 +11,18 @@ export interface Person {
 }
 export interface Assignment {
   assignment_id: number
-  person_id: number
-  equipment_id: number
-  issued_by: number
+  person: { person_id: number; full_name: string }
+  equipment: { equipment_id: number; name: string; serial_no: string | null }
+  issued_by: { user_id: number; full_name: string }
   quantity: number
   returned_qty: number
+  open_qty: number
   issue_date: string
   due_date: string
+  return_date: string | null
+  return_condition: string | null
   status: string
+  is_overdue: boolean
 }
 export interface Equipment {
   equipment_id: number
@@ -42,7 +46,8 @@ export const personsApi = {
     api.patch<Person>(`/persons/${id}/status`, { is_active }),
 }
 export const assignmentsApi = {
-  list: () => api.get<Page<Assignment>>('/assignments', { page: 1, page_size: 20 }),
+  list: (params: { page?: number; page_size?: number } = {}) =>
+    api.get<Page<Assignment>>('/assignments', { page: 1, page_size: 20, ...params }),
   create: (body: { person_id: number; equipment_id: number; quantity: number; due_date: string }) =>
     api.post<Assignment>('/assignments', body),
   equipment: () =>
