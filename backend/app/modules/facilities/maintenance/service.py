@@ -51,6 +51,16 @@ RECORD_ENTITY = "maintenance_record"
 
 # FR-30: "upcoming" means due within the next 3 days (today … today+3).
 UPCOMING_WINDOW_DAYS = 3
+
+# Turkish labels for texts stored by the backend (alert messages); same as the frontend labels.
+MAINTENANCE_TYPE_LABELS: dict[MaintenanceType, str] = {
+    MaintenanceType.BICME: "Biçme",
+    MaintenanceType.HAVALANDIRMA: "Havalandırma",
+    MaintenanceType.GUBRELEME: "Gübreleme",
+    MaintenanceType.SULAMA: "Sulama",
+    MaintenanceType.CIM_EKIMI: "Çim Ekimi",
+    MaintenanceType.ILACLAMA: "İlaçlama",
+}
 MAINTENANCE_ALERTS = (AlertType.BAKIM_YAKLASIYOR, AlertType.BAKIM_GECIKTI)
 
 FACILITY_NOT_FOUND = "Saha bulunamadı."
