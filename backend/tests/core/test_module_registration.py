@@ -82,8 +82,8 @@ def test_the_scheduler_starts_with_every_module_registered():
     running = scheduler.start_scheduler()
     try:
         assert running.running
-        # The skeleton register_jobs() functions add nothing yet (filled in M2-HUS-04, M2-HIL-04).
-        assert running.get_jobs() == []
+        # M2-HIL-04 ([F4] #20) added the facilities job; M2-HUS-04 adds the assignments job.
+        assert "facilities.check_maintenance_due" in {job.id for job in running.get_jobs()}
     finally:
         running.shutdown(wait=False)
         scheduler.clear_registrations()
