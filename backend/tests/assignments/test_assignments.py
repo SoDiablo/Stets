@@ -137,7 +137,7 @@ def test_person_name_cannot_be_only_whitespace(depo_client):
         json={"full_name": "   ", "person_type": "SPORCU"},
     )
     assert response.status_code == 400
-    assert "full_name" in response.json()["error"]["details"]
+    assert "full_name" in response.json()["error"]["details"]["fields"]
 
 
 def test_assignment_list_uses_contract_shape_and_filters(depo_client, db_session):
