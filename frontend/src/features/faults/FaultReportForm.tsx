@@ -1,0 +1,176 @@
+/**
+ * "Arıza Bildirimi Oluştur" (screen 9.6, left column) — FR-33, FR-35. Every role reports faults.
+ * Owner: Hilana (hilananassar) — [F5] #21.
+ *
+ * The target select lists facilities and (from Lina's inventory) active equipment. For equipment
+ * the affected quantity is required; for a warehouse item it moves to faulty stock on save.
+ */
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useId, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
+import { ApiError } from '../../shared/api/client'
+import { faultSeverityLabel } from '../../shared/labels/tr'
+import { Button } from '../../shared/ui/Button'
+import { Card } from '../../shared/ui/Card'
+import { Field, Input, Select, Textarea } from '../../shared/ui/Field'
+import { InlineAlert } from '../../shared/ui/InlineAlert'
+import { useToast } from '../../shared/ui/toast-context'
+import { facilitiesApi, facilityKeys } from '../facilities/api'
+import { FAULT_SEVERITIES, faultKeys, faultsApi } from './api'
+import {
+  faultFormSchema,
+  toFaultBody,
+  type FaultFormInput,
+  type FaultFormValues,
+} from './fault-schema'
+import styles from './Faults.module.css'
+
+const FACILITY_OPTIONS = { q: '', status: '', availableOnly: false, page: 1 } as const
+const EMPTY: FaultFormInput = { target: '', description: '', severity: 'ORTA', affected_qty: '' }
+
+export function FaultReportForm() {
+  const formId = useId()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const [failure, setFailure] = useState<ApiError | null>(null)
+
+  const facilities = useQuery({
+    queryKey: [...facilityKeys.list(FACILITY_OPTIONS), 'all'],
+    queryFn: ({ signal }) => facilitiesApi.list(FACILITY_OPTIONS, signal, 100),
+  })
+  const equipment = useQuery({
+    queryKey: faultKeys.equipment,
+    queryFn: ({ signal }) => faultsApi.equipment(signal),
+    retry: false,
+  })
+
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    setError,
+    setFocus,
+    formState: { errors },
+  } = useForm<FaultFormInput, unknown, FaultFormValues>({
+    resolver: zodResolver(faultFormSchema),
+    defaultValues: EMPTY,
+  })
+  const target = useWatch({ control, name: 'target' })
+  const forEquipment = target.startsWith('EKIPMAN:')
+
+  const save = useMutation({
+    mutationFn: (values: FaultFormValues) => faultsApi.create(toFaultBody(values)),
+    onSuccess: (saved) => {
+      void queryClient.invalidateQueries({ queryKey: faultKeys.all })
+      void queryClient.invalidateQueries({ queryKey: facilityKeys.all })
+      toast.show(`Arıza bildirildi. Arıza no: ${saved.fault_id}.`)
+      reset(EMPTY)
+    },
+    onError: (error) => {
+      const apiError =
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'UNKNOWN', message: 'Beklenmeyen bir hata oluştu.' })
+      const fields = apiError.fieldErrors
+      const mapped: [keyof FaultFormInput, string][] = []
+      for (const name of ['equipment_id', 'facility_id'] as const) {
+        if (fields[name]) mapped.push(['target', fields[name]])
+      }
+      for (const name of ['description', 'severity', 'affected_qty'] as const) {
+        if (fields[name]) mapped.push([name, fields[name]])
+      }
+      if (mapped.length > 0) {
+        for (const [name, message] of mapped) setError(name, { message })
+        setFocus(mapped[0][0])
+        return
+      }
+      setFailure(apiError)
+    },
+  })
+
+  return (
+    <Card className={styles.formCard}>
+      <h2 className={styles.cardTitle}>Arıza Bildirimi Oluştur</h2>
+      <form
+        id={formId}
+        className={styles.form}
+        noValidate
+        onSubmit={handleSubmit((values) => {
+          setFailure(null)
+          save.mutate(values)
+        })}
+      >
+        {failure ? (
+          <InlineAlert tone="danger" title="Arıza bildirilemedi. " rule={failure.rule}>
+            {failure.message}
+          </InlineAlert>
+        ) : null}
+
+        <Field
+          label="Ekipman / Saha seçin"
+          error={errors.target?.message}
+          hint={
+            equipment.isError ? 'Ekipman listesi şu anda alınamıyor; saha seçilebilir.' : undefined
+          }
+        >
+          <Select {...register('target')}>
+            <option value="">Seçin</option>
+            <optgroup label="Sahalar">
+              {facilities.data?.items.map((item) => (
+                <option key={item.facility_id} value={`SAHA:${item.facility_id}`}>
+                  {item.name}
+                </option>
+              ))}
+            </optgroup>
+            {equipment.data && equipment.data.items.length > 0 ? (
+              <optgroup label="Ekipmanlar">
+                {equipment.data.items.map((item) => (
+                  <option key={item.equipment_id} value={`EKIPMAN:${item.equipment_id}`}>
+                    {item.serial_no ? `${item.name} (${item.serial_no})` : item.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+          </Select>
+        </Field>
+
+        <Field label="Arıza açıklaması" error={errors.description?.message}>
+          <Textarea rows={4} {...register('description')} />
+        </Field>
+
+        <Field label="Öncelik" error={errors.severity?.message}>
+          <Select {...register('severity')}>
+            {FAULT_SEVERITIES.map((severity) => (
+              <option key={severity} value={severity}>
+                {faultSeverityLabel[severity]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+
+        <Field
+          label="Etkilenen miktar"
+          error={errors.affected_qty?.message}
+          hint={
+            forEquipment
+              ? 'Ekipman seçildiğinde zorunludur; arızalı stoğa ayrılır.'
+              : 'Saha seçildiğinde gerekmez.'
+          }
+        >
+          <Input
+            inputMode="numeric"
+            autoComplete="off"
+            disabled={!forEquipment}
+            {...register('affected_qty')}
+          />
+        </Field>
+
+        <Button type="submit" busy={save.isPending} busyText="Gönderiliyor…" block>
+          Arıza Bildir
+        </Button>
+      </form>
+    </Card>
+  )
+}

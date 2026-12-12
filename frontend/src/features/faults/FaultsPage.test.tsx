@@ -1,0 +1,313 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { App } from '../../app/App'
+import { apiError, mockApi, type ApiCall, type RouteHandler } from '../../test/api-mock'
+
+type Role = 'YONETICI' | 'DEPO_SORUMLUSU' | 'TEKNIK_PERSONEL'
+
+const PAGE_LOAD = { timeout: 5000 }
+const ROLE_IDS: Record<Role, number> = { YONETICI: 1, DEPO_SORUMLUSU: 2, TEKNIK_PERSONEL: 3 }
+
+const FACILITIES = {
+  items: [
+    {
+      facility_id: 2,
+      name: 'Saha 2',
+      facility_type: 'Futbol Sahası',
+      surface_type: 'Hibrit Çim',
+      location: null,
+      capacity: 22,
+      status: 'ACIK',
+    },
+  ],
+  total: 1,
+  page: 1,
+  page_size: 100,
+}
+const EQUIPMENT = {
+  items: [{ equipment_id: 9, name: 'Futbol Topu', serial_no: null, stock_qty: 10 }],
+  total: 1,
+  page: 1,
+  page_size: 100,
+}
+
+const FAULT = {
+  fault_id: 7,
+  target: 'SAHA',
+  equipment_id: null,
+  equipment_name: null,
+  serial_no: null,
+  facility_id: 2,
+  facility_name: 'Saha 2',
+  description: 'Çimlerde yıpranma var.',
+  severity: 'YUKSEK',
+  affected_qty: null,
+  status: 'ACIK',
+  reported_by: 2,
+  reported_by_name: 'Ali Veli',
+  reported_at: '2026-12-12T07:30:00Z',
+  resolved_at: null,
+  resolution_note: null,
+  scrap_requested_at: null,
+}
+const EQUIPMENT_FAULT = {
+  ...FAULT,
+  fault_id: 8,
+  target: 'EKIPMAN',
+  equipment_id: 9,
+  equipment_name: 'Futbol Topu',
+  facility_id: null,
+  facility_name: null,
+  description: 'Patlak',
+  severity: 'ORTA',
+  affected_qty: 3,
+  status: 'ONARIMDA',
+}
+const LIST = { items: [FAULT, EQUIPMENT_FAULT], total: 2, page: 1, page_size: 20 }
+
+function openFaults(role: Role, routes: Record<string, unknown> = {}) {
+  const api = mockApi({
+    'GET /api/v1/auth/me': {
+      user_id: 3,
+      full_name: 'Selin Öztürk',
+      email: 'kullanici@stets.local',
+      role: { role_id: ROLE_IDS[role], role_name: role },
+    },
+    'GET /api/v1/facilities': FACILITIES,
+    'GET /api/v1/equipment': EQUIPMENT,
+    'GET /api/v1/faults': LIST,
+    'GET /api/v1/faults/:id': ({ params }: ApiCall) =>
+      [FAULT, EQUIPMENT_FAULT].find((item) => item.fault_id === Number(params.id)),
+    ...(routes as Record<string, RouteHandler>),
+  })
+  window.localStorage.setItem('stets.v1.hadSession', '1')
+  window.history.replaceState(null, '', '/arizalar')
+  render(<App />)
+  return api
+}
+
+async function faultTable() {
+  await screen.findByRole('heading', { level: 1, name: 'Arıza Takibi' }, PAGE_LOAD)
+  return screen.findByRole('table', { name: 'Arıza listesi' })
+}
+
+describe('Arıza Takibi (9.6) — list', () => {
+  it('lists date, target, status and priority', async () => {
+    openFaults('DEPO_SORUMLUSU')
+
+    const table = await faultTable()
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(within(rows[0]).getByText('12.12.2026 10:30')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('Saha 2')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('Açık')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('Yüksek')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Futbol Topu')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('ekipman · 3 adet')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Onarımda')).toBeInTheDocument()
+  })
+
+  it('filters by status', async () => {
+    const api = openFaults('YONETICI')
+    await faultTable()
+
+    await userEvent.selectOptions(screen.getByLabelText('Durum'), 'ONARIMDA')
+
+    await waitFor(() =>
+      expect(
+        api.calls
+          .filter((call) => call.path === '/api/v1/faults')
+          .at(-1)
+          ?.query.get('status'),
+      ).toBe('ONARIMDA'),
+    )
+  })
+})
+
+describe('Arıza Takibi (9.6) — report (FR-33)', () => {
+  it('every role reports a facility fault; the toast gives the fault number', async () => {
+    const api = openFaults('DEPO_SORUMLUSU', {
+      'POST /api/v1/faults': ({ body }: ApiCall) => ({
+        ...FAULT,
+        ...(body as object),
+        fault_id: 12,
+      }),
+    })
+    await faultTable()
+
+    await userEvent.selectOptions(screen.getByLabelText('Ekipman / Saha seçin'), 'SAHA:2')
+    expect(screen.getByLabelText('Etkilenen miktar')).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('Arıza açıklaması'), 'Kale direği kırık')
+    await userEvent.selectOptions(screen.getByLabelText('Öncelik'), 'YUKSEK')
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza Bildir' }))
+
+    expect(await screen.findByText('Arıza bildirildi. Arıza no: 12.')).toBeInTheDocument()
+    expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({
+      facility_id: 2,
+      description: 'Kale direği kırık',
+      severity: 'YUKSEK',
+    })
+  })
+
+  it('an equipment fault needs the affected quantity (target exclusive)', async () => {
+    const api = openFaults('TEKNIK_PERSONEL', {
+      'POST /api/v1/faults': ({ body }: ApiCall) => ({
+        ...EQUIPMENT_FAULT,
+        ...(body as object),
+        fault_id: 13,
+        status: 'ACIK',
+      }),
+    })
+    await faultTable()
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: 'Futbol Topu' })).toBeInTheDocument(),
+    )
+
+    await userEvent.selectOptions(screen.getByLabelText('Ekipman / Saha seçin'), 'EKIPMAN:9')
+    await userEvent.type(screen.getByLabelText('Arıza açıklaması'), 'Patlak')
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza Bildir' }))
+    expect(
+      await screen.findByText('Ekipman arızasında etkilenen miktar zorunludur (en az 1).'),
+    ).toBeInTheDocument()
+    expect(api.calls.some((call) => call.method === 'POST')).toBe(false)
+
+    await userEvent.type(screen.getByLabelText('Etkilenen miktar'), '3')
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza Bildir' }))
+
+    expect(await screen.findByText('Arıza bildirildi. Arıza no: 13.')).toBeInTheDocument()
+    expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({
+      equipment_id: 9,
+      affected_qty: 3,
+      description: 'Patlak',
+      severity: 'ORTA',
+    })
+  })
+
+  it('a BR-01 refusal (not enough usable stock) is shown at the top of the form', async () => {
+    openFaults('TEKNIK_PERSONEL', {
+      'POST /api/v1/faults': apiError(409, 'BUSINESS_RULE', 'Stok miktarı negatif olamaz.', {
+        rule: 'BR-01',
+      }),
+    })
+    await faultTable()
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: 'Futbol Topu' })).toBeInTheDocument(),
+    )
+
+    await userEvent.selectOptions(screen.getByLabelText('Ekipman / Saha seçin'), 'EKIPMAN:9')
+    await userEvent.type(screen.getByLabelText('Arıza açıklaması'), 'Patlak')
+    await userEvent.type(screen.getByLabelText('Etkilenen miktar'), '30')
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza Bildir' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Arıza bildirilemedi.')
+    expect(alert).toHaveTextContent('Stok miktarı negatif olamaz.')
+  })
+
+  it('without the equipment list, facilities can still be chosen', async () => {
+    openFaults('DEPO_SORUMLUSU', {
+      'GET /api/v1/equipment': apiError(404, 'NOT_FOUND', 'Kayıt bulunamadı.'),
+    })
+    await faultTable()
+
+    expect(
+      await screen.findByText('Ekipman listesi şu anda alınamıyor; saha seçilebilir.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Saha 2' })).toBeInTheDocument()
+  })
+})
+
+describe('Arıza Takibi (9.6) — status flow (FR-34)', () => {
+  it('Teknik Personel moves an open fault one step with a note', async () => {
+    let status = 'ACIK'
+    const api = openFaults('TEKNIK_PERSONEL', {
+      'GET /api/v1/faults/:id': () => ({ ...FAULT, status }),
+      'POST /api/v1/faults/:id/transitions': ({ body }: ApiCall) => {
+        status = (body as { to_status: string }).to_status
+        return { ...FAULT, status }
+      },
+    })
+    await faultTable()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza 7: detay' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Arıza 7' })
+    expect(await within(dialog).findByText('Çimlerde yıpranma var.')).toBeInTheDocument()
+    expect(within(dialog).getByText('Ali Veli')).toBeInTheDocument()
+    await userEvent.type(within(dialog).getByLabelText('Not'), 'Saha kontrol edildi')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'İncelemeye Al' }))
+
+    expect(await screen.findByText('Arıza 7: İncelemede.')).toBeInTheDocument()
+    const call = api.calls.find((item) => item.path === '/api/v1/faults/7/transitions')
+    expect(call?.body).toEqual({ to_status: 'INCELEMEDE', note: 'Saha kontrol edildi' })
+    // The next step is offered right away.
+    expect(within(dialog).getByRole('button', { name: 'Onarıma Al' })).toBeInTheDocument()
+  })
+
+  it('an Onarımda fault offers "Çözüldü Olarak Kapat"', async () => {
+    openFaults('TEKNIK_PERSONEL')
+    await faultTable()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza 8: detay' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Arıza 8' })
+
+    expect(
+      await within(dialog).findByRole('button', { name: 'Çözüldü Olarak Kapat' }),
+    ).toBeInTheDocument()
+  })
+
+  it('a refused step shows the rule', async () => {
+    openFaults('TEKNIK_PERSONEL', {
+      'POST /api/v1/faults/:id/transitions': apiError(
+        409,
+        'BUSINESS_RULE',
+        'Arıza Açık durumundan Onarımda durumuna geçemez. Sıradaki adım: İncelemede.',
+        { rule: 'FR-34' },
+      ),
+    })
+    await faultTable()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza 7: detay' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Arıza 7' })
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'İncelemeye Al' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Sıradaki adım: İncelemede.')
+  })
+
+  it.each<Role>(['DEPO_SORUMLUSU', 'YONETICI'])(
+    '%s sees the detail without step buttons',
+    async (role) => {
+      openFaults(role)
+      await faultTable()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Arıza 7: detay' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Arıza 7' })
+      await within(dialog).findByText('Çimlerde yıpranma var.')
+
+      expect(
+        within(dialog).queryByRole('button', { name: 'İncelemeye Al' }),
+      ).not.toBeInTheDocument()
+      expect(within(dialog).queryByLabelText('Not')).not.toBeInTheDocument()
+    },
+  )
+
+  it('a resolved fault has no next step', async () => {
+    openFaults('TEKNIK_PERSONEL', {
+      'GET /api/v1/faults/:id': {
+        ...FAULT,
+        status: 'COZULDU',
+        resolved_at: '2026-12-12T09:00:00Z',
+        resolution_note: 'Direk değiştirildi',
+      },
+    })
+    await faultTable()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza 7: detay' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Arıza 7' })
+
+    expect(await within(dialog).findByText('Direk değiştirildi')).toBeInTheDocument()
+    expect(within(dialog).getByText('12.12.2026 12:00')).toBeInTheDocument()
+    for (const name of ['İncelemeye Al', 'Onarıma Al', 'Çözüldü Olarak Kapat']) {
+      expect(within(dialog).queryByRole('button', { name })).not.toBeInTheDocument()
+    }
+  })
+})
