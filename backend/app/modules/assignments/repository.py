@@ -99,7 +99,10 @@ def assignment_rows(
     if equipment_id is not None:
         statement = statement.where(Assignment.equipment_id == equipment_id)
     if overdue_only:
-        statement = statement.where(Assignment.due_date < today_local())
+        statement = statement.where(
+            Assignment.status.in_([AssignmentStatus.ACIK, AssignmentStatus.GECIKMIS]),
+            Assignment.due_date < today_local(),
+        )
     if date_from is not None:
         statement = statement.where(Assignment.issue_date >= date_from)
     if date_to is not None:
