@@ -101,6 +101,14 @@
   overflow: hidden;
 }
 
+/* Date filters sit in the toolbar row next to the type select, like the select (36 px). */
+.dateFilter {
+  width: auto;
+  flex: 0 1 180px;
+  min-width: 150px;
+  height: 36px;
+}
+
 @media (max-width: 900px) {
   .kv {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -111,6 +119,11 @@
   .row,
   .kv {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dateFilter {
+    flex: 1 1 140px;
+    min-width: 0;
   }
 }
 

@@ -155,12 +155,14 @@ export function MovementList({ equipmentId, caption }: MovementListProps) {
         </Select>
         <DateInput
           aria-label="Başlangıç tarihi"
+          className={styles.dateFilter}
           value={filters.date_from}
           max={filters.date_to || undefined}
           onChange={(event) => update({ date_from: event.target.value })}
         />
         <DateInput
           aria-label="Bitiş tarihi"
+          className={styles.dateFilter}
           value={filters.date_to}
           min={filters.date_from || undefined}
           onChange={(event) => update({ date_to: event.target.value })}
