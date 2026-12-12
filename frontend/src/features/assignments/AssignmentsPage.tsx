@@ -36,6 +36,7 @@ export function AssignmentsPage() {
   >([])
   const [assignmentsPage, setAssignmentsPage] = useState(1)
   const [assignmentsTotal, setAssignmentsTotal] = useState(0)
+  const [overdueOnly, setOverdueOnly] = useState(false)
   const [equipment, setEquipment] = useState<
     Awaited<ReturnType<typeof assignmentsApi.equipment>>['items']
   >([])
@@ -71,7 +72,7 @@ export function AssignmentsPage() {
       .then((r) => setAllPeople(r.items))
       .catch(() => undefined)
     void assignmentsApi
-      .list({ page: assignmentsPage, page_size: 20 })
+      .list({ page: assignmentsPage, page_size: 20, overdue_only: overdueOnly })
       .then((r) => {
         setAssignments(r.items)
         setAssignmentsTotal(r.total)
@@ -81,7 +82,7 @@ export function AssignmentsPage() {
       .equipment()
       .then((r) => setEquipment(r.items))
       .catch(() => undefined)
-  }, [assignmentsPage])
+  }, [assignmentsPage, overdueOnly])
   const create = async () => {
     if (!name.trim()) return
     setFormError(null)
@@ -115,7 +116,11 @@ export function AssignmentsPage() {
         quantity,
         due_date: dueDate,
       })
-      const refreshed = await assignmentsApi.list({ page: assignmentsPage, page_size: 20 })
+      const refreshed = await assignmentsApi.list({
+        page: assignmentsPage,
+        page_size: 20,
+        overdue_only: overdueOnly,
+      })
       setAssignments(refreshed.items)
       setAssignmentsTotal(refreshed.total)
       toast.show('Zimmet verildi.')
@@ -133,7 +138,11 @@ export function AssignmentsPage() {
         return_condition: returnCondition,
         fault_description: returnCondition === 'HASARLI' ? faultDescription : undefined,
       })
-      const refreshed = await assignmentsApi.list({ page: assignmentsPage, page_size: 20 })
+      const refreshed = await assignmentsApi.list({
+        page: assignmentsPage,
+        page_size: 20,
+        overdue_only: overdueOnly,
+      })
       setAssignments(refreshed.items)
       setAssignmentsTotal(refreshed.total)
       setReturnId(null)
@@ -202,7 +211,16 @@ export function AssignmentsPage() {
       key: 'status',
       header: 'Durum',
       render: (assignment) =>
-        assignment.is_overdue ? 'Gecikmiş' : assignment.status === 'KAPANDI' ? 'Kapandı' : 'Açık',
+        assignment.is_overdue
+          ? `Gecikmiş · ${Math.max(
+              1,
+              Math.floor(
+                (Date.now() - new Date(`${assignment.due_date}T00:00:00`).getTime()) / 86400000,
+              ),
+            )} gün`
+          : assignment.status === 'KAPANDI'
+            ? 'Kapandı'
+            : 'Açık',
     },
     ...(canWrite
       ? [
@@ -355,6 +373,17 @@ export function AssignmentsPage() {
           </section>
           <section aria-labelledby="active-title">
             <h2 id="active-title">Aktif Zimmetler</h2>
+            <label>
+              <input
+                type="checkbox"
+                checked={overdueOnly}
+                onChange={(event) => {
+                  setOverdueOnly(event.target.checked)
+                  setAssignmentsPage(1)
+                }}
+              />
+              Yalnız gecikmiş zimmetler
+            </label>
             <Table
               columns={assignmentColumns}
               rows={assignments}

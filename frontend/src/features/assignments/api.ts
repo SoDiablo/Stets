@@ -46,7 +46,7 @@ export const personsApi = {
     api.patch<Person>(`/persons/${id}/status`, { is_active }),
 }
 export const assignmentsApi = {
-  list: (params: { page?: number; page_size?: number } = {}) =>
+  list: (params: { page?: number; page_size?: number; overdue_only?: boolean } = {}) =>
     api.get<Page<Assignment>>('/assignments', { page: 1, page_size: 20, ...params }),
   create: (body: { person_id: number; equipment_id: number; quantity: number; due_date: string }) =>
     api.post<Assignment>('/assignments', body),
