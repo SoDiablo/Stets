@@ -23,6 +23,17 @@ export interface Assignment {
   return_condition: string | null
   status: string
   is_overdue: boolean
+  returns?: AssignmentReturn[]
+}
+export interface AssignmentReturn {
+  return_id: number
+  assignment_id: number
+  quantity: number
+  return_condition: string
+  return_date: string
+  received_by: number
+  fault_id: number | null
+  note: string | null
 }
 export interface Equipment {
   equipment_id: number
@@ -62,4 +73,6 @@ export const assignmentsApi = {
       severity?: string
     },
   ) => api.post(`/assignments/${id}/returns`, body),
+  getPersonAssignments: (id: number) =>
+    api.get<{ person: Person; assignments: Assignment[] }>(`/persons/${id}/assignments`),
 }

@@ -4,6 +4,7 @@
  * Replace the placeholder with the real screen; keep <Page> from shared/ui for the title.
  */
 import { useCallback, useEffect, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { Link } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import { assignmentsApi, personsApi } from './api'
 import type { Person, PersonType } from './api'
@@ -158,10 +159,12 @@ export function AssignmentsPage() {
       key: 'name',
       header: 'Ad Soyad',
       render: (person) => (
-        <CellText
-          main={person.full_name}
-          sub={person.person_type === 'PERSONEL' ? 'Personel' : 'Sporcu'}
-        />
+        <Link to={`/zimmet/kisiler/${person.person_id}`}>
+          <CellText
+            main={person.full_name}
+            sub={person.person_type === 'PERSONEL' ? 'Personel' : 'Sporcu'}
+          />
+        </Link>
       ),
     },
     { key: 'team', header: 'Birim / Takım', render: (person) => person.team_unit ?? '—' },
