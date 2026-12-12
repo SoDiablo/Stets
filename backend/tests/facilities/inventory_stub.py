@@ -65,6 +65,26 @@ class InventoryStub:
         equipment.stock_qty += qty
         session.flush()
 
+    # assert_assignable(session, equipment_id, qty) -> None  (BR-04; faulty units never count)
+    def assert_assignable(self, session: Session, equipment_id: int, qty: int) -> None:
+        self.calls.append(("assert_assignable", (equipment_id, qty)))
+        equipment = self._equipment(session, equipment_id)
+        if qty > equipment.stock_qty:
+            raise BusinessRuleError(
+                "BR-04",
+                "Zimmet miktarı kullanılabilir stoktan fazla olamaz.",
+                {"available": equipment.stock_qty, "requested": qty},
+            )
+
+    # issue_for_assignment(session, equipment_id, qty, user_id, assignment_id) -> None
+    def issue_for_assignment(
+        self, session: Session, equipment_id: int, qty: int, user_id: int, assignment_id: int
+    ) -> None:
+        self.calls.append(("issue_for_assignment", (equipment_id, qty, user_id, assignment_id)))
+        equipment = self._equipment(session, equipment_id)
+        equipment.stock_qty -= qty
+        session.flush()
+
     def named(self, name: str) -> list[tuple[Any, ...]]:
         return [args for called, args in self.calls if called == name]
 
@@ -74,6 +94,12 @@ def inventory(monkeypatch: pytest.MonkeyPatch) -> InventoryStub:
     from app.modules.inventory import service as inventory_service
 
     stub = InventoryStub()
-    for name in ("get_equipment", "mark_faulty", "restore_from_repair"):
+    for name in (
+        "get_equipment",
+        "mark_faulty",
+        "restore_from_repair",
+        "assert_assignable",
+        "issue_for_assignment",
+    ):
         monkeypatch.setattr(inventory_service, name, getattr(stub, name), raising=False)
     return stub

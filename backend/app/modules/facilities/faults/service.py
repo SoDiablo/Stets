@@ -19,6 +19,9 @@ Rules (FR-33, FR-34, FR-35, BR-10, BR-14; SRS §8.4, integration-map F3):
 - Status flow (FR-34): ACIK → INCELEMEDE → ONARIMDA → COZULDU, one step at a time; anything else
   is 409. COZULDU is final (team policy P-07); HURDA is final (BR-14). Only Teknik Personel moves a
   fault; every transition writes FAULT_STATUS_CHANGED.
+- Repair completion ([F6] #22, FR-36): COZULDU sets resolved_at; for an equipment fault the
+  affected quantity returns to usable stock through inventory.restore_from_repair, so it can be
+  assigned again.
 - Inventory functions are called through their published signatures (integration-map §2) and
   imported when first needed.
 """
@@ -61,10 +64,6 @@ QTY_ONLY_FOR_EQUIPMENT = "Saha arızasında etkilenen miktar girilmez."
 SCRAPPED_IS_FINAL = "Hurdaya ayrılmış arıza kaydının durumu değiştirilemez."
 RESOLVED_IS_FINAL = "Çözülmüş arıza kaydı kapanmıştır; durumu değiştirilemez."
 WRONG_STEP = "Arıza {current} durumundan {wanted} durumuna geçemez. Sıradaki adım: {next}."
-REPAIR_NOT_AVAILABLE = (
-    "Ekipman arızası için onarım tamamlama adımı henüz etkin değil; "
-    "stok iadesiyle birlikte açılacak."
-)
 
 
 def _inventory() -> Any:
@@ -325,8 +324,14 @@ def change_status(
 
     old_status = fault.status
     if wanted == FaultStatus.COZULDU:
+        # FR-35 / FR-36 (SRS §8.4, integration-map F3 step 3a): the repair is finished.
         if fault.equipment_id is not None:
-            raise BusinessRuleError("FR-36", REPAIR_NOT_AVAILABLE)
+            # [F6] #22: the repaired units go back from faulty to usable stock (faulty −n,
+            # stock +n, ONARIM movement with the fault_id, D-31) and can be assigned again.
+            # Called first: if the inventory refuses, the fault stays as it was.
+            _inventory().restore_from_repair(
+                session, fault.equipment_id, fault.affected_qty, actor.user_id, fault.fault_id
+            )
         fault.resolved_at = utc_now()
         fault.resolution_note = data.note
     fault.status = wanted
