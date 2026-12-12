@@ -1,0 +1,36 @@
+/* Bakım & Onarım and the maintenance tabs of Saha Detay. Tokens only — design reference §2. */
+
+/* While the next page or filter loads, the old rows stay visible but dimmed. */
+.results[aria-busy='true'] {
+  opacity: 0.6;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.current,
+.calculated {
+  font-size: var(--fs-sm);
+  color: var(--c-muted);
+}
+
+.current b,
+.calculated b {
+  color: var(--c-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .results[aria-busy='true'] {
+    transition: none;
+  }
+}
