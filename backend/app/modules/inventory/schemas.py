@@ -11,7 +11,13 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from app.modules.inventory.models import EquipmentStatus, TrackType
+from app.core.time import UtcDateTime
+from app.modules.inventory.models import (
+    EquipmentStatus,
+    MovementDirection,
+    MovementType,
+    TrackType,
+)
 
 
 def _required_text(value: str) -> str:
@@ -136,3 +142,49 @@ class EquipmentOut(BaseModel):
     stock_state: StockState
     status: EquipmentStatus
     has_open_low_stock_alert: bool
+
+
+# --- Stock movements (FR-08, FR-09, FR-10, BR-01, D-04) ------------------------------------------
+
+Note = Annotated[str | None, Field(max_length=500), AfterValidator(_optional_text)]
+# Only these three are created by hand; ZIMMET, IADE, ARIZA, ONARIM and HURDA come from the
+# service functions other modules call (api-contracts §4).
+ManualMovementType = Literal[MovementType.GIRIS, MovementType.CIKIS, MovementType.DUZELTME]
+
+
+class StockMovementCreate(BaseModel):
+    """`POST /stock-movements`. `direction` belongs to DUZELTME only (D-04), and a DUZELTME needs
+    a note (P-07); both are checked in the service so each error names its field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    equipment_id: Annotated[int, Field(gt=0)]
+    movement_type: ManualMovementType
+    quantity: Annotated[int, Field(gt=0)]
+    direction: MovementDirection | None = None
+    note: Note = None
+
+
+class StockMovementOut(BaseModel):
+    """One movement row (FR-08: date, quantity, user, note) with the names the lists show."""
+
+    movement_id: int
+    equipment_id: int
+    equipment_name: str
+    unit: str
+    movement_type: MovementType
+    direction: MovementDirection | None
+    quantity: int
+    movement_date: UtcDateTime
+    user_id: int
+    user_name: str
+    note: str | None
+    assignment_id: int | None
+    fault_id: int | None
+
+
+class StockMovementResult(BaseModel):
+    """`201 {movement, equipment}`: the new row and the product with its updated stock."""
+
+    movement: StockMovementOut
+    equipment: EquipmentOut

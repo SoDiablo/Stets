@@ -71,6 +71,8 @@ function open(path: string, role: Role, routes: Record<string, unknown> = {}) {
     'GET /api/v1/equipment/:id': ({ params }: ApiCall) =>
       PRODUCTS.find((item) => item.equipment_id === Number(params.id)) ??
       apiError(404, 'NOT_FOUND', 'Ürün bulunamadı.'),
+    // Ürün Detayı loads the product's movement history ([L4] #12).
+    'GET /api/v1/equipment/:id/movements': { items: [], total: 0, page: 1, page_size: 20 },
     ...(routes as Record<string, RouteHandler>),
   })
   window.localStorage.setItem('stets.v1.hadSession', '1')

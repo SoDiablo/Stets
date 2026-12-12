@@ -30,6 +30,7 @@ assert_assignable; the stock-changing functions raise NotImplementedError until 
 Other modules import only this file - never repository.py or models.py.
 """
 
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal
 
 from sqlalchemy.orm import Session
@@ -39,11 +40,13 @@ from app.core.audit import AuditAction
 from app.core.errors import BusinessRuleError, ConflictError, NotFoundError, ValidationFailedError
 from app.core.models import User
 from app.core.pagination import Page, PageParams, paginate
+from app.core.time import local_timezone, utc_now
 from app.modules.inventory import repository
 from app.modules.inventory.models import (
     Category,
     Equipment,
     EquipmentStatus,
+    MovementDirection,
     MovementType,
     StockMovement,
     TrackType,
@@ -54,6 +57,7 @@ from app.modules.inventory.schemas import (
     EquipmentCreate,
     EquipmentStatusChange,
     EquipmentUpdate,
+    StockMovementCreate,
     StockState,
 )
 
@@ -81,6 +85,14 @@ PASSIVE_NOT_ASSIGNABLE = "Pasif ürün zimmetlenemez."
 SCRAPPED_NOT_ASSIGNABLE = "Hurdaya ayrılmış ürün zimmetlenemez."
 SERIAL_ASSIGN_ONE = "Seri numaralı ürün yalnız 1 adet olarak zimmetlenebilir."
 NOT_ENOUGH_STOCK = "Zimmet miktarı kullanılabilir stoktan fazla olamaz."
+# Stock movements (FR-08 … FR-10, BR-01, D-04, P-07).
+NEGATIVE_STOCK = "Mevcut stoktan fazla çıkış yapılamaz."
+PASSIVE_NO_EXIT = "Pasif üründen stok çıkışı yapılamaz."
+SERIAL_STOCK_MAX_ONE = "Seri numaralı üründe stok 0 veya 1 olabilir."
+DIRECTION_REQUIRED = "Düzeltme için yön seçin (artır veya azalt)."
+DIRECTION_NOT_ALLOWED = "Yön yalnız stok düzeltmesinde seçilir."
+CORRECTION_NOTE_REQUIRED = "Düzeltme için açıklama zorunludur."
+DATE_RANGE_INVALID = "Bitiş tarihi başlangıç tarihinden önce olamaz."
 
 
 # --- Categories (FR-07) --------------------------------------------------------------------------
@@ -227,6 +239,7 @@ def _record_movement(
     quantity: int,
     user_id: int,
     note: str | None = None,
+    direction: MovementDirection | None = None,
 ) -> StockMovement:
     """One movement row and its audit entry, in the caller's transaction (FR-08, FR-42)."""
     movement = repository.add_movement(
@@ -235,21 +248,26 @@ def _record_movement(
             equipment_id=equipment.equipment_id,
             user_id=user_id,
             movement_type=movement_type,
+            direction=direction,
             quantity=quantity,
+            movement_date=utc_now(),
             note=note,
         ),
     )
+    details: dict[str, Any] = {
+        "equipment_id": equipment.equipment_id,
+        "movement_type": movement_type,
+        "quantity": quantity,
+    }
+    if direction is not None:
+        details["direction"] = direction
     audit.log(
         session,
         user_id,
         AuditAction.STOCK_MOVEMENT_CREATED,
         MOVEMENT_ENTITY,
         movement.movement_id,
-        {
-            "equipment_id": equipment.equipment_id,
-            "movement_type": movement_type,
-            "quantity": quantity,
-        },
+        details,
     )
     return movement
 
@@ -367,6 +385,176 @@ def change_equipment_status(
     )
     session.commit()
     return get_equipment_detail(session, equipment_id)
+
+
+# --- Stock movements (FR-08, FR-09, FR-10, BR-01, D-04) ------------------------------------------
+# Giriş, Çıkış and Düzeltme are entered by the Depo Sorumlusu. The equipment row is locked
+# (SELECT ... FOR UPDATE) before the quantity is read, so two withdrawals at the same moment run
+# one after the other and the second sees the first one's result (BR-01). The movement row, the
+# new stock and the audit row are written in one transaction (FR-09).
+
+
+def _movement_out(row: Any) -> dict[str, Any]:
+    movement, equipment_name, unit, user_name = row
+    return {
+        "movement_id": movement.movement_id,
+        "equipment_id": movement.equipment_id,
+        "equipment_name": equipment_name,
+        "unit": unit,
+        "movement_type": movement.movement_type,
+        "direction": movement.direction,
+        "quantity": movement.quantity,
+        "movement_date": movement.movement_date,
+        "user_id": movement.user_id,
+        "user_name": user_name,
+        "note": movement.note,
+        "assignment_id": movement.assignment_id,
+        "fault_id": movement.fault_id,
+    }
+
+
+def _check_manual_movement(data: StockMovementCreate) -> None:
+    """D-04: `direction` only (and always) for DUZELTME; P-07: a DUZELTME needs a note."""
+    errors: dict[str, str] = {}
+    if data.movement_type == MovementType.DUZELTME:
+        if data.direction is None:
+            errors["direction"] = DIRECTION_REQUIRED
+        if data.note is None:
+            errors["note"] = CORRECTION_NOTE_REQUIRED
+    elif data.direction is not None:
+        errors["direction"] = DIRECTION_NOT_ALLOWED
+    if errors:
+        raise ValidationFailedError(errors)
+
+
+def _stock_change(data: StockMovementCreate) -> int:
+    """Signed change of stock_qty (D-04 table): +n entry, -n exit, ±n correction."""
+    if data.movement_type == MovementType.GIRIS:
+        return data.quantity
+    if data.movement_type == MovementType.CIKIS:
+        return -data.quantity
+    return data.quantity if data.direction == MovementDirection.ARTI else -data.quantity
+
+
+def create_stock_movement(
+    session: Session, actor: User, data: StockMovementCreate
+) -> dict[str, Any]:
+    """FR-08 … FR-10: one Giriş, Çıkış or Düzeltme and the matching stock change, committed
+    together. Rules, in order: the product exists; a passive product allows no exit (FR-06);
+    stock never goes below 0 (BR-01); a serial unit holds 0 or 1 (D-12)."""
+    _check_manual_movement(data)
+    equipment = repository.get_equipment(session, data.equipment_id, for_update=True)
+    if equipment is None:
+        raise ValidationFailedError({"equipment_id": EQUIPMENT_NOT_FOUND})
+    if data.movement_type == MovementType.CIKIS and equipment.status == EquipmentStatus.PASIF:
+        raise BusinessRuleError("FR-06", PASSIVE_NO_EXIT)
+
+    change = _stock_change(data)
+    new_stock = equipment.stock_qty + change
+    if new_stock < 0:
+        raise BusinessRuleError(
+            "BR-01",
+            NEGATIVE_STOCK,
+            {"available": equipment.stock_qty, "requested": data.quantity},
+        )
+    if equipment.track_type == TrackType.SERINO and new_stock > 1:
+        raise BusinessRuleError("BR-05", SERIAL_STOCK_MAX_ONE, {"available": equipment.stock_qty})
+
+    movement = _record_movement(
+        session,
+        equipment,
+        data.movement_type,
+        data.quantity,
+        actor.user_id,
+        data.note,
+        data.direction,
+    )
+    equipment.stock_qty = new_stock
+    session.flush()
+    session.commit()
+    return {
+        "movement": _movement_out(repository.get_movement_row(session, movement.movement_id)),
+        "equipment": get_equipment_detail(session, equipment.equipment_id),
+    }
+
+
+def _local_day_range(
+    date_from: date | None, date_to: date | None
+) -> tuple[datetime | None, datetime | None]:
+    """Whole calendar days in Europe/Istanbul as naive-UTC bounds [start, end)."""
+    if date_from is not None and date_to is not None and date_to < date_from:
+        raise ValidationFailedError({"date_to": DATE_RANGE_INVALID})
+
+    def utc_midnight(day: date) -> datetime:
+        local = datetime.combine(day, time.min, tzinfo=local_timezone())
+        return local.astimezone(UTC).replace(tzinfo=None)
+
+    start = utc_midnight(date_from) if date_from is not None else None
+    end = utc_midnight(date_to + timedelta(days=1)) if date_to is not None else None
+    return start, end
+
+
+def list_movements(
+    session: Session,
+    params: PageParams,
+    *,
+    equipment_id: int | None = None,
+    movement_type: MovementType | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> Page[Any]:
+    """FR-08: movement history, newest first, for all products or one."""
+    start, end = _local_day_range(date_from, date_to)
+    statement = repository.movement_rows_query(
+        equipment_id=equipment_id, movement_type=movement_type, date_from=start, date_before=end
+    )
+    rows = paginate(session, statement, params)
+    items = [_movement_out(row) for row in rows.items]
+    return Page(items=items, total=rows.total, page=rows.page, page_size=rows.page_size)
+
+
+def list_equipment_movements(
+    session: Session,
+    equipment_id: int,
+    params: PageParams,
+    *,
+    movement_type: MovementType | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> Page[Any]:
+    """FR-08: the history of one product (404 for an unknown product)."""
+    get_equipment(session, equipment_id)
+    return list_movements(
+        session,
+        params,
+        equipment_id=equipment_id,
+        movement_type=movement_type,
+        date_from=date_from,
+        date_to=date_to,
+    )
+
+
+# --- Dashboard provider (FR-38, integration-map §2) ----------------------------------------------
+
+
+def stats(session: Session) -> dict[str, int]:
+    """Counts for the dashboard (read only; never assigned quantities).
+
+    Returns:
+        total_products: AKTIF products.
+        warehouse_and_faulty_qty: Σ(stock_qty + faulty_qty) of AKTIF products; the dashboard
+            adds the quantity out on assignments to show the total quantity (D-15).
+        low_stock_products: AKTIF counted (SAYIMLI) products with stock_qty <= min_stock (FR-12,
+            D-25: serial units never count as low stock).
+
+    Called by: dashboard (Kusai), `GET /dashboard/summary`.
+    """
+    total, quantity, low = repository.active_product_counts(session)
+    return {
+        "total_products": total,
+        "warehouse_and_faulty_qty": quantity,
+        "low_stock_products": low,
+    }
 
 
 # --- Functions other modules call (H3) -----------------------------------------------------------

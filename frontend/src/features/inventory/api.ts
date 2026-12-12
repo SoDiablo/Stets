@@ -4,9 +4,9 @@
  * P-04) and products are made passive instead (FR-06).
  */
 import { api, type Page } from '../../shared/api/client'
-import type { EquipmentStatus, StockState, TrackType } from '../../shared/labels/tr'
+import type { EquipmentStatus, MovementType, StockState, TrackType } from '../../shared/labels/tr'
 
-export type { EquipmentStatus, StockState, TrackType }
+export type { EquipmentStatus, MovementType, StockState, TrackType }
 
 export interface Category {
   category_id: number
@@ -59,6 +59,47 @@ export interface EquipmentFilters {
   page: number
 }
 
+/** Only these three are entered by hand; the others come from assignments and faults. */
+export type ManualMovementType = Extract<MovementType, 'GIRIS' | 'CIKIS' | 'DUZELTME'>
+export type MovementDirection = 'ARTI' | 'EKSI'
+
+/** One stock movement (FR-08): date, quantity, user, note. */
+export interface StockMovement {
+  movement_id: number
+  equipment_id: number
+  equipment_name: string
+  unit: string
+  movement_type: MovementType
+  direction: MovementDirection | null
+  quantity: number
+  movement_date: string
+  user_id: number
+  user_name: string
+  note: string | null
+  assignment_id: number | null
+  fault_id: number | null
+}
+
+export interface StockMovementBody {
+  equipment_id: number
+  movement_type: ManualMovementType
+  quantity: number
+  direction: MovementDirection | null
+  note: string | null
+}
+
+export interface StockMovementResult {
+  movement: StockMovement
+  equipment: Equipment
+}
+
+export interface MovementFilters {
+  page: number
+  movement_type: MovementType | ''
+  date_from: string
+  date_to: string
+}
+
 export const PAGE_SIZE = 20
 
 /** The serial-numbered unit is always counted in this unit (D-12). */
@@ -71,6 +112,20 @@ export const inventoryKeys = {
   equipmentList: (filters: EquipmentFilters) =>
     ['inventory', 'equipment', 'list', filters] as const,
   equipmentDetail: (id: number) => ['inventory', 'equipment', 'detail', id] as const,
+  movements: ['inventory', 'movements'] as const,
+  movementList: (filters: MovementFilters) => ['inventory', 'movements', 'all', filters] as const,
+  equipmentMovements: (id: number, filters: MovementFilters) =>
+    ['inventory', 'movements', 'equipment', id, filters] as const,
+}
+
+function movementQuery({ page, movement_type, date_from, date_to }: MovementFilters) {
+  return {
+    page,
+    page_size: PAGE_SIZE,
+    movement_type: movement_type || undefined,
+    date_from: date_from || undefined,
+    date_to: date_to || undefined,
+  }
 }
 
 export const categoriesApi = {
@@ -90,4 +145,12 @@ export const equipmentApi = {
     api.patch<Equipment>(`/equipment/${id}`, body),
   setStatus: (id: number, status: 'AKTIF' | 'PASIF') =>
     api.patch<Equipment>(`/equipment/${id}/status`, { status }),
+}
+
+export const movementsApi = {
+  list: (filters: MovementFilters, signal?: AbortSignal) =>
+    api.get<Page<StockMovement>>('/stock-movements', movementQuery(filters), { signal }),
+  forEquipment: (id: number, filters: MovementFilters, signal?: AbortSignal) =>
+    api.get<Page<StockMovement>>(`/equipment/${id}/movements`, movementQuery(filters), { signal }),
+  create: (body: StockMovementBody) => api.post<StockMovementResult>('/stock-movements', body),
 }

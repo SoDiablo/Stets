@@ -3,7 +3,8 @@
  *
  * Shows the usable warehouse stock, the minimum, the faulty units, the stock state and the
  * status. It never shows quantities assigned to people: they belong to the assignments module
- * (integration-map §1). The movement history tab comes with [L4] #12.
+ * (integration-map §1). [L4] #12 adds Stok Girişi / Çıkışı / Düzeltme (Depo Sorumlusu) and the
+ * product's movement history (Yönetici and Depo Sorumlusu, FR-08).
  */
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -17,9 +18,11 @@ import { Card } from '../../shared/ui/Card'
 import { EditIcon } from '../../shared/ui/icons'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
-import { equipmentApi, inventoryKeys, type Equipment } from './api'
+import { equipmentApi, inventoryKeys, type Equipment, type ManualMovementType } from './api'
 import { EquipmentFormModal } from './EquipmentFormModal'
 import { EquipmentStateBadge, PassivateDialog, StatusAction } from './equipment-status'
+import { MovementList } from './MovementList'
+import { StockMovementModal } from './StockMovementModal'
 import styles from './Inventory.module.css'
 
 const BREADCRUMB = [{ label: 'Stok Yönetimi', to: '/stok' }, { label: 'Ürün Detayı' }]
@@ -30,8 +33,10 @@ export function EquipmentDetailPage() {
   const validId = Number.isInteger(equipmentId) && equipmentId > 0
   const { hasRole } = usePermission()
   const canManage = hasRole('DEPO_SORUMLUSU')
+  const canReadMovements = hasRole('DEPO_SORUMLUSU', 'YONETICI')
   const [editing, setEditing] = useState(false)
   const [passivating, setPassivating] = useState<Equipment | null>(null)
+  const [moving, setMoving] = useState<ManualMovementType | null>(null)
 
   const detail = useQuery({
     queryKey: inventoryKeys.equipmentDetail(equipmentId),
@@ -84,9 +89,24 @@ export function EquipmentDetailPage() {
         canManage ? (
           <>
             {editable ? (
-              <Button variant="secondary" icon={<EditIcon />} onClick={() => setEditing(true)}>
-                Düzenle
-              </Button>
+              <>
+                <Button variant="secondary" onClick={() => setMoving('GIRIS')}>
+                  Stok Girişi
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={equipment.stock_qty === 0 || equipment.status !== 'AKTIF'}
+                  onClick={() => setMoving('CIKIS')}
+                >
+                  Stok Çıkışı
+                </Button>
+                <Button variant="secondary" onClick={() => setMoving('DUZELTME')}>
+                  Stok Düzeltme
+                </Button>
+                <Button variant="secondary" icon={<EditIcon />} onClick={() => setEditing(true)}>
+                  Düzenle
+                </Button>
+              </>
             ) : null}
             <StatusAction equipment={equipment} onPassivate={setPassivating} />
           </>
@@ -145,8 +165,22 @@ export function EquipmentDetailPage() {
         </p>
       </Card>
 
+      {canReadMovements ? (
+        <Card title="Hareket Geçmişi" className={styles.history}>
+          <MovementList equipmentId={equipment.equipment_id} caption="Ürünün stok hareketleri" />
+        </Card>
+      ) : null}
+
       {editing ? (
         <EquipmentFormModal equipment={equipment} onClose={() => setEditing(false)} />
+      ) : null}
+      {moving ? (
+        <StockMovementModal
+          key={moving}
+          equipment={equipment}
+          movementType={moving}
+          onClose={() => setMoving(null)}
+        />
       ) : null}
       {passivating ? (
         <PassivateDialog equipment={passivating} onClose={() => setPassivating(null)} />
