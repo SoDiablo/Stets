@@ -96,7 +96,9 @@ def test_at_fr_06_depo_creates_a_counted_product_without_stock(depo_client: ApiC
         "faulty_qty": 0,
         "stock_state": "TUKENDI",
         "status": "AKTIF",
-        "has_open_low_stock_alert": False,
+        # [L5] #13: stock 0 <= minimum 10, so the new counted product gets its DUSUK_STOK alert
+        # at creation (FR-12, BR-02, D-25).
+        "has_open_low_stock_alert": True,
     }
     # No initial quantity: no movement, only the creation audit row.
     assert movements_of(db_session, body["equipment_id"]) == []
