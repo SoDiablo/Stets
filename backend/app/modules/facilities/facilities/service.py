@@ -11,8 +11,9 @@ Other modules import only this file — never repository.py or models.py.
 - Only the Yönetici defines and edits facilities (FR-23, BR-17); the router enforces the role.
 - Facilities are never deleted; they are closed with the status KAPALI (team policy P-04).
 - A status change needs a reason and writes one history row (D-05) and one audit row (FR-25).
-- Reopening (BR-12, team policy D-13): ARIZALI → ACIK only without an open fault on the facility;
-  BAKIMDA → ACIK only after a maintenance record dated on or after the day it entered BAKIMDA.
+- Reopening (BR-12, team policy D-13), checked on every change to ACIK whatever the current
+  status (#50 — e.g. BAKIMDA → KAPALI → ACIK must not bypass it): no open fault on the facility,
+  and, if it ever entered BAKIMDA, a maintenance record dated on or after the day it last did.
 """
 
 from typing import Any
@@ -187,19 +188,26 @@ def update_facility(
 
 
 def _check_reopening(session: Session, facility: Facility) -> None:
-    """BR-12 with the approved reading of D-13 (a team policy, not SRS text)."""
-    if facility.status == FacilityStatus.ARIZALI:
-        open_faults = repository.open_fault_count(session, facility.facility_id)
-        if open_faults:
-            raise BusinessRuleError("BR-12", OPEN_FAULT, {"open_faults": open_faults})
-    elif facility.status == FacilityStatus.BAKIMDA:
-        entered_at = repository.last_entered_at(
-            session, facility.facility_id, FacilityStatus.BAKIMDA
-        )
-        since = to_local(entered_at).date() if entered_at is not None else None
-        if not repository.maintenance_recorded_since(session, facility.facility_id, since):
-            details = {"maintenance_since": since} if since is not None else None
-            raise BusinessRuleError("BR-12", NO_MAINTENANCE, details)
+    """BR-12 with the approved reading of D-13 (a team policy, not SRS text).
+
+    Checked on every change to ACIK, whatever the current status (#50): the conditions belong to
+    the facility, not to its current status, so going through KAPALI (or ARIZALI) first must not
+    skip them.
+    """
+    # 1. No open fault (ACIK, INCELEMEDE, ONARIMDA) on the facility.
+    open_faults = repository.open_fault_count(session, facility.facility_id)
+    if open_faults:
+        raise BusinessRuleError("BR-12", OPEN_FAULT, {"open_faults": open_faults})
+
+    # 2. No pending maintenance: if the facility ever entered BAKIMDA, a maintenance record
+    #    dated on or after the day it last did must exist. Earlier cycles do not count.
+    entered_at = repository.last_entered_at(session, facility.facility_id, FacilityStatus.BAKIMDA)
+    if entered_at is None and facility.status != FacilityStatus.BAKIMDA:
+        return  # never in maintenance: nothing is pending
+    since = to_local(entered_at).date() if entered_at is not None else None
+    if not repository.maintenance_recorded_since(session, facility.facility_id, since):
+        details = {"maintenance_since": since} if since is not None else None
+        raise BusinessRuleError("BR-12", NO_MAINTENANCE, details)
 
 
 def change_status(
