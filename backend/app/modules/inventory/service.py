@@ -41,7 +41,7 @@ from app.core import alerts, audit
 from app.core.audit import AuditAction
 from app.core.errors import BusinessRuleError, ConflictError, NotFoundError, ValidationFailedError
 from app.core.models import AlertType, User
-from app.core.pagination import Page, PageParams, paginate
+from app.core.pagination import Page, PageParams, apply_sort, paginate
 from app.core.time import local_timezone, utc_now
 from app.modules.inventory import repository
 from app.modules.inventory.models import (
@@ -191,15 +191,26 @@ def list_equipment(
     session: Session,
     params: PageParams,
     *,
+    q: str | None = None,
     status: EquipmentStatus | None = None,
     category_id: int | None = None,
     track_type: TrackType | None = None,
+    stock_state: StockState | None = None,
+    sort: str | None = None,
 ) -> Page[Any]:
-    """Products by name (Turkish collation order). Search, stock-state filter and sorting
-    come with [L6] #14 (FR-11)."""
+    """FR-11: products searched by name or category (Turkish case rules, in SQL) and filtered
+    by category, stock state, status and track type; filters combine. Sorted by `sort`
+    (default name, Turkish collation order); the id keeps the order stable across pages."""
     statement = repository.equipment_rows_query(
-        status=status, category_id=category_id, track_type=track_type
-    ).order_by(Equipment.name, Equipment.equipment_id)
+        q=q,
+        status=status,
+        category_id=category_id,
+        track_type=track_type,
+        stock_state=stock_state.value if stock_state is not None else None,
+    )
+    statement = apply_sort(
+        statement, sort, repository.EQUIPMENT_SORT_FIELDS, default="name"
+    ).order_by(Equipment.equipment_id)
     rows = paginate(session, statement, params)
     items = [_equipment_out(*row) for row in rows.items]
     return Page(items=items, total=rows.total, page=rows.page, page_size=rows.page_size)
@@ -335,6 +346,11 @@ def create_equipment(session: Session, actor: User, data: EquipmentCreate) -> di
         )
         equipment.stock_qty += data.initial_qty
         session.flush()
+    # [L5] #13: a counted product created at or below its minimum (also 0 <= 0, D-25) gets its
+    # DUSUK_STOK alert at once (agreed with Lina; BR-02 "stok <= minimum ise uyarı üretilir").
+    # A new product had no earlier state, so it counts as entering low stock. The row is new and
+    # visible only to this transaction, so no lock is needed.
+    _check_low_stock(session, equipment, was_low=False)
     session.commit()
     return get_equipment_detail(session, equipment.equipment_id)
 
@@ -362,6 +378,7 @@ def update_equipment(
         for field, value in sent.items()
         if getattr(equipment, field) != value
     }
+    was_low = _is_low(equipment)  # before the new minimum, read under the row lock
     for field, change in changes.items():
         setattr(equipment, field, change["new"])
     if changes:
@@ -373,6 +390,11 @@ def update_equipment(
             equipment_id,
             changes,
         )
+    if "min_stock" in changes:
+        # [L5] #13, FR-14: raising the minimum to or above the stock raises the alert, lowering it
+        # below the stock resolves it. The row is locked above (FOR UPDATE).
+        session.flush()
+        _check_low_stock(session, equipment, was_low=was_low)
     session.commit()
     return get_equipment_detail(session, equipment_id)
 
@@ -477,6 +499,7 @@ def create_stock_movement(
     if equipment.track_type == TrackType.SERINO and new_stock > 1:
         raise BusinessRuleError("BR-05", SERIAL_STOCK_MAX_ONE, {"available": equipment.stock_qty})
 
+    was_low = _is_low(equipment)  # before the movement, read under the row lock
     movement = _record_movement(
         session,
         equipment,
@@ -488,6 +511,9 @@ def create_stock_movement(
     )
     equipment.stock_qty = new_stock
     session.flush()
+    # [L5] #13: same low-stock check as the services in [L7], under the same row lock, in the
+    # same transaction as the movement (FR-12, FR-14, FR-15, BR-03).
+    _check_low_stock(session, equipment, was_low=was_low)
     session.commit()
     return {
         "movement": _movement_out(repository.get_movement_row(session, movement.movement_id)),
@@ -575,19 +601,36 @@ def stats(session: Session) -> dict[str, int]:
 
 
 # --- Low-stock check (FR-12, FR-14, FR-15, BR-03, D-25) ------------------------------------------
-# Private to this module, not a contract (Plan M2-LIN-05). [L7] #15 runs it after every stock
-# change made for assignments and faults; [L5] #13 adds it to manual movements and min-stock edits.
+# Private to this module, not a contract (Plan M2-LIN-05). It runs after every stock change made
+# for assignments and faults ([L7] #15) and after manual movements, product creation and
+# min-stock edits ([L5] #13).
 
 
-def _check_low_stock(session: Session, equipment: Equipment) -> None:
-    """Raise DUSUK_STOK when stock_qty <= min_stock (also 0 <= 0), resolve it when stock is back
-    above the minimum. Only counted (SAYIMLI) products; serial units never raise it (D-25).
+def _is_low(equipment: Equipment) -> bool:
+    """FR-12 / BR-02 / D-25: at or below the minimum, also 0 <= 0."""
+    return equipment.stock_qty <= equipment.min_stock
 
-    Runs under the caller's lock on the equipment row, so two parallel changes cannot both pass
-    the duplicate check in `alerts.raise_alert` (BR-03, FR-15)."""
+
+def _check_low_stock(session: Session, equipment: Equipment, *, was_low: bool) -> None:
+    """Raise DUSUK_STOK when a counted product *becomes* low, resolve it when it is above the
+    minimum. Only counted (SAYIMLI) products; serial units never raise or resolve it (D-25).
+
+    `was_low` is the state before the change, read from the equipment row the caller has locked
+    (SELECT ... FOR UPDATE), so it is the latest committed state, not an old snapshot. Parallel
+    changes of one product therefore come here one after the other and only the one that crosses
+    the minimum raises the alert (FR-15, BR-03); a product that stays low raises nothing. This
+    needs no extra query or lock on `alerts` (a locking read there took gap locks and let two
+    *different* products deadlock). `alerts.raise_alert` keeps its own duplicate check as the
+    second guard.
+
+    Trade-off (agreed with Lina, option A): a product that was already low *without* an open
+    alert (data from before [L5]) gets its alert at its next drop into low stock, not on a change
+    that keeps it low. Creation (`was_low=False`) and min-stock edits still check the new state."""
     if equipment.track_type != TrackType.SAYIMLI:
         return
-    if equipment.stock_qty <= equipment.min_stock:
+    if _is_low(equipment):
+        if was_low:
+            return
         alerts.raise_alert(
             session,
             AlertType.DUSUK_STOK,
@@ -614,10 +657,10 @@ def _locked_equipment(session: Session, equipment_id: int, qty: int) -> Equipmen
     return equipment
 
 
-def _finish_change(session: Session, equipment: Equipment) -> None:
+def _finish_change(session: Session, equipment: Equipment, was_low: bool) -> None:
     """Write the new quantities, run the low-stock check; never commit (the caller does)."""
     session.flush()
-    _check_low_stock(session, equipment)
+    _check_low_stock(session, equipment, was_low=was_low)
 
 
 # --- Functions other modules call (H3) -----------------------------------------------------------
@@ -725,6 +768,7 @@ def issue_for_assignment(
     Called by: assignments (Hussam), flow F1.
     """
     equipment = _locked_equipment(session, equipment_id, qty)
+    was_low = _is_low(equipment)  # state before the change, read under the row lock
     if qty > equipment.stock_qty:
         raise BusinessRuleError(
             "BR-04", NOT_ENOUGH_STOCK, {"available": equipment.stock_qty, "requested": qty}
@@ -733,7 +777,7 @@ def issue_for_assignment(
         session, equipment, MovementType.ZIMMET, qty, user_id, assignment_id=assignment_id
     )
     equipment.stock_qty -= qty
-    _finish_change(session, equipment)
+    _finish_change(session, equipment, was_low)
 
 
 def receive_return(
@@ -761,13 +805,14 @@ def receive_return(
     Called by: assignments (Hussam), flow F2.
     """
     equipment = _locked_equipment(session, equipment_id, qty)
+    was_low = _is_low(equipment)  # state before the change, read under the row lock
     if equipment.track_type == TrackType.SERINO and equipment.stock_qty + qty > 1:
         raise BusinessRuleError("BR-05", SERIAL_STOCK_MAX_ONE, {"available": equipment.stock_qty})
     _record_movement(
         session, equipment, MovementType.IADE, qty, user_id, assignment_id=assignment_id
     )
     equipment.stock_qty += qty
-    _finish_change(session, equipment)
+    _finish_change(session, equipment, was_low)
 
 
 def mark_faulty(
@@ -805,6 +850,7 @@ def mark_faulty(
     if source not in ("DEPO", "IADE"):
         raise ValueError(f'source must be "DEPO" or "IADE", got {source!r}')
     equipment = _locked_equipment(session, equipment_id, qty)
+    was_low = _is_low(equipment)  # state before the change, read under the row lock
     if source == "DEPO" and qty > equipment.stock_qty:
         raise BusinessRuleError(
             "BR-01", FAULTY_MORE_THAN_STOCK, {"available": equipment.stock_qty, "requested": qty}
@@ -815,7 +861,7 @@ def mark_faulty(
     if source == "DEPO":
         equipment.stock_qty -= qty
     equipment.faulty_qty += qty
-    _finish_change(session, equipment)
+    _finish_change(session, equipment, was_low)
 
 
 def restore_from_repair(
@@ -841,6 +887,7 @@ def restore_from_repair(
     Called by: facilities/faults (Hilana), flow F3 step 3a.
     """
     equipment = _locked_equipment(session, equipment_id, qty)
+    was_low = _is_low(equipment)  # state before the change, read under the row lock
     if qty > equipment.faulty_qty:
         raise BusinessRuleError(
             "BR-01", MORE_THAN_FAULTY, {"faulty": equipment.faulty_qty, "requested": qty}
@@ -848,7 +895,7 @@ def restore_from_repair(
     _record_movement(session, equipment, MovementType.ONARIM, qty, user_id, fault_id=fault_id)
     equipment.faulty_qty -= qty
     equipment.stock_qty += qty
-    _finish_change(session, equipment)
+    _finish_change(session, equipment, was_low)
 
 
 def scrap(session: Session, equipment_id: int, qty: int, user_id: int, fault_id: int) -> None:
@@ -873,6 +920,7 @@ def scrap(session: Session, equipment_id: int, qty: int, user_id: int, fault_id:
     MVP; the signature is published so the contract is complete.
     """
     equipment = _locked_equipment(session, equipment_id, qty)
+    was_low = _is_low(equipment)  # state before the change, read under the row lock
     if qty > equipment.faulty_qty:
         raise BusinessRuleError(
             "BR-01", MORE_THAN_FAULTY, {"faulty": equipment.faulty_qty, "requested": qty}
@@ -891,4 +939,4 @@ def scrap(session: Session, equipment_id: int, qty: int, user_id: int, fault_id:
             equipment.equipment_id,
             {"old": old_status, "new": EquipmentStatus.HURDA, "fault_id": fault_id},
         )
-    _finish_change(session, equipment)
+    _finish_change(session, equipment, was_low)

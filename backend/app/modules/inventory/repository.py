@@ -11,7 +11,7 @@ team policy P-04).
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Select, exists, func, select
+from sqlalchemy import Select, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.alerts import OPEN_STATUSES
@@ -70,16 +70,51 @@ _open_low_stock_alert = (
 )
 
 
+# `sort` keys of GET /equipment (api-contracts §1: `name`, `-name` …).
+EQUIPMENT_SORT_FIELDS: dict[str, Any] = {
+    "name": Equipment.name,
+    "category": Category.category_name,
+    "stock_qty": Equipment.stock_qty,
+    "min_stock": Equipment.min_stock,
+    "faulty_qty": Equipment.faulty_qty,
+    "status": Equipment.status,
+}
+
+
 def equipment_rows_query(
     *,
+    q: str | None = None,
     status: EquipmentStatus | None = None,
     category_id: int | None = None,
     track_type: TrackType | None = None,
+    stock_state: str | None = None,
 ) -> Select[Any]:
-    """Rows of (Equipment, Category, has_open_low_stock_alert), filtered, without order."""
+    """Rows of (Equipment, Category, has_open_low_stock_alert), filtered, without order.
+
+    `q` matches the product name or the category name ("Ürün adı veya kategori ara", design
+    reference 9.3) with the columns' utf8mb4_turkish_ci collation, so `i`/`İ` and `ı`/`I` match
+    and the comparison runs in SQL (FR-11, D-27). `stock_state` follows D-17: TUKENDI = 0,
+    DUSUK = 0 < stock <= minimum, YETERLI = stock > minimum.
+    """
     statement = select(Equipment, Category, _open_low_stock_alert).join(
         Category, Category.category_id == Equipment.category_id
     )
+    term = (q or "").strip()
+    if term:
+        statement = statement.where(
+            or_(
+                Equipment.name.contains(term, autoescape=True),
+                Category.category_name.contains(term, autoescape=True),
+            )
+        )
+    if stock_state == "TUKENDI":
+        statement = statement.where(Equipment.stock_qty == 0)
+    elif stock_state == "DUSUK":
+        statement = statement.where(
+            Equipment.stock_qty > 0, Equipment.stock_qty <= Equipment.min_stock
+        )
+    elif stock_state == "YETERLI":
+        statement = statement.where(Equipment.stock_qty > Equipment.min_stock)
     if status is not None:
         statement = statement.where(Equipment.status == status)
     if category_id is not None:
