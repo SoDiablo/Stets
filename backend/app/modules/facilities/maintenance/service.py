@@ -16,7 +16,8 @@ Plans (FR-27, FR-28, BR-11):
 
 Records (FR-29, FR-31, FR-32, BR-13, BR-15) — SRS §8.3, integration-map F4:
 - Exactly one target: a facility (fields and other facilities, FR-32) or an equipment unit
-  (serial-numbered items, FR-32; read through inventory.get_equipment). Date not in the future.
+  (serial-numbered items only, FR-32; read through inventory.get_equipment, a counted SAYIMLI
+  product is refused with 400). Date not in the future.
 - In one transaction: insert the record; if it belongs to a plan, `last_date` becomes the record
   date (never moved back by an older, back-dated record) and `next_date = last_date + period`;
   the plan's open BAKIM_YAKLASIYOR / BAKIM_GECIKTI alerts are resolved; audit MAINTENANCE_RECORDED.
@@ -73,6 +74,7 @@ NEXT_DATE_MISMATCH = (
 ONE_TARGET = "Bakım kaydı bir sahaya veya bir ekipmana bağlanmalıdır; ikisine birden bağlanamaz."
 FUTURE_DATE = "Bakım tarihi gelecekte olamaz."
 PLAN_OF_OTHER_FACILITY = "Seçilen bakım planı bu sahaya ait değil."
+NOT_SERIAL = "Bakım kaydı yalnızca seri numaralı ekipmana girilebilir."
 DATE_RANGE = "Başlangıç tarihi bitiş tarihinden sonra olamaz."
 
 
@@ -328,8 +330,12 @@ def create_record(session: Session, actor: User, data: MaintenanceRecordCreate) 
     if data.facility_id is not None:
         facility_name = _facility_name(session, data.facility_id)
     else:
-        # FR-32: an equipment unit from Lina's inventory (404 if it does not exist).
-        _inventory().get_equipment(session, data.equipment_id)
+        # FR-32: a serial-numbered unit from Lina's inventory (404 if it does not exist,
+        # 400 for a counted SAYIMLI product).
+        inventory = _inventory()
+        equipment = inventory.get_equipment(session, data.equipment_id)
+        if equipment.track_type != inventory.TrackType.SERINO:
+            raise ValidationFailedError({"equipment_id": NOT_SERIAL})
 
     plan = None
     if data.plan_id is not None:
