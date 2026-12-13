@@ -387,9 +387,10 @@ def test_warehouse_fault_to_zero_raises_it_even_with_minimum_zero(db_session, ac
 
 
 def test_repair_above_the_minimum_resolves_it(db_session, actor):
-    vests = make_equipment(db_session, stock_qty=2, faulty_qty=3, min_stock=2)
+    # [L5] #13: the alert is raised when the product *becomes* low (stock 3 -> 2 = minimum).
+    vests = make_equipment(db_session, stock_qty=3, faulty_qty=2, min_stock=2)
     fault = make_fault_report(db_session, vests, affected_qty=3)
-    service.mark_faulty(db_session, vests.equipment_id, 1, actor.user_id, fault.fault_id, "IADE")
+    service.mark_faulty(db_session, vests.equipment_id, 1, actor.user_id, fault.fault_id, "DEPO")
     assert len(open_low_stock_alerts(db_session, vests)) == 1  # stock 2 <= minimum 2
 
     service.restore_from_repair(db_session, vests.equipment_id, 3, actor.user_id, fault.fault_id)
