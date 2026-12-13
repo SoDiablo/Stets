@@ -82,7 +82,9 @@ def test_the_scheduler_starts_with_every_module_registered():
     running = scheduler.start_scheduler()
     try:
         assert running.running
-        assert "assignments.mark_overdue" in {job.id for job in running.get_jobs()}
+        job_ids = {job.id for job in running.get_jobs()}
+        assert "assignments.mark_overdue" in job_ids
+        assert "facilities.check_maintenance_due" in job_ids
     finally:
         running.shutdown(wait=False)
         scheduler.clear_registrations()
