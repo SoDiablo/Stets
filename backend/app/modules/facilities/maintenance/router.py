@@ -9,21 +9,27 @@ Every endpoint declares require_roles(...) or current_user (system-architecture 
 No DELETE: plans are deactivated, maintenance records are never deleted (BR-15).
 """
 
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import ForbiddenError
 from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, page_params
 from app.core.rbac import require_roles
+from app.core.security import current_user
 from app.modules.facilities.maintenance import service
 from app.modules.facilities.maintenance.models import MaintenanceType
 from app.modules.facilities.maintenance.schemas import (
     MaintenancePlanCreate,
     MaintenancePlanOut,
     MaintenancePlanUpdate,
+    MaintenanceRecordCreate,
+    MaintenanceRecordCreated,
+    MaintenanceRecordOut,
 )
 
 router = APIRouter(tags=["Bakım & Onarım"])
@@ -108,3 +114,67 @@ def update_plan(
     session: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return service.update_plan(session, user, plan_id, body)
+
+
+# --- Maintenance records (FR-29, FR-31, FR-32, BR-13, BR-15) ------------------------------------
+
+READ_ALL_RECORDS = (RoleName.YONETICI, RoleName.TEKNIK_PERSONEL)
+
+
+@router.get(
+    "/maintenance-records",
+    response_model=Page[MaintenanceRecordOut],
+    summary="Bakım kayıtlarını listele",
+    description=(
+        "Bakım ve onarım geçmişi, en yenisi önce (FR-31). Süzgeçler: `facility_id`, "
+        "`equipment_id`, `maintenance_type`, `date_from`, `date_to`. Yönetici ve Teknik "
+        "Personel tüm kayıtları görür; Saha Detay ekranı için (`facility_id` ile) her rol bir "
+        "sahanın geçmişini okuyabilir."
+    ),
+    responses={400: {}, 401: {}, 403: {}},
+)
+def list_records(
+    facility_id: int | None = Query(None, gt=0, description="Yalnız bu sahanın kayıtları."),
+    equipment_id: int | None = Query(None, gt=0, description="Yalnız bu ekipmanın kayıtları."),
+    maintenance_type: str | None = Query(None, max_length=60, description="Bakım türü."),
+    date_from: date | None = Query(None, description="Bu tarihten (dahil)."),
+    date_to: date | None = Query(None, description="Bu tarihe kadar (dahil)."),
+    sort: str | None = Query(None, description="Sıralama, ör. `-maintenance_date`."),
+    page: PageParams = Depends(page_params),
+    user: User = Depends(current_user),
+    session: Session = Depends(get_db),
+) -> Page[Any]:
+    if facility_id is None and RoleName(user.role.role_name) not in READ_ALL_RECORDS:
+        raise ForbiddenError()
+    return service.list_records(
+        session,
+        page,
+        facility_id=facility_id,
+        equipment_id=equipment_id,
+        maintenance_type=maintenance_type,
+        date_from=date_from,
+        date_to=date_to,
+        sort=sort,
+    )
+
+
+@router.post(
+    "/maintenance-records",
+    response_model=MaintenanceRecordCreated,
+    status_code=status.HTTP_201_CREATED,
+    summary="Bakım kaydı ekle",
+    description=(
+        "Yapılan bakım/onarımı tarih, işlem, kullanılan malzeme, süre ve notlarla kaydeder "
+        "(FR-29). Kayıt bir sahaya **veya** bir ekipmana bağlanır; tarih gelecekte olamaz "
+        "(400, BR-13). Plana bağlıysa planın son/sonraki bakım tarihleri güncellenir ve "
+        "planın bakım uyarıları çözülür; yanıt yeni sonraki tarihi içerir (SRS §8.3). Kayıtlar "
+        "düzenlenmez ve silinmez (BR-15). Yalnız Teknik Personel."
+    ),
+    responses={400: {}, 401: {}, 403: {}, 404: {}},
+)
+def create_record(
+    body: MaintenanceRecordCreate,
+    user: User = Depends(teknik),
+    session: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return service.create_record(session, user, body)
