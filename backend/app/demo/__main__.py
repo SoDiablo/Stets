@@ -2,19 +2,24 @@
 
 In backend/, after `alembic upgrade head`, on a database without products:
 
-    python -m app.demo --check    # list steps: ready / waiting for <member PR> / not written yet
+    python -m app.demo --check    # list the steps: ready / waiting / not written yet
     python -m app.demo            # run every ready step, then list what is still missing
 
-Steps call the members' service functions with their request schemas — the code behind the API
-endpoints — so validation, stock figures, movements, alerts and audit rows are the same as for a
-user; no hand-written rows. The steps written so far skip what already exists, so the command can
-be run again when more steps become ready.
-Refused when APP_ENV=production (same rule as app.seed).
+Running it again on the same database creates nothing new: every step skips what already exists.
+
+Every step calls the members' SERVICE functions with their own request schemas - the code behind the
+API endpoints - so the stock figures, the movements, the alerts and the audit rows are exactly as if
+a user had done the work. No row is written by hand and no repository is used directly. A step that
+cannot be done (for example a fault on a product without stock) is reported, never forced through.
+
+The steps skip what already exists, so the command can be run again: a second run creates nothing
+new and no duplicate stock movements. Refused when APP_ENV=production (same rule as app.seed).
 """
 
 import sys
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
+from datetime import timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -22,15 +27,29 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import get_sessionmaker
 from app.core.models import RoleName, User
+from app.core.time import today_local
 from app.demo import data
 from app.demo.readiness import not_ready
+from app.modules.assignments import jobs as assignments_jobs
 from app.modules.assignments import service as assignments_service
-from app.modules.assignments.models import Person
-from app.modules.assignments.schemas import PersonCreate
+from app.modules.assignments.models import Assignment, AssignmentReturn, Person
+from app.modules.assignments.schemas import AssignmentCreate, AssignmentReturnCreate, PersonCreate
+from app.modules.facilities import jobs as facilities_jobs
 from app.modules.facilities.facilities import service as facilities_service
 from app.modules.facilities.facilities.models import Facility
 from app.modules.facilities.facilities.schemas import FacilityCreate
-from app.modules.inventory.models import Equipment
+from app.modules.facilities.faults import service as faults_service
+from app.modules.facilities.faults.models import FaultReport
+from app.modules.facilities.faults.schemas import FaultCreate, FaultTransition
+from app.modules.facilities.maintenance import service as maintenance_service
+from app.modules.facilities.maintenance.models import MaintenancePlan, MaintenanceRecord
+from app.modules.facilities.maintenance.schemas import (
+    MaintenancePlanCreate,
+    MaintenanceRecordCreate,
+)
+from app.modules.inventory import service as inventory_service
+from app.modules.inventory.models import Category, Equipment
+from app.modules.inventory.schemas import CategoryCreate, EquipmentCreate
 from app.seed import DEMO_USERS, SeedError, demo_password_from, seed_demo_data
 
 READY, WAITING, NOT_WRITTEN = "hazır", "bekliyor", "yazılmadı"
@@ -51,47 +70,286 @@ class Step:
         return READY, ""
 
 
-def _users_and_categories(session: Session, demo_password: str) -> None:
-    seed_demo_data(session, demo_password)
+# --- Helpers -----------------------------------------------------------------------------------
 
 
 def _demo_user(session: Session, role: RoleName) -> User:
-    """The demo account of a role (step 1): the record's author in the audit log."""
+    """The demo account of a role (step 1): the author in the audit log."""
     email = next(email for _, email, user_role in DEMO_USERS if user_role == role)
     return session.scalars(select(User).where(User.email == email)).one()
 
 
+def _by_name(session: Session, model, column, name: str):
+    """One row by name, or None."""
+    return session.scalars(select(model).where(column == name)).first()
+
+
+def _category(session: Session, name: str) -> Category:
+    """A category with this name; created through Lina's service if it is missing."""
+    found = _by_name(session, Category, Category.category_name, name)
+    if found is not None:
+        return found
+    return inventory_service.create_category(session, CategoryCreate(category_name=name))
+
+
+# --- Steps --------------------------------------------------------------------------------------
+
+
+def _users_and_categories(session: Session, demo_password: str) -> None:
+    seed_demo_data(session, demo_password)
+
+
+def _products(session: Session, _demo_password: str) -> None:
+    """data.PRODUCTS with their starting stock (FR-06, FR-08).
+
+    The first stock entry comes with the product (Lina's `initial_qty`), the rest through
+    `create_stock_movement` - the same way the Depo Sorumlusu would do it.
+    """
+    depo = _demo_user(session, RoleName.DEPO_SORUMLUSU)
+    created_equipment_ids: list[int] = []
+    for product in data.PRODUCTS:
+        if _by_name(session, Equipment, Equipment.name, product.name) is not None:
+            continue
+        category = _category(session, product.category)
+        created = inventory_service.create_equipment(
+            session,
+            depo,
+            EquipmentCreate(
+                name=product.name,
+                category_id=category.category_id,
+                track_type="SERINO" if product.serial else "SAYIMLI",
+                serial_no=f"STETS-{product.name[:3].upper()}-001" if product.serial else None,
+                unit=product.unit,
+                min_stock=product.min_stock,
+                initial_qty=None if product.empty else product.quantity,
+            ),
+        )
+        created_equipment_ids.append(created["equipment_id"])
+
+
 def _persons(session: Session, _demo_password: str) -> None:
-    """data.PERSONS, created by the Depo Sorumlusu; names that already exist are skipped."""
+    """data.PERSONS, created by the Depo Sorumlusu."""
     depo = _demo_user(session, RoleName.DEPO_SORUMLUSU)
     existing = set(session.scalars(select(Person.full_name)))
     for person in data.PERSONS:
         if person.full_name not in existing:
-            assignments_service.create_person(session, depo, PersonCreate(**asdict(person)))
+            assignments_service.create_person(session, depo, PersonCreate(**vars(person)))
 
 
 def _facilities(session: Session, _demo_password: str) -> None:
-    """data.FACILITIES, defined by the Yönetici (BR-17); names that already exist are skipped."""
+    """data.FACILITIES, defined by the Yönetici (BR-17)."""
     yonetici = _demo_user(session, RoleName.YONETICI)
     existing = set(session.scalars(select(Facility.name)))
     for facility in data.FACILITIES:
         if facility.name not in existing:
-            facilities_service.create_facility(
-                session, yonetici, FacilityCreate(**asdict(facility))
+            facilities_service.create_facility(session, yonetici, FacilityCreate(**vars(facility)))
+
+
+def _plans_and_records(session: Session, _demo_password: str) -> None:
+    """data.PLANS and data.RECORDS (FR-27, FR-28, FR-29).
+
+    A plan gets its last date in the past, so its next date lies in the past (the late one) or in
+    the next days (the due-soon one). The records are already done, so the history has entries.
+    """
+    teknik = _demo_user(session, RoleName.TEKNIK_PERSONEL)
+    today = today_local()
+    for plan in data.PLANS:
+        facility = _by_name(session, Facility, Facility.name, plan.facility)
+        if facility is None:
+            continue
+        existing = session.scalars(
+            select(MaintenancePlan).where(
+                MaintenancePlan.facility_id == facility.facility_id,
+                MaintenancePlan.maintenance_type == plan.maintenance_type,
             )
+        ).first()
+        if existing is not None:
+            continue
+        last_date = today - timedelta(days=plan.last_done_days_ago)
+        maintenance_service.create_plan(
+            session,
+            teknik,
+            MaintenancePlanCreate(
+                facility_id=facility.facility_id,
+                maintenance_type=plan.maintenance_type,
+                period_days=plan.period_days,
+                last_date=last_date,
+            ),
+        )
+    for facility_name, maintenance_type, days_ago, notes in data.RECORDS:
+        facility = _by_name(session, Facility, Facility.name, facility_name)
+        if facility is None:
+            continue
+        if (
+            session.scalar(
+                select(func.count())
+                .select_from(MaintenanceRecord)
+                .where(
+                    MaintenanceRecord.facility_id == facility.facility_id,
+                    MaintenanceRecord.maintenance_type == maintenance_type,
+                    MaintenanceRecord.notes == notes,
+                )
+            )
+            or 0
+        ):
+            continue
+        maintenance_service.create_record(
+            session,
+            teknik,
+            MaintenanceRecordCreate(
+                facility_id=facility.facility_id,
+                maintenance_type=maintenance_type,
+                maintenance_date=today - timedelta(days=days_ago),
+                notes=notes,
+                duration_min=45,
+            ),
+        )
+
+
+def _loans(session: Session, _demo_password: str) -> None:
+    """data.LOANS: every assignment, open or to be closed (FR-17, FR-18).
+
+    The issue date lies in the past, so one of the open ones is already late; the daily job marks
+    it GECIKMIS (FR-21). The closed ones are finished by the returns step.
+    """
+    depo = _demo_user(session, RoleName.DEPO_SORUMLUSU)
+    today = today_local()
+    for loan in data.LOANS:
+        person = _by_name(session, Person, Person.full_name, loan.person)
+        equipment = _by_name(session, Equipment, Equipment.name, loan.product)
+        if person is None or equipment is None:
+            continue
+        if session.scalars(
+            select(Assignment.assignment_id).where(
+                Assignment.person_id == person.person_id,
+                Assignment.equipment_id == equipment.equipment_id,
+            )
+        ).first():
+            continue
+        assignments_service.create_assignment(
+            session,
+            depo,
+            AssignmentCreate(
+                person_id=person.person_id,
+                equipment_id=equipment.equipment_id,
+                quantity=loan.quantity,
+                issue_date=today - timedelta(days=loan.issued_days_ago),
+                due_date=today + timedelta(days=loan.due_in_days),
+            ),
+        )
+
+
+def _returns(session: Session, _demo_password: str) -> None:
+    """The closed assignments: one Sağlam, one Hasarlı (opens a fault), one Kayıp (FR-19, FR-20).
+
+    The return date is in the past and after the issue date (BR-08).
+    """
+    depo = _demo_user(session, RoleName.DEPO_SORUMLUSU)
+    today = today_local()
+    for loan in data.LOANS:
+        if loan.returned_after_days is None or loan.return_condition is None:
+            continue
+        person = _by_name(session, Person, Person.full_name, loan.person)
+        equipment = _by_name(session, Equipment, Equipment.name, loan.product)
+        if person is None or equipment is None:
+            continue
+        assignment = session.scalars(
+            select(Assignment).where(
+                Assignment.person_id == person.person_id,
+                Assignment.equipment_id == equipment.equipment_id,
+            )
+        ).first()
+        if assignment is None:
+            continue
+        if session.scalars(
+            select(AssignmentReturn.return_id).where(
+                AssignmentReturn.assignment_id == assignment.assignment_id
+            )
+        ).first():
+            continue
+        assignments_service.create_return(
+            session,
+            depo,
+            assignment.assignment_id,
+            AssignmentReturnCreate(
+                quantity=loan.quantity,
+                return_condition=loan.return_condition,
+                return_date=today - timedelta(days=loan.issued_days_ago - loan.returned_after_days),
+                fault_description=loan.fault_description or None,
+                severity=loan.severity,
+                note="Demo verisi",
+            ),
+        )
+
+
+def _faults(session: Session, _demo_password: str) -> None:
+    """One warehouse fault still in repair, one already fixed (FR-33, FR-34, FR-36).
+
+    The fault moves the units to the faulty stock; the fixed one has already been repaired, so its
+    units are usable again.
+    """
+    teknik = _demo_user(session, RoleName.TEKNIK_PERSONEL)
+    for product_name, quantity, description, severity, status in data.FAULTS:
+        equipment = _by_name(session, Equipment, Equipment.name, product_name)
+        if equipment is None:
+            continue
+        if (
+            session.scalar(
+                select(func.count())
+                .select_from(FaultReport)
+                .where(
+                    FaultReport.equipment_id == equipment.equipment_id,
+                    FaultReport.description == description,
+                )
+            )
+            or 0
+        ):
+            continue
+        created = faults_service.report_fault(
+            session,
+            teknik,
+            FaultCreate(
+                equipment_id=equipment.equipment_id,
+                description=description,
+                severity=severity,
+                affected_qty=quantity,
+            ),
+        )
+        fault_id = created["fault_id"]
+        # The status flow is one step at a time (FR-34): ACIK → INCELEMEDE → ONARIMDA → COZULDU.
+        # Walk up to and including the wanted status.
+        for step in ("INCELEMEDE", "ONARIMDA", "COZULDU"):
+            faults_service.change_status(session, teknik, fault_id, FaultTransition(to_status=step))
+            if step == status:
+                break
+
+
+def _alerts(session: Session, _demo_password: str) -> None:
+    """The daily jobs: the overdue assignment and the maintenance plans (FR-21, FR-30).
+
+    They run in the real application at every start; here they are called once so the demo data
+    has its warnings right away.
+    """
+    assignments_jobs.mark_overdue(session)
+    facilities_jobs.check_maintenance_due(session)
+    session.commit()
 
 
 # The order matters: later steps use what earlier ones created. Data: app/demo/data.py.
 STEPS: tuple[Step, ...] = (
     Step("Kullanıcılar (rol başına bir demo hesabı) ve kategoriler", (), _users_and_categories),
-    Step("Ürünler ve başlangıç stoku (data.PRODUCTS)", ("L2", "L3", "L4"), None),
+    Step("Ürünler ve başlangıç stoku (data.PRODUCTS)", ("L2", "L3", "L4"), _products),
     Step("Kişiler (data.PERSONS)", ("H1",), _persons),
     Step("Sahalar (data.FACILITIES)", ("F1",), _facilities),
-    Step("Bakım planları ve son bakım kayıtları (data.PLANS)", ("F2", "F3"), None),
-    Step("Zimmetler (data.LOANS)", ("L7", "H2"), None),
-    Step("İadeler: Sağlam, Hasarlı (arıza açar), Kayıp", ("H3", "F0", "F5"), None),
-    Step("Depoda arıza ve onarım; bir saha arızası", ("F5", "F6"), None),
-    Step("Gecikme ve bakım uyarıları (günlük işler)", ("H4", "F4"), None),
+    Step(
+        "Bakım planları ve bakım kayıtları (data.PLANS, data.RECORDS)",
+        ("F2", "F3"),
+        _plans_and_records,
+    ),
+    Step("Zimmetler (data.LOANS)", ("L7", "H2"), _loans),
+    Step("İadeler: Sağlam, Hasarlı (arıza açar), Kayıp", ("H3", "F0", "F5"), _returns),
+    Step("Depoda arıza ve onarım", ("F5", "F6"), _faults),
+    Step("Gecikme ve bakım uyarıları (günlük işler)", ("H4", "F4"), _alerts),
 )
 
 
@@ -106,6 +364,16 @@ def report(steps: tuple[Step, ...] = STEPS) -> list[str]:
 def database_is_empty(session: Session) -> bool:
     """No product yet: the presentation data is loaded once, into a fresh database."""
     return (session.scalar(select(func.count()).select_from(Equipment)) or 0) == 0
+
+
+def demo_data_loaded(session: Session) -> bool:
+    """True when this database already holds the demo data (the products of data.PRODUCTS).
+
+    A second run then does nothing: every step skips what already exists. This is what makes the
+    command safe to run again - no duplicate products, no duplicate stock movements.
+    """
+    names = set(session.scalars(select(Equipment.name)))
+    return {product.name for product in data.PRODUCTS} <= names
 
 
 def run(session: Session, demo_password: str, steps: tuple[Step, ...] = STEPS) -> list[str]:
@@ -130,8 +398,16 @@ def main(argv: list[str]) -> int:
         print(f"Demo verisi yüklenmedi: {error}")
         return 1
     with get_sessionmaker()() as session:
+        if demo_data_loaded(session):
+            print("Demo verisi zaten yüklü; yeni bir şey eklenmedi.")
+            run(session, demo_password)  # every step skips what exists
+            print(f"\n{len(STEPS)}/{len(STEPS)} adım hazır, veri zaten var.")
+            return 0
         if not database_is_empty(session):
-            print("Demo verisi yüklenmedi: veritabanında ürün var (boş bir veritabanı gerekir).")
+            print(
+                "Demo verisi yüklenmedi: veritabanında başka ürünler var. "
+                "Temiz bir veritabanı gerekir (bkz. README)."
+            )
             return 1
         done = run(session, demo_password)
     print(f"\n{len(done)}/{len(STEPS)} adım yüklendi.")

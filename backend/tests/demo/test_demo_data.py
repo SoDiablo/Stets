@@ -1,16 +1,23 @@
-"""K3 (#30) structure: steps, readiness report, guards and the fictional data set. Owner: Kusai."""
+"""K3 (#30): the demo data set - steps, counts, idempotency, dashboard numbers.
+
+Owner: Kusai. The demo data is loaded through the members' services, so the tests check what the
+application would show: the rows of every table, the audit authors and the dashboard numbers.
+"""
 
 from types import SimpleNamespace
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.models import AuditLog, User
+from app.core.models import Alert, AlertType, AuditLog, User
 from app.demo import __main__ as demo
 from app.demo import data
 from app.demo.readiness import DELIVERABLES
-from app.modules.assignments.models import Person
+from app.modules.assignments.models import Assignment, AssignmentReturn, Person
 from app.modules.facilities.facilities.models import Facility
+from app.modules.facilities.faults.models import FaultReport, FaultStatus
+from app.modules.facilities.maintenance.models import MaintenancePlan, MaintenanceRecord
+from app.modules.inventory.models import Equipment, StockMovement
 from app.seed import CATEGORY_NAMES, DEMO_USERS
 from tests.factories import make_equipment
 
@@ -37,53 +44,163 @@ def test_every_step_needs_known_deliverables():
         assert all(key in DELIVERABLES for key in step.needs), step.title
 
 
-def test_run_loads_only_the_ready_steps(db_session: Session):
-    done = demo.run(db_session, "Demo-Parola-2026")
-
-    ready = [step.title for step in demo.STEPS if step.status()[0] == demo.READY]
-    assert done == ready
-    emails = set(db_session.scalars(select(User.email)))
-    assert {email for _, email, _ in DEMO_USERS} <= emails
+def test_every_step_is_ready_now():
+    """With L1-L7, H1-H5 and F0-F6 merged, no step waits for anyone."""
+    for step in demo.STEPS:
+        assert step.status()[0] == demo.READY, (step.title, step.status())
 
 
-def test_persons_and_facilities_are_loaded_like_a_user_would(db_session: Session):
-    demo.run(db_session, "Demo-Parola-2026")
+# --- The run -----------------------------------------------------------------------------------
 
-    persons = db_session.scalars(select(Person).order_by(Person.person_id)).all()
-    assert [(p.full_name, p.person_type.value, p.team_unit) for p in persons] == [
-        (p.full_name, p.person_type, p.team_unit) for p in data.PERSONS
-    ]
-    facilities = db_session.scalars(select(Facility).order_by(Facility.facility_id)).all()
-    assert [(f.name, f.facility_type, f.surface_type, f.capacity) for f in facilities] == [
-        (f.name, f.facility_type, f.surface_type, f.capacity) for f in data.FACILITIES
-    ]
-    # Written by the role that may do it (H1: Depo Sorumlusu, BR-17: Yönetici).
-    authors = db_session.execute(
-        select(AuditLog.action, User.email, func.count())
-        .join(User, User.user_id == AuditLog.user_id)
-        .group_by(AuditLog.action, User.email)
-    ).all()
-    assert {tuple(row) for row in authors} == {
-        ("PERSON_CREATED", "depo@stets.local", len(data.PERSONS)),
-        ("FACILITY_CREATED", "yonetici@stets.local", len(data.FACILITIES)),
+
+def counts(session: Session) -> dict[str, int]:
+    return {
+        "users": session.scalar(select(func.count()).select_from(User)) or 0,
+        "equipment": session.scalar(select(func.count()).select_from(Equipment)) or 0,
+        "movements": session.scalar(select(func.count()).select_from(StockMovement)) or 0,
+        "persons": session.scalar(select(func.count()).select_from(Person)) or 0,
+        "assignments": session.scalar(select(func.count()).select_from(Assignment)) or 0,
+        "returns": session.scalar(select(func.count()).select_from(AssignmentReturn)) or 0,
+        "facilities": session.scalar(select(func.count()).select_from(Facility)) or 0,
+        "plans": session.scalar(select(func.count()).select_from(MaintenancePlan)) or 0,
+        "records": session.scalar(select(func.count()).select_from(MaintenanceRecord)) or 0,
+        "faults": session.scalar(select(func.count()).select_from(FaultReport)) or 0,
+        "alerts": session.scalar(select(func.count()).select_from(Alert)) or 0,
     }
 
 
-def test_running_again_adds_nothing(db_session: Session):
-    def counts() -> list[int]:
-        return [
-            db_session.scalar(select(func.count()).select_from(model)) or 0
-            for model in (User, Person, Facility, AuditLog)
-        ]
+def test_the_demo_data_is_loaded_like_a_user_would(db_session: Session):
+    demo.run(db_session, "Demo-Parola-2026")
+    got = counts(db_session)
+
+    assert got["users"] == 3  # one per role
+    assert got["equipment"] == len(data.PRODUCTS)
+    assert got["persons"] == len(data.PERSONS)
+    assert got["facilities"] == len(data.FACILITIES)
+    assert got["plans"] == len(data.PLANS)
+    assert got["records"] == len(data.RECORDS)
+    assert got["assignments"] == len(data.LOANS)
+    assert got["returns"] == sum(1 for loan in data.LOANS if loan.return_condition)
+    # two warehouse faults + one fault opened by the damaged return
+    assert got["faults"] == len(data.FAULTS) + 1
+
+    # the products the data set describes, with their kind and their minimum. The stock itself
+    # is checked against the movements in test_the_stock_figures_match_the_movements, because the
+    # usable stock depends on the assignments, the lost and the faulty units (D-04, D-20).
+    products = {e.name: e for e in db_session.scalars(select(Equipment))}
+    for product in data.PRODUCTS:
+        item = products[product.name]
+        assert item.min_stock == product.min_stock, product.name
+        assert item.track_type == ("SERINO" if product.serial else "SAYIMLI"), product.name
+        assert (item.serial_no is not None) == product.serial, product.name
+        assert item.stock_qty <= product.quantity, product.name
+    assert sum(1 for e in products.values() if e.serial_no) == 1
+    assert (
+        sum(1 for e in products.values() if e.stock_qty == 0) == 2
+    )  # the empty one and the serial unit
+
+
+def test_a_second_run_creates_nothing(db_session: Session):
+    demo.run(db_session, "Demo-Parola-2026")
+    first = counts(db_session)
 
     demo.run(db_session, "Demo-Parola-2026")
-    first = counts()
+
+    assert counts(db_session) == first
+
+
+def test_the_audit_rows_name_the_role_that_may_do_the_work(db_session: Session):
+    demo.run(db_session, "Demo-Parola-2026")
+    authors = {
+        (row[0], row[1])
+        for row in db_session.execute(
+            select(AuditLog.action, User.email).join(User, User.user_id == AuditLog.user_id)
+        ).all()
+    }
+
+    assert ("PERSON_CREATED", "depo@stets.local") in authors  # H1: Depo Sorumlusu
+    assert ("FACILITY_CREATED", "yonetici@stets.local") in authors  # BR-17: Yönetici
+    assert ("MAINTENANCE_PLAN_CREATED", "teknik@stets.local") in authors  # FR-27
+    assert ("ASSIGNMENT_CREATED", "depo@stets.local") in authors  # FR-17
+
+
+def test_the_dashboard_numbers_are_above_zero(db_session: Session):
+    """The dashboard must show real numbers on presentation day (FR-38)."""
+    from app.modules.assignments import service as assignments_service
+    from app.modules.facilities import stats as facilities_stats
+    from app.modules.inventory import service as inventory_service
+
     demo.run(db_session, "Demo-Parola-2026")
 
-    assert counts() == first
+    inventory = inventory_service.stats(db_session)
+    assignments = assignments_service.stats(db_session)
+    facilities = facilities_stats.stats(db_session)
+
+    assert inventory["total_products"] > 0
+    assert inventory["low_stock_products"] > 0  # one product at its minimum
+    assert assignments["active_assignments"] > 0
+    assert assignments["overdue_assignments"] > 0  # the late one, marked by the daily job
+    assert facilities["open_faults"] > 0
+    assert facilities["upcoming_maintenance"] > 0
+    assert facilities["overdue_maintenance"] > 0
 
 
-def test_a_database_with_products_is_not_empty(db_session: Session):
+def test_the_alerts_of_the_demo_data(db_session: Session):
+    demo.run(db_session, "Demo-Parola-2026")
+    by_type = {
+        row[0]: row[1]
+        for row in db_session.execute(
+            select(Alert.alert_type, func.count()).group_by(Alert.alert_type)
+        ).all()
+    }
+
+    assert by_type[AlertType.DUSUK_STOK] >= 1  # FR-12: the product at its minimum
+    assert by_type[AlertType.IADE_GECIKTI] == 1  # FR-21: the late assignment
+    assert by_type[AlertType.BAKIM_YAKLASIYOR] >= 1  # FR-30: the plan due soon
+    assert by_type[AlertType.BAKIM_GECIKTI] == 1  # FR-30: the late plan
+
+
+def test_the_assignments_have_the_expected_states(db_session: Session):
+    demo.run(db_session, "Demo-Parola-2026")
+    by_status = {
+        row[0]: row[1]
+        for row in db_session.execute(
+            select(Assignment.status, func.count()).group_by(Assignment.status)
+        ).all()
+    }
+
+    assert by_status["ACIK"] >= 2  # the open one and the one due tomorrow
+    assert by_status["GECIKMIS"] == 1  # the late one, marked by the daily job
+    assert by_status["KAPANDI"] == 3  # the Sağlam, the Hasarlı and the Kayıp one
+
+
+def test_the_faults_have_the_expected_states(db_session: Session):
+    demo.run(db_session, "Demo-Parola-2026")
+    by_status = {
+        row[0]: row[1]
+        for row in db_session.execute(
+            select(FaultReport.status, func.count()).group_by(FaultReport.status)
+        ).all()
+    }
+
+    assert by_status[FaultStatus.ACIK] == 1  # the fault of the damaged return
+    assert by_status[FaultStatus.ONARIMDA] == 1  # still in repair
+    assert by_status[FaultStatus.COZULDU] == 1  # already fixed, stock restored
+
+
+def test_the_stock_figures_match_the_movements(db_session: Session):
+    from tests.integration.stock_consistency import stock_mismatches
+
+    demo.run(db_session, "Demo-Parola-2026")
+    equipment_ids = list(db_session.scalars(select(Equipment.equipment_id)))
+
+    assert stock_mismatches(db_session, equipment_ids) == []
+
+
+# --- Guards -------------------------------------------------------------------------------------
+
+
+def test_a_database_with_other_products_is_not_empty(db_session: Session):
     assert demo.database_is_empty(db_session)
     make_equipment(db_session)
     assert not demo.database_is_empty(db_session)
@@ -105,7 +222,7 @@ def test_check_only_prints(monkeypatch, capsys):
     assert "Kullanıcılar" in capsys.readouterr().out
 
 
-# --- The data set ---------------------------------------------------------------------------
+# --- The data set -------------------------------------------------------------------------------
 
 
 def all_names() -> list[str]:
@@ -130,6 +247,7 @@ def test_references_inside_the_data_set_exist():
 
     assert {p.category for p in data.PRODUCTS} <= set(CATEGORY_NAMES)
     assert {plan.facility for plan in data.PLANS} <= facilities
+    assert {r[0] for r in data.RECORDS} <= facilities
     for loan in data.LOANS:
         assert loan.person in persons and loan.product in products
         assert 0 < loan.quantity <= products[loan.product].quantity
@@ -139,7 +257,11 @@ def test_references_inside_the_data_set_exist():
 def test_the_presentation_shows_every_dashboard_state():
     """Low stock, an overdue return, upcoming and overdue maintenance are all visible."""
     assert any(p.quantity <= p.min_stock for p in data.PRODUCTS)
+    assert any(p.quantity == 0 for p in data.PRODUCTS)
+    assert any(p.serial for p in data.PRODUCTS)
     assert any(loan.due_in_days < 0 for loan in data.LOANS)
     due_in = [plan.period_days - plan.last_done_days_ago for plan in data.PLANS]
     assert any(0 <= days <= 3 for days in due_in)
     assert any(days < 0 for days in due_in)
+    assert {loan.return_condition for loan in data.LOANS} >= {"SAGLAM", "HASARLI", "KAYIP"}
+    assert {status for *_, status in data.FAULTS} >= {"ONARIMDA", "COZULDU"}
