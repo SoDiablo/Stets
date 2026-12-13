@@ -16,11 +16,12 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.core import audit
+from app.core import alerts, audit
 from app.core.audit import AuditAction
 from app.core.errors import BusinessRuleError, NotFoundError
-from app.core.models import User
+from app.core.models import AlertType, User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
+from app.core.time import today_local
 from app.modules.assignments import repository
 from app.modules.assignments.models import (
     Assignment,
@@ -37,6 +38,38 @@ from app.modules.assignments.schemas import (
 )
 
 PERSON_NOT_FOUND = "Kişi bulunamadı."
+
+
+def _equipment_field(equipment: object, name: str) -> Any:
+    if hasattr(equipment, name):
+        return getattr(equipment, name)
+    return equipment._mapping[name]  # type: ignore[attr-defined]
+
+
+def _assignment_view(
+    assignment: Assignment, person: Person, equipment, issued_by: User
+) -> dict[str, Any]:
+    open_qty = assignment.quantity - assignment.returned_qty
+    return {
+        "assignment_id": assignment.assignment_id,
+        "person": {"person_id": person.person_id, "full_name": person.full_name},
+        "equipment": {
+            "equipment_id": _equipment_field(equipment, "equipment_id"),
+            "name": _equipment_field(equipment, "name"),
+            "serial_no": _equipment_field(equipment, "serial_no"),
+        },
+        "issued_by": {"user_id": issued_by.user_id, "full_name": issued_by.full_name},
+        "quantity": assignment.quantity,
+        "returned_qty": assignment.returned_qty,
+        "open_qty": open_qty,
+        "issue_date": assignment.issue_date,
+        "due_date": assignment.due_date,
+        "return_date": assignment.return_date,
+        "return_condition": assignment.return_condition,
+        "status": assignment.status,
+        "is_overdue": assignment.status == AssignmentStatus.GECIKMIS
+        or (assignment.status == AssignmentStatus.ACIK and assignment.due_date < today_local()),
+    }
 
 
 def list_persons(
@@ -57,6 +90,19 @@ def list_persons(
         default="full_name",
     ).order_by(Person.person_id)
     return paginate(session, statement, params)
+
+
+def get_person_assignments(session: Session, person_id: int) -> dict[str, Any]:
+    person = repository.get_person(session, person_id)
+    if person is None:
+        raise NotFoundError(PERSON_NOT_FOUND)
+    rows = repository.assignment_rows(session, person_id=person_id)
+    assignments = []
+    for row in rows:
+        item = _assignment_view(*row)
+        item["returns"] = repository.assignment_returns(session, row[0].assignment_id)
+        assignments.append(item)
+    return {"person": person, "assignments": assignments}
 
 
 def _person_or_404(session: Session, person_id: int) -> Person:
@@ -119,7 +165,7 @@ def create_assignment(session: Session, actor: User, data: AssignmentCreate) -> 
         from app.core.errors import BusinessRuleError
 
         raise BusinessRuleError("FR-16", "Pasif kişi yeni zimmet alamaz.")
-    issue_date = data.issue_date or date.today()
+    issue_date = data.issue_date or today_local()
     due_date = data.due_date or issue_date + timedelta(days=30)
     if due_date < issue_date:
         from app.core.errors import BusinessRuleError
@@ -152,12 +198,48 @@ def create_assignment(session: Session, actor: User, data: AssignmentCreate) -> 
         {"quantity": data.quantity},
     )
     session.commit()
-    return assignment
+    row = repository.assignment_rows(session, assignment_id=assignment.assignment_id)[0]
+    return _assignment_view(*row)
 
 
-def list_assignments(session: Session, params: PageParams, status=None) -> Page[Any]:
-    statement = repository.assignments_query(status=status).order_by(Assignment.issue_date.desc())
-    return paginate(session, statement, params)
+def list_assignments(
+    session: Session,
+    params: PageParams,
+    *,
+    status=None,
+    person_id: int | None = None,
+    equipment_id: int | None = None,
+    overdue_only: bool = False,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> Page[Any]:
+    rows = repository.assignment_rows(
+        session,
+        status=status,
+        person_id=person_id,
+        equipment_id=equipment_id,
+        overdue_only=overdue_only,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    items = [_assignment_view(*row) for row in rows]
+    start = params.offset
+    return Page(
+        items=items[start : start + params.page_size],
+        total=len(items),
+        page=params.page,
+        page_size=params.page_size,
+    )
+
+
+def get_assignment(session: Session, assignment_id: int) -> dict[str, Any]:
+    rows = repository.assignment_rows(session, assignment_id=assignment_id)
+    if not rows:
+        raise NotFoundError("Zimmet bulunamadı.")
+    assignment, person, equipment, issued_by = rows[0]
+    result = _assignment_view(assignment, person, equipment, issued_by)
+    result["returns"] = repository.assignment_returns(session, assignment_id)
+    return result
 
 
 def stats(session: Session) -> dict[str, int]:
@@ -187,6 +269,11 @@ def create_return(
     open_qty = assignment.quantity - assignment.returned_qty
     if data.quantity > open_qty:
         raise BusinessRuleError("BR-07", "İade miktarı açık zimmet miktarını aşamaz.")
+    return_date = data.return_date or today_local()
+    if return_date < assignment.issue_date or return_date > today_local():
+        raise BusinessRuleError(
+            "BR-08", "İade tarihi zimmet tarihinden önce veya bugünden sonra olamaz."
+        )
 
     fault_id = None
     if data.return_condition is ReturnCondition.SAGLAM:
@@ -208,7 +295,6 @@ def create_return(
             data.severity,
         )
 
-    return_date = data.return_date or date.today()
     item = repository.add_assignment_return(
         session,
         AssignmentReturn(
@@ -226,6 +312,11 @@ def create_return(
     assignment.return_condition = data.return_condition
     if assignment.returned_qty == assignment.quantity:
         assignment.status = AssignmentStatus.KAPANDI
+        alerts.resolve_alerts(
+            session,
+            AlertType.IADE_GECIKTI,
+            assignment_id=assignment.assignment_id,
+        )
     audit.log(
         session,
         actor.user_id,

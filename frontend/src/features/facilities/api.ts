@@ -67,10 +67,15 @@ export const facilityKeys = {
 }
 
 export const facilitiesApi = {
-  list: ({ q, status, availableOnly, page }: FacilityFilters, signal?: AbortSignal) =>
+  /** `pageSize` up to 100 (P-06) for selects that list every facility. */
+  list: (
+    { q, status, availableOnly, page }: FacilityFilters,
+    signal?: AbortSignal,
+    pageSize = PAGE_SIZE,
+  ) =>
     api.get<Page<Facility>>(
       '/facilities',
-      { q, status, available_only: availableOnly || undefined, page, page_size: PAGE_SIZE },
+      { q, status, available_only: availableOnly || undefined, page, page_size: pageSize },
       { signal },
     ),
   get: (id: number, signal?: AbortSignal) =>
