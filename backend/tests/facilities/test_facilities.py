@@ -132,6 +132,43 @@ def test_invalid_facility_is_rejected(yonetici_client: ApiClient, change_fields,
     assert field in response.json()["error"]["details"]["fields"]
 
 
+# --- #51: a capacity that does not fit the INT column is a 400, not a 500 -----------------------
+
+INT_MAX = 2_147_483_647  # facilities.capacity is a MySQL INT
+
+
+@pytest.mark.parametrize("capacity", [99_999_999_999, INT_MAX + 1])
+def test_too_large_capacity_is_400_on_create(
+    capacity: int, yonetici_client: ApiClient, db_session: Session
+):
+    response = yonetici_client.post(URL, json={**NEW_FIELD, "capacity": capacity})
+
+    assert response.status_code == 400, response.text
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert "capacity" in response.json()["error"]["details"]["fields"]
+    assert db_session.scalar(select(Facility).where(Facility.name == NEW_FIELD["name"])) is None
+
+
+def test_too_large_capacity_is_400_on_edit(yonetici_client: ApiClient, db_session: Session):
+    facility = make_facility(db_session, capacity=22)
+
+    response = yonetici_client.patch(
+        f"{URL}/{facility.facility_id}", json={"capacity": 99_999_999_999}
+    )
+
+    assert response.status_code == 400, response.text
+    assert "capacity" in response.json()["error"]["details"]["fields"]
+    db_session.refresh(facility)
+    assert facility.capacity == 22
+
+
+def test_the_largest_storable_capacity_is_accepted(yonetici_client: ApiClient):
+    response = yonetici_client.post(URL, json={**NEW_FIELD, "capacity": INT_MAX})
+
+    assert response.status_code == 201, response.text
+    assert response.json()["capacity"] == INT_MAX
+
+
 def test_yonetici_edits_only_the_fields_sent(yonetici_client: ApiClient, db_session: Session):
     facility = make_facility(db_session, name="Yan Saha", capacity=14, location="Güney")
 

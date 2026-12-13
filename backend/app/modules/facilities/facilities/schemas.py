@@ -39,8 +39,12 @@ Name = Annotated[str, Field(min_length=1, max_length=120), AfterValidator(_requi
 FacilityType = Annotated[str, Field(min_length=1, max_length=60), AfterValidator(_required_text)]
 SurfaceType = Annotated[str | None, Field(max_length=60), AfterValidator(_optional_text)]
 Location = Annotated[str | None, Field(max_length=190), AfterValidator(_optional_text)]
-# capacity > 0 (FR-23; database CHECK capacity_positive).
-Capacity = Annotated[int | None, Field(gt=0)]
+# Largest value of the MySQL INT column (facilities.capacity). Anything bigger cannot be stored;
+# without this limit it reached the database and ended in a 500 (#51).
+MYSQL_INT_MAX = 2_147_483_647
+
+# capacity > 0 (FR-23; database CHECK capacity_positive) and storable in the INT column (#51).
+Capacity = Annotated[int | None, Field(gt=0, le=MYSQL_INT_MAX)]
 Reason = Annotated[str, Field(min_length=1, max_length=500), AfterValidator(_reason)]
 
 
