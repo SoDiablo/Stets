@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from app.core import alerts
 from app.core.models import Alert, AlertStatus, AlertType, RoleName
-from app.core.time import frozen_time
+from app.core.time import frozen_time, today_local
 from app.modules.assignments import service
 from app.modules.assignments.jobs import mark_overdue
 from app.modules.assignments.models import AssignmentStatus, ReturnCondition
@@ -14,6 +14,10 @@ from tests.factories import (
     make_person,
     make_user,
 )
+
+# The CI runner's clock is UTC; from 21:00 UTC the Istanbul date (the app's "today") is one day
+# ahead, so date.today() must not be used for expected dates in these tests.
+NEXT_DAY_IN_ISTANBUL = datetime(2026, 12, 13, 21, 30, tzinfo=UTC)
 
 
 def _inventory_stubs(monkeypatch):
@@ -34,13 +38,21 @@ def test_assignment_defaults_due_date_and_calls_inventory(depo_client, db_sessio
     _inventory_stubs(monkeypatch)
     person = make_person(db_session)
     equipment = make_equipment(db_session)
-    response = depo_client.post(
-        "/api/v1/assignments",
-        json={"person_id": person.person_id, "equipment_id": equipment.equipment_id, "quantity": 2},
-    )
+    # 21:30 UTC is already the next day in Istanbul; "today" is the Istanbul date (today_local).
+    with frozen_time(NEXT_DAY_IN_ISTANBUL):
+        today = today_local()
+        response = depo_client.post(
+            "/api/v1/assignments",
+            json={
+                "person_id": person.person_id,
+                "equipment_id": equipment.equipment_id,
+                "quantity": 2,
+            },
+        )
+    assert today == date(2026, 12, 14)
     assert response.status_code == 201
     body = response.json()
-    assert body["due_date"] == (date.today() + timedelta(days=30)).isoformat()
+    assert body["due_date"] == (today + timedelta(days=30)).isoformat()
     assert body["status"] == AssignmentStatus.ACIK
 
 
@@ -144,32 +156,35 @@ def test_person_name_cannot_be_only_whitespace(depo_client):
 
 
 def test_return_date_must_be_between_issue_date_and_today(db_session, monkeypatch):
-    actor = make_user(db_session, RoleName.DEPO_SORUMLUSU)
-    assignment = make_assignment(
-        db_session, issued_by=actor, issue_date=date.today() - timedelta(days=2)
-    )
-    from app.modules.inventory import service as inventory_service
+    # 21:30 UTC is already the next day in Istanbul; "today" is the Istanbul date (today_local).
+    with frozen_time(NEXT_DAY_IN_ISTANBUL):
+        today = today_local()
+        actor = make_user(db_session, RoleName.DEPO_SORUMLUSU)
+        assignment = make_assignment(
+            db_session, issued_by=actor, issue_date=today - timedelta(days=2)
+        )
+        from app.modules.inventory import service as inventory_service
 
-    monkeypatch.setattr(inventory_service, "receive_return", lambda *args: None, raising=False)
-    for return_date in (
-        assignment.issue_date - timedelta(days=1),
-        date.today() + timedelta(days=1),
-    ):
-        try:
-            service.create_return(
-                db_session,
-                actor,
-                assignment.assignment_id,
-                AssignmentReturnCreate(
-                    quantity=1,
-                    return_condition=ReturnCondition.SAGLAM,
-                    return_date=return_date,
-                ),
-            )
-        except Exception as error:
-            assert getattr(error, "rule", None) == "BR-08"
-        else:
-            raise AssertionError("expected BR-08")
+        monkeypatch.setattr(inventory_service, "receive_return", lambda *args: None, raising=False)
+        for return_date in (
+            assignment.issue_date - timedelta(days=1),
+            today + timedelta(days=1),
+        ):
+            try:
+                service.create_return(
+                    db_session,
+                    actor,
+                    assignment.assignment_id,
+                    AssignmentReturnCreate(
+                        quantity=1,
+                        return_condition=ReturnCondition.SAGLAM,
+                        return_date=return_date,
+                    ),
+                )
+            except Exception as error:
+                assert getattr(error, "rule", None) == "BR-08"
+            else:
+                raise AssertionError("expected BR-08")
 
 
 def test_assignment_list_uses_contract_shape_and_filters(depo_client, db_session):
