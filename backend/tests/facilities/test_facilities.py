@@ -467,3 +467,126 @@ def test_rejected_reopening_leaves_no_trace(teknik_client: ApiClient, db_session
     assert db_session.get(Facility, facility.facility_id).status == FacilityStatus.ARIZALI
     assert history_rows(db_session, facility.facility_id) == []
     assert audit_rows(db_session, "FACILITY_STATUS_CHANGED", facility.facility_id) == []
+
+
+# --- BR-12 on every change to ACIK, whatever the current status (#50) --------------------------
+
+
+def statuses(session: Session, facility_id: int) -> list[FacilityStatus]:
+    return [row.new_status for row in history_rows(session, facility_id)]
+
+
+def test_br_12_maintenance_bypass_via_kapali_is_blocked(
+    teknik_client: ApiClient, db_session: Session
+):
+    """#50: BAKIMDA → KAPALI → ACIK without a maintenance record is refused."""
+    facility = make_facility(db_session)
+    today = today_local()
+    # A record from before the maintenance started does not count.
+    make_maintenance_record(db_session, facility, maintenance_date=today - timedelta(days=1))
+    assert change(teknik_client, facility.facility_id, "BAKIMDA", "Çim ekimi").status_code == 200
+    assert change(teknik_client, facility.facility_id, "KAPALI", "Kış dönemi").status_code == 200
+
+    blocked = change(teknik_client, facility.facility_id, "ACIK", "Sezon açılışı")
+
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["rule"] == "BR-12"
+    assert blocked.json()["error"]["details"] == {"maintenance_since": today.isoformat()}
+    assert db_session.get(Facility, facility.facility_id).status == FacilityStatus.KAPALI
+    assert statuses(db_session, facility.facility_id) == [
+        FacilityStatus.BAKIMDA,
+        FacilityStatus.KAPALI,
+    ]
+
+
+def test_br_12_kapali_reopens_after_the_maintenance_record(
+    teknik_client: ApiClient, db_session: Session
+):
+    facility = make_facility(db_session)
+    assert change(teknik_client, facility.facility_id, "BAKIMDA", "Çim ekimi").status_code == 200
+    assert change(teknik_client, facility.facility_id, "KAPALI", "Kış dönemi").status_code == 200
+    make_maintenance_record(db_session, facility, maintenance_date=today_local())
+
+    reopened = change(teknik_client, facility.facility_id, "ACIK", "Sezon açılışı")
+
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["status"] == "ACIK"
+
+
+def test_br_12_fault_bypass_via_kapali_is_blocked(teknik_client: ApiClient, db_session: Session):
+    """#50: ARIZALI with an open fault → KAPALI → ACIK is refused."""
+    facility = make_facility(db_session)
+    assert change(teknik_client, facility.facility_id, "ARIZALI", "Direk kırık").status_code == 200
+    make_fault_report(db_session, facility_id=facility.facility_id)
+    assert change(teknik_client, facility.facility_id, "KAPALI", "Kış dönemi").status_code == 200
+
+    blocked = change(teknik_client, facility.facility_id, "ACIK", "Sezon açılışı")
+
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["rule"] == "BR-12"
+    assert blocked.json()["error"]["details"] == {"open_faults": 1}
+    assert db_session.get(Facility, facility.facility_id).status == FacilityStatus.KAPALI
+
+
+def test_br_12_kapali_reopens_after_the_fault_is_resolved(
+    teknik_client: ApiClient, db_session: Session
+):
+    facility = make_facility(db_session)
+    assert change(teknik_client, facility.facility_id, "ARIZALI", "Direk kırık").status_code == 200
+    fault = make_fault_report(db_session, facility_id=facility.facility_id)
+    assert change(teknik_client, facility.facility_id, "KAPALI", "Kış dönemi").status_code == 200
+
+    fault.status = FaultStatus.COZULDU
+    db_session.flush()
+    reopened = change(teknik_client, facility.facility_id, "ACIK", "Sezon açılışı")
+
+    assert reopened.status_code == 200, reopened.text
+
+
+def test_br_12_an_open_fault_blocks_reopening_from_bakimda(
+    teknik_client: ApiClient, db_session: Session
+):
+    """The fault rule now applies whatever the current status, e.g. BAKIMDA with a record."""
+    facility = make_facility(db_session)
+    assert change(teknik_client, facility.facility_id, "BAKIMDA", "Çim ekimi").status_code == 200
+    make_maintenance_record(db_session, facility, maintenance_date=today_local())
+    make_fault_report(db_session, facility_id=facility.facility_id)
+
+    blocked = change(teknik_client, facility.facility_id, "ACIK", "Bakım bitti")
+
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["details"] == {"open_faults": 1}
+
+
+def test_br_12_a_facility_never_in_maintenance_reopens_normally(
+    teknik_client: ApiClient, db_session: Session
+):
+    """Ordinary closing (e.g. winter) is not blocked: never BAKIMDA, no open fault."""
+    facility = make_facility(db_session)
+    make_fault_report(  # a resolved fault does not count
+        db_session, facility_id=facility.facility_id, status=FaultStatus.COZULDU
+    )
+    assert change(teknik_client, facility.facility_id, "KAPALI", "Kış dönemi").status_code == 200
+
+    reopened = change(teknik_client, facility.facility_id, "ACIK", "Sezon açılışı")
+
+    assert reopened.status_code == 200, reopened.text
+    assert statuses(db_session, facility.facility_id) == [
+        FacilityStatus.KAPALI,
+        FacilityStatus.ACIK,
+    ]
+
+
+def test_br_12_an_earlier_maintenance_cycle_does_not_block(
+    teknik_client: ApiClient, db_session: Session
+):
+    """Only the last entry into BAKIMDA counts: a finished cycle never blocks later reopening."""
+    facility = make_facility(db_session)
+    assert change(teknik_client, facility.facility_id, "BAKIMDA", "Çim ekimi").status_code == 200
+    make_maintenance_record(db_session, facility, maintenance_date=today_local())
+    assert change(teknik_client, facility.facility_id, "ACIK", "Bakım bitti").status_code == 200
+    assert change(teknik_client, facility.facility_id, "KAPALI", "Kış dönemi").status_code == 200
+
+    reopened = change(teknik_client, facility.facility_id, "ACIK", "Sezon açılışı")
+
+    assert reopened.status_code == 200, reopened.text
