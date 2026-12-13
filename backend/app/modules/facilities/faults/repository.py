@@ -1,7 +1,70 @@
 """Faults (reports, transitions, scrap, unusable equipment) — database access.
 
-Owner: Hilana (hilananassar). Filled by: M2-HIL-05 (reports, transitions), M2-HIL-06 (repair,
-scrap), M2-HIL-07 (unusable equipment).
+Owner: Hilana (hilananassar). Filled by: [F5] #21 (M2-HIL-05).
 
 Queries only, no business rules. Only this module's service.py imports it.
+No delete function exists: fault reports are kept (team policy P-04).
 """
+
+from typing import Any
+
+from sqlalchemy import Select, select
+from sqlalchemy.orm import Session
+
+from app.core.models import User
+from app.modules.facilities.facilities.models import Facility
+from app.modules.facilities.faults.models import FaultReport, FaultSeverity, FaultStatus
+
+SORT_FIELDS: dict[str, Any] = {
+    "reported_at": FaultReport.reported_at,
+    "severity": FaultReport.severity,
+    "status": FaultReport.status,
+}
+
+
+def faults_query(
+    *,
+    status: FaultStatus | None = None,
+    severity: FaultSeverity | None = None,
+    target: str | None = None,
+    facility_id: int | None = None,
+    equipment_id: int | None = None,
+) -> Select[Any]:
+    """Faults with the facility name (if any) and the reporter's name (without order)."""
+    statement = (
+        select(FaultReport, Facility.name, User.full_name)
+        .join(User, User.user_id == FaultReport.reported_by)
+        .outerjoin(Facility, Facility.facility_id == FaultReport.facility_id)
+    )
+    if status is not None:
+        statement = statement.where(FaultReport.status == status)
+    if severity is not None:
+        statement = statement.where(FaultReport.severity == severity)
+    if target == "EKIPMAN":
+        statement = statement.where(FaultReport.equipment_id.is_not(None))
+    elif target == "SAHA":
+        statement = statement.where(FaultReport.facility_id.is_not(None))
+    if facility_id is not None:
+        statement = statement.where(FaultReport.facility_id == facility_id)
+    if equipment_id is not None:
+        statement = statement.where(FaultReport.equipment_id == equipment_id)
+    return statement
+
+
+def get_fault(session: Session, fault_id: int, *, for_update: bool = False) -> FaultReport | None:
+    return session.get(FaultReport, fault_id, with_for_update=for_update)
+
+
+def get_facility(session: Session, facility_id: int) -> Facility | None:
+    return session.get(Facility, facility_id)
+
+
+def add_fault(session: Session, fault: FaultReport) -> FaultReport:
+    session.add(fault)
+    session.flush()
+    session.refresh(fault)
+    return fault
+
+
+def user_name(session: Session, user_id: int) -> str:
+    return session.scalar(select(User.full_name).where(User.user_id == user_id)) or ""
