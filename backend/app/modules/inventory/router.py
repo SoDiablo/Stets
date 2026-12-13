@@ -33,6 +33,7 @@ from app.modules.inventory.schemas import (
     StockMovementCreate,
     StockMovementOut,
     StockMovementResult,
+    StockState,
 )
 
 router = APIRouter(tags=["Stok Yönetimi"])
@@ -108,21 +109,35 @@ def update_category(
     response_model=Page[EquipmentOut],
     summary="Ürünleri listele",
     description=(
-        "Ürünler ada göre sıralı; duruma, kategoriye ve takip türüne göre süzülebilir (FR-06). "
-        "Stok bilgisi depodaki kullanılabilir miktardır; zimmetteki miktar bu listede yoktur."
+        "Ürün / Stok Listesi (FR-11). `q` ürün adında veya kategori adında arar; büyük/küçük "
+        "harf Türkçe kurallarla yok sayılır (ör. şort → Şort, istanbul → İstanbul). Kategoriye, "
+        "stok durumuna (YETERLI, DUSUK, TUKENDI), duruma ve takip türüne göre süzülür; süzgeçler "
+        "birlikte kullanılabilir. Sıralama: `name`, `category`, `stock_qty`, `min_stock`, "
+        "`faulty_qty`, `status` (azalan için başına `-`). Stok bilgisi depodaki kullanılabilir "
+        "miktardır; zimmetteki miktar bu listede yoktur."
     ),
     responses={400: {}, 401: {}, 403: {}},
 )
 def list_equipment(
-    status_filter: EquipmentStatus | None = Query(None, alias="status", description="Durum kodu."),
+    q: str | None = Query(None, max_length=120, description="Ürün veya kategori adında ara."),
     category_id: int | None = Query(None, gt=0, description="Kategori."),
+    stock_state: StockState | None = Query(None, description="YETERLI, DUSUK veya TUKENDI."),
+    status_filter: EquipmentStatus | None = Query(None, alias="status", description="Durum kodu."),
     track_type: TrackType | None = Query(None, description="SAYIMLI veya SERINO."),
+    sort: str | None = Query(None, description="Sıralama alanı, ör. `name`, `-stock_qty`."),
     page: PageParams = Depends(page_params),
     _user: User = Depends(equipment_readers),
     session: Session = Depends(get_db),
 ) -> Page[Any]:
     return service.list_equipment(
-        session, page, status=status_filter, category_id=category_id, track_type=track_type
+        session,
+        page,
+        q=q,
+        status=status_filter,
+        category_id=category_id,
+        track_type=track_type,
+        stock_state=stock_state,
+        sort=sort,
     )
 
 
