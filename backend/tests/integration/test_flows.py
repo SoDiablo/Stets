@@ -72,26 +72,28 @@ def rule_error(response, rule: str) -> None:
     assert response.json()["error"]["rule"] == rule, response.text
 
 
-def new_product(depo: ApiClient, name: str, quantity: int, min_stock: int = 2) -> dict:
-    """Category + counted product with an initial stock entry (FR-06, FR-07, FR-08)."""
+def new_product(
+    depo: ApiClient, name: str, quantity: int, min_stock: int = 2, serial: bool = False
+) -> dict:
+    """Category + product with an initial stock entry (FR-06, FR-07, FR-08).
+
+    `serial=True` → a SERINO unit: one piece, with its own serial number (BR-05, D-12).
+    """
     category = ok(
         depo.post(f"{API}/categories", json={"category_name": f"E2E Kategori {next(_numbers)}"}),
         201,
     )
-    return ok(
-        depo.post(
-            f"{API}/equipment",
-            json={
-                "name": name,
-                "category_id": category["category_id"],
-                "track_type": "SAYIMLI",
-                "unit": "adet",
-                "min_stock": min_stock,
-                "initial_qty": quantity,
-            },
-        ),
-        201,
-    )
+    body = {
+        "name": name,
+        "category_id": category["category_id"],
+        "track_type": "SERINO" if serial else "SAYIMLI",
+        "unit": "adet",
+        "min_stock": 0 if serial else min_stock,
+        "initial_qty": quantity,
+    }
+    if serial:
+        body["serial_no"] = f"E2E-{next(_numbers):06d}"
+    return ok(depo.post(f"{API}/equipment", json=body), 201)
 
 
 def product(api: ApiClient, equipment_id: int) -> dict:
@@ -171,6 +173,50 @@ def test_f1_assignment_takes_stock(depo_client: ApiClient, db_session: Session):
 
     rule_error(assign(depo_client, person, ball, 8), "BR-04")  # only 7 left
     assert product(depo_client, ball["equipment_id"])["stock_qty"] == 7
+    assert stock_mismatches(db_session, [ball["equipment_id"]]) == []
+
+
+def test_f1_over_stock_assignment_refused(depo_client: ApiClient, db_session: Session):
+    """More than the available stock is refused with BR-04, and nothing changes (FR-17, BR-04).
+
+    A serial-numbered item is a single unit: assigning 2 of it is refused with BR-05.
+    """
+    waits_for(*INVENTORY, *ASSIGNMENTS)
+    ball = new_product(depo_client, "E2E Voleybol Topu", quantity=5)
+    person = new_person(depo_client, "Selin Işık")
+
+    refused = assign(depo_client, person, ball, 6)  # 6 > 5
+
+    rule_error(refused, "BR-04")
+    assert product(depo_client, ball["equipment_id"])["stock_qty"] == 5
+    assert audited(db_session, "ASSIGNMENT_CREATED") == 0
+    assert stock_mismatches(db_session, [ball["equipment_id"]]) == []
+
+    serial = new_product(depo_client, "E2E Kaleci Eldiveni", quantity=1, serial=True)
+    rule_error(assign(depo_client, person, serial, 2), "BR-05")
+
+
+def test_f1_full_cycle_healthy_return(depo_client: ApiClient, db_session: Session):
+    """S1 in one test: stock entry → assignment → healthy return; the stock comes back and the
+    movements and the stored quantities agree (FR-08, FR-17, FR-18, FR-20, D-04)."""
+    waits_for(*INVENTORY, *ASSIGNMENTS, "H3")
+    ball = new_product(depo_client, "E2E Handbol Topu", quantity=10)
+    person = new_person(depo_client, "Deniz Koç")
+
+    assignment = ok(assign(depo_client, person, ball, 4), 201)
+    assert product(depo_client, ball["equipment_id"])["stock_qty"] == 6
+
+    returned = ok(give_back(depo_client, assignment, 4, "SAGLAM"), 201)
+
+    assert returned["assignment"]["status"] == "KAPANDI"
+    assert returned["assignment"]["returned_qty"] == 4
+    assert returned["assignment"]["open_qty"] == 0
+    assert returned["return"]["return_condition"] == "SAGLAM"
+    assert returned["fault_id"] is None
+    after = product(depo_client, ball["equipment_id"])
+    assert (after["stock_qty"], after["faulty_qty"]) == (10, 0)
+    assert audited(db_session, "ASSIGNMENT_CREATED") == 1
+    assert audited(db_session, "ASSIGNMENT_RETURNED") == 1
     assert stock_mismatches(db_session, [ball["equipment_id"]]) == []
 
 

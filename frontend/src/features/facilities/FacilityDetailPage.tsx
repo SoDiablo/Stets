@@ -1,8 +1,8 @@
 /**
- * Saha Detay ve Çim Bakımı — screen 9.5, route /sahalar/:id (FR-24, FR-25).
- * Owner: Hilana (hilananassar) — [F1] #17: tabs Genel Bilgiler and Durum Geçmişi.
- * The maintenance tabs (Bakım Geçmişi, Planlanan Bakımlar) and "Bakım Kaydı Ekle" come with the
- * maintenance issues [F2] #18 and [F3] #19.
+ * Saha Detay ve Çim Bakımı — screen 9.5, route /sahalar/:id (FR-24, FR-25, FR-27, FR-28).
+ * Owner: Hilana (hilananassar) — [F1] #17: tabs Genel Bilgiler and Durum Geçmişi;
+ * [F2] #18: tab Planlanan Bakımlar with "Bakım Planı Ekle" (Teknik Personel).
+ * [F3] #19: tab Bakım Geçmişi (FR-31: date range and type filters) with "Bakım Kaydı Ekle".
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -14,11 +14,17 @@ import { facilityStatusLabel, facilityStatusTone } from '../../shared/labels/tr'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
-import { ClockIcon, EditIcon } from '../../shared/ui/icons'
+import { ClockIcon, EditIcon, PlusIcon } from '../../shared/ui/icons'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
 import { Pagination, Table, type Column } from '../../shared/ui/Table'
 import { TabPanel, Tabs } from '../../shared/ui/Tabs'
+import { Toolbar } from '../../shared/ui/Toolbar'
+import { NO_RECORD_FILTERS, type PlanFilters, type RecordFilters } from '../maintenance/api'
+import { MaintenancePlanModal } from '../maintenance/MaintenancePlanModal'
+import { MaintenanceRecordModal } from '../maintenance/MaintenanceRecordModal'
+import { PlanList } from '../maintenance/PlanList'
+import { RecordFilterFields, RecordList } from '../maintenance/RecordList'
 import {
   PAGE_SIZE,
   facilitiesApi,
@@ -30,9 +36,11 @@ import { FacilityFormModal } from './FacilityFormModal'
 import { StatusChangeModal } from './StatusChangeModal'
 import styles from './Facilities.module.css'
 
-type TabKey = 'genel' | 'durum'
+type TabKey = 'genel' | 'gecmis' | 'planlar' | 'durum'
 const TABS = [
   { key: 'genel', label: 'Genel Bilgiler' },
+  { key: 'gecmis', label: 'Bakım Geçmişi' },
+  { key: 'planlar', label: 'Planlanan Bakımlar' },
   { key: 'durum', label: 'Durum Geçmişi' },
 ] as const satisfies readonly { key: TabKey; label: string }[]
 const TAB_PREFIX = 'saha-detay'
@@ -111,18 +119,19 @@ export function FacilityDetailPage() {
         <FacilityCard facility={facility} />
         <Card>
           <Tabs
-            tabs={TABS}
+            tabs={TABS.filter(
+              (item) => item.key !== 'planlar' || hasRole('YONETICI', 'TEKNIK_PERSONEL'),
+            )}
             value={tab}
             onChange={setTab}
             label="Saha detay bölümleri"
             idPrefix={TAB_PREFIX}
           />
           <TabPanel idPrefix={TAB_PREFIX} tabKey={tab}>
-            {tab === 'genel' ? (
-              <GeneralInfo facility={facility} />
-            ) : (
-              <StatusHistory facilityId={facility.facility_id} />
-            )}
+            {tab === 'genel' ? <GeneralInfo facility={facility} /> : null}
+            {tab === 'gecmis' ? <MaintenanceHistory facility={facility} /> : null}
+            {tab === 'planlar' ? <PlannedMaintenance facility={facility} /> : null}
+            {tab === 'durum' ? <StatusHistory facilityId={facility.facility_id} /> : null}
           </TabPanel>
         </Card>
       </div>
@@ -193,6 +202,76 @@ function GeneralInfo({ facility }: { facility: FacilityDetail }) {
         <dd>{formatNumber(facility.open_fault_count)}</dd>
       </div>
     </dl>
+  )
+}
+
+/** Bakım Geçmişi (FR-31): this facility's records, newest first; every role reads it. */
+function MaintenanceHistory({ facility }: { facility: FacilityDetail }) {
+  const { hasRole } = usePermission()
+  const empty: RecordFilters = { facilityId: facility.facility_id, ...NO_RECORD_FILTERS }
+  const [filters, setFilters] = useState<RecordFilters>(empty)
+  const [adding, setAdding] = useState(false)
+  const update = (change: Partial<RecordFilters>) =>
+    setFilters((current) => ({ ...current, page: 1, ...change }))
+  const filtersActive =
+    filters.maintenanceType !== '' || filters.dateFrom !== '' || filters.dateTo !== ''
+  const addButton = hasRole('TEKNIK_PERSONEL') ? (
+    <Button icon={<PlusIcon />} onClick={() => setAdding(true)}>
+      Bakım Kaydı Ekle
+    </Button>
+  ) : undefined
+
+  return (
+    <>
+      {addButton ? <div className={styles.panelHead}>{addButton}</div> : null}
+      <Toolbar>
+        <RecordFilterFields filters={filters} onChange={update} />
+      </Toolbar>
+      <RecordList
+        filters={filters}
+        onPageChange={(page) => setFilters((current) => ({ ...current, page }))}
+        hideTarget
+        filtersActive={filtersActive}
+        onClearFilters={() => setFilters(empty)}
+      />
+      {adding ? (
+        <MaintenanceRecordModal
+          facility={{ facility_id: facility.facility_id, name: facility.name }}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
+    </>
+  )
+}
+
+/** Planlanan Bakımlar (FR-27, FR-28): this facility's plans, active and passive. */
+function PlannedMaintenance({ facility }: { facility: FacilityDetail }) {
+  const { hasRole } = usePermission()
+  const [page, setPage] = useState(1)
+  const [adding, setAdding] = useState(false)
+  const filters: PlanFilters = {
+    facilityId: facility.facility_id,
+    maintenanceType: '',
+    active: '',
+    page,
+  }
+  const addButton = hasRole('TEKNIK_PERSONEL') ? (
+    <Button variant="secondary" icon={<PlusIcon />} onClick={() => setAdding(true)}>
+      Bakım Planı Ekle
+    </Button>
+  ) : undefined
+
+  return (
+    <>
+      {addButton ? <div className={styles.panelHead}>{addButton}</div> : null}
+      <PlanList filters={filters} onPageChange={setPage} hideFacility />
+      {adding ? (
+        <MaintenancePlanModal
+          facility={{ facility_id: facility.facility_id, name: facility.name }}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
+    </>
   )
 }
 

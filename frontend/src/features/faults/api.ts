@@ -1,0 +1,101 @@
+/**
+ * /faults (api-contracts §6). Owner: Hilana (hilananassar) — [F5] #21, [F6] #22.
+ * Fault reports are never deleted (team policy P-04).
+ */
+import { api, type Page } from '../../shared/api/client'
+import type { FaultSeverity, FaultStatus } from '../../shared/labels/tr'
+
+export type { FaultSeverity, FaultStatus }
+
+export interface Fault {
+  fault_id: number
+  target: 'EKIPMAN' | 'SAHA'
+  equipment_id: number | null
+  equipment_name: string | null
+  serial_no: string | null
+  facility_id: number | null
+  facility_name: string | null
+  description: string
+  severity: FaultSeverity
+  affected_qty: number | null
+  status: FaultStatus
+  reported_by: number
+  reported_by_name: string
+  reported_at: string
+  resolved_at: string | null
+  resolution_note: string | null
+  scrap_requested_at: string | null
+}
+
+export interface FaultFilters {
+  status: FaultStatus | ''
+  page: number
+}
+
+export interface FaultBody {
+  equipment_id?: number
+  facility_id?: number
+  description: string
+  severity: FaultSeverity
+  affected_qty?: number
+}
+
+/** The statuses a user moves a fault to (FR-34); Hurda only comes with the scrap approval. */
+export type TransitionStatus = 'INCELEMEDE' | 'ONARIMDA' | 'COZULDU'
+
+/** An item from Lina's equipment list (GET /equipment, api-contracts §4). */
+export interface EquipmentOption {
+  equipment_id: number
+  name: string
+  serial_no: string | null
+  stock_qty: number
+}
+
+export const PAGE_SIZE = 20
+
+export const FAULT_STATUSES: readonly FaultStatus[] = [
+  'ACIK',
+  'INCELEMEDE',
+  'ONARIMDA',
+  'COZULDU',
+  'HURDA',
+]
+/** Highest first, as in the 9.6 wireframe. */
+export const FAULT_SEVERITIES: readonly FaultSeverity[] = ['YUKSEK', 'ORTA', 'DUSUK']
+
+/** FR-34: the next step from an open status, with the button text. */
+export const NEXT_STEP: Partial<Record<FaultStatus, { to: TransitionStatus; label: string }>> = {
+  ACIK: { to: 'INCELEMEDE', label: 'İncelemeye Al' },
+  INCELEMEDE: { to: 'ONARIMDA', label: 'Onarıma Al' },
+  ONARIMDA: { to: 'COZULDU', label: 'Çözüldü Olarak Kapat' },
+}
+
+export const faultKeys = {
+  all: ['faults'] as const,
+  list: (filters: FaultFilters) => ['faults', 'list', filters] as const,
+  detail: (id: number) => ['faults', 'detail', id] as const,
+  equipment: ['faults', 'equipment-options'] as const,
+}
+
+export const faultsApi = {
+  list: ({ status, page }: FaultFilters, signal?: AbortSignal) =>
+    api.get<Page<Fault>>('/faults', { status, page, page_size: PAGE_SIZE }, { signal }),
+  get: (id: number, signal?: AbortSignal) => api.get<Fault>(`/faults/${id}`, undefined, { signal }),
+  create: (body: FaultBody) => api.post<Fault>('/faults', body),
+  transition: (id: number, to_status: TransitionStatus, note?: string) =>
+    api.post<Fault>(`/faults/${id}/transitions`, note ? { to_status, note } : { to_status }),
+  /** Active equipment for the target select (Lina's list, at most 100). */
+  equipment: (signal?: AbortSignal) =>
+    api.get<Page<EquipmentOption>>(
+      '/equipment',
+      { status: 'AKTIF', page: 1, page_size: 100 },
+      { signal },
+    ),
+}
+
+/** "Saha 2" or "Futbol Topu (SN-1)" for lists and the detail. */
+export function faultTargetName(fault: Fault): string {
+  if (fault.target === 'SAHA') return fault.facility_name ?? '—'
+  const name = fault.equipment_name ?? `Ekipman #${fault.equipment_id}`
+  return fault.serial_no ? `${name} (${fault.serial_no})` : name
+}

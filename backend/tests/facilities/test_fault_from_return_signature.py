@@ -1,8 +1,9 @@
-"""[F0] #16 — published signature of faults.create_fault_from_return (H5, integration-map §3)."""
+"""[F0] #16 — published signature of faults.create_fault_from_return (H5, integration-map §3).
+
+The implementation (H7) came with [F5] #21; the signature must stay exactly as published.
+"""
 
 import inspect
-
-import pytest
 
 from app.demo.readiness import function_ready
 from app.modules.facilities.faults import service
@@ -35,9 +36,6 @@ def test_severity_accepts_the_codes_the_assignments_module_sends():
     assert str in annotation.annotation.__args__
 
 
-def test_signature_is_published_but_not_implemented_yet(db_session):
-    assert function_ready(
-        "app.modules.facilities.faults.service:create_fault_from_return", signature_only=True
-    )
-    with pytest.raises(NotImplementedError):
-        service.create_fault_from_return(db_session, 1, 1, 1, 1, "Kırık", FaultSeverity.ORTA)
+def test_the_implementation_is_ready_h7():
+    """No longer a NotImplementedError placeholder: the K2 readiness check sees it as merged."""
+    assert function_ready("app.modules.facilities.faults.service:create_fault_from_return")
