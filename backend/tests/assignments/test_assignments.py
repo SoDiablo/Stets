@@ -1,7 +1,9 @@
 from datetime import UTC, date, datetime, timedelta
 
+from sqlalchemy import select
+
 from app.core import alerts
-from app.core.models import Alert, AlertStatus, AlertType, RoleName
+from app.core.models import Alert, AlertStatus, AlertType, AuditLog, RoleName
 from app.core.time import frozen_time, today_local
 from app.modules.assignments import service
 from app.modules.assignments.jobs import mark_overdue
@@ -54,6 +56,99 @@ def test_assignment_defaults_due_date_and_calls_inventory(depo_client, db_sessio
     body = response.json()
     assert body["due_date"] == (today + timedelta(days=30)).isoformat()
     assert body["status"] == AssignmentStatus.ACIK
+
+
+def test_br09_manager_exception_is_one_use_and_audited(
+    depo_client, yonetici_client, db_session, monkeypatch
+):
+    _inventory_stubs(monkeypatch)
+    person = make_person(db_session)
+    overdue_equipment = make_equipment(db_session)
+    next_equipment = make_equipment(db_session, name="İkinci Ekipman")
+    make_assignment(
+        db_session,
+        person=person,
+        equipment=overdue_equipment,
+        issued_by=depo_client.user,
+        issue_date=date.today() - timedelta(days=10),
+        due_date=date.today() - timedelta(days=1),
+    )
+    mark_overdue(db_session)
+    db_session.commit()
+
+    refused = depo_client.post(
+        "/api/v1/assignments",
+        json={
+            "person_id": person.person_id,
+            "equipment_id": next_equipment.equipment_id,
+            "quantity": 1,
+        },
+    )
+    assert refused.status_code == 409
+    assert refused.json()["error"]["rule"] == "BR-09"
+
+    granted = yonetici_client.post(
+        f"/api/v1/persons/{person.person_id}/assignment-exceptions",
+        json={"reason": "Client-approved exception"},
+    )
+    assert granted.status_code == 200
+    assert granted.json()["has_open_assignment_exception"] is True
+    audit_row = db_session.scalar(
+        select(AuditLog).where(AuditLog.action == "ASSIGNMENT_EXCEPTION_GRANTED")
+    )
+    assert audit_row is not None
+
+    created = yonetici_client.post(
+        "/api/v1/assignments",
+        json={
+            "person_id": person.person_id,
+            "equipment_id": next_equipment.equipment_id,
+            "quantity": 1,
+        },
+    )
+    assert created.status_code == 201
+    second = yonetici_client.post(
+        "/api/v1/assignments",
+        json={
+            "person_id": person.person_id,
+            "equipment_id": next_equipment.equipment_id,
+            "quantity": 1,
+        },
+    )
+    assert second.status_code == 409
+    assert second.json()["error"]["rule"] == "BR-09"
+
+
+def test_assignment_exception_requires_manager_and_reason(
+    depo_client, teknik_client, yonetici_client, db_session
+):
+    person = make_person(db_session)
+    overdue_equipment = make_equipment(db_session)
+    make_assignment(
+        db_session,
+        person=person,
+        equipment=overdue_equipment,
+        issued_by=depo_client.user,
+        issue_date=date.today() - timedelta(days=10),
+        due_date=date.today() - timedelta(days=1),
+    )
+    mark_overdue(db_session)
+    db_session.commit()
+
+    missing_reason = yonetici_client.post(
+        f"/api/v1/persons/{person.person_id}/assignment-exceptions", json={}
+    )
+    assert missing_reason.status_code == 400
+    forbidden = depo_client.post(
+        f"/api/v1/persons/{person.person_id}/assignment-exceptions",
+        json={"reason": "not allowed"},
+    )
+    assert forbidden.status_code == 403
+    technical = teknik_client.post(
+        f"/api/v1/persons/{person.person_id}/assignment-exceptions",
+        json={"reason": "not allowed"},
+    )
+    assert technical.status_code == 403
 
 
 def test_assignment_rejects_due_date_before_issue(depo_client, db_session, monkeypatch):

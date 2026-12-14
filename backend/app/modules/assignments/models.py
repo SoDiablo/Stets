@@ -79,6 +79,10 @@ class Assignment(Base):
     status: Mapped[AssignmentStatus] = mapped_column(
         enum_type(AssignmentStatus), nullable=False, server_default=AssignmentStatus.ACIK.value
     )
+    exception_by_user_id: Mapped[int | None] = mapped_column(IdType, restrict_fk("users.user_id"))
+    exception_reason: Mapped[str | None] = mapped_column(sa.String(500))
+    exception_at: Mapped[datetime | None] = mapped_column(sa.DateTime)
+    exception_consumed_at: Mapped[datetime | None] = mapped_column(sa.DateTime)
 
 
 class AssignmentReturn(Base):

@@ -23,6 +23,7 @@ export function AssignmentsPage() {
   const toast = useToast()
   const { hasRole } = usePermission()
   const canWrite = hasRole('DEPO_SORUMLUSU')
+  const isManager = hasRole('YONETICI')
   const [tab, setTab] = useState<'persons' | 'assignments'>('persons')
   const [people, setPeople] = useState<Person[]>([])
   const [allPeople, setAllPeople] = useState<Person[]>([])
@@ -61,6 +62,9 @@ export function AssignmentsPage() {
     type?: string
   }>({})
   const [returnError, setReturnError] = useState<ApiError | null>(null)
+  const [exceptionPersonId, setExceptionPersonId] = useState<number | null>(null)
+  const [exceptionReason, setExceptionReason] = useState('')
+  const [exceptionError, setExceptionError] = useState<string | null>(null)
   const load = useCallback(
     () =>
       personsApi
@@ -159,6 +163,7 @@ export function AssignmentsPage() {
   const createAssignment = async () => {
     if (!personId || !equipmentId) return
     setReturnError(null)
+    setExceptionError(null)
     try {
       await assignmentsApi.create({
         person_id: Number(personId),
@@ -175,8 +180,26 @@ export function AssignmentsPage() {
       setAssignmentsTotal(refreshed.total)
       toast.show('Zimmet verildi.')
     } catch (error) {
-      if (error instanceof ApiError) setReturnError(error)
-      else toast.show('Zimmet verilemedi.', 'error')
+      if (error instanceof ApiError) {
+        setReturnError(error)
+        if (isManager && error.rule === 'BR-09') setExceptionPersonId(Number(personId))
+      } else toast.show('Zimmet verilemedi.', 'error')
+    }
+  }
+  const grantException = async () => {
+    if (exceptionPersonId === null || exceptionReason.trim().length < 5) {
+      setExceptionError('Gerekçe en az 5 karakter olmalıdır.')
+      return
+    }
+    try {
+      await personsApi.grantAssignmentException(exceptionPersonId, exceptionReason.trim())
+      setExceptionReason('')
+      setExceptionPersonId(null)
+      await personsApi.list({ page: 1, page_size: 100 }).then((r) => setAllPeople(r.items))
+      toast.show('Yönetici istisnası tanındı.')
+    } catch (error) {
+      if (error instanceof ApiError) setExceptionError(error.message)
+      else toast.show('İstisna tanınamadı.', 'error')
     }
   }
   const receiveReturn = async () => {
@@ -218,6 +241,11 @@ export function AssignmentsPage() {
     },
     { key: 'team', header: 'Birim / Takım', render: (person) => person.team_unit ?? '—' },
     { key: 'status', header: 'Durum', render: (person) => (person.is_active ? 'Aktif' : 'Pasif') },
+    {
+      key: 'exception',
+      header: 'İstisna',
+      render: (person) => (person.has_open_assignment_exception ? 'Açık' : '—'),
+    },
     ...(canWrite
       ? [
           {
@@ -429,6 +457,11 @@ export function AssignmentsPage() {
                 {returnError.message}
               </InlineAlert>
             ) : null}
+            {exceptionError ? (
+              <InlineAlert tone="danger" title="İstisna tanınamadı" rule="BR-09">
+                {exceptionError}
+              </InlineAlert>
+            ) : null}
             <h2 id="assign-title">Zimmet Ver</h2>
             <Select
               aria-label="Kişi seçin"
@@ -469,7 +502,24 @@ export function AssignmentsPage() {
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
             />
-            {canWrite ? <Button onClick={() => void createAssignment()}>Zimmet Ver</Button> : null}
+            {canWrite || isManager ? (
+              <Button onClick={() => void createAssignment()}>Zimmet Ver</Button>
+            ) : null}
+            {isManager && (exceptionPersonId !== null || returnError?.rule === 'BR-09') ? (
+              <div aria-label="Yönetici istisnası formu">
+                <Field label="Gerekçe">
+                  <Input
+                    aria-label="Gerekçe"
+                    value={exceptionReason}
+                    onChange={(event) => setExceptionReason(event.target.value)}
+                    placeholder="Gerekçe (en az 5 karakter)"
+                  />
+                </Field>
+                <Button onClick={() => void grantException()}>
+                  Yönetici istisnası ile zimmetle
+                </Button>
+              </div>
+            ) : null}
           </section>
           <section aria-labelledby="active-title">
             <h2 id="active-title">Aktif Zimmetler</h2>

@@ -8,6 +8,7 @@ export interface Person {
   team_unit: string | null
   phone: string | null
   is_active: boolean
+  has_open_assignment_exception?: boolean
 }
 export interface Assignment {
   assignment_id: number
@@ -55,6 +56,8 @@ export const personsApi = {
   update: (id: number, body: Partial<PersonBody>) => api.patch<Person>(`/persons/${id}`, body),
   status: (id: number, is_active: boolean) =>
     api.patch<Person>(`/persons/${id}/status`, { is_active }),
+  grantAssignmentException: (id: number, reason: string) =>
+    api.post<Person>(`/persons/${id}/assignment-exceptions`, { reason }),
 }
 export const assignmentsApi = {
   list: (params: { page?: number; page_size?: number; overdue_only?: boolean } = {}) =>

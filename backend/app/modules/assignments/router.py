@@ -23,6 +23,7 @@ from app.modules.assignments.models import AssignmentStatus, PersonType
 from app.modules.assignments.schemas import (
     AssignmentCreate,
     AssignmentDetailOut,
+    AssignmentExceptionCreate,
     AssignmentOut,
     AssignmentReturnCreate,
     AssignmentReturnResponse,
@@ -38,6 +39,7 @@ router = APIRouter(tags=["Zimmet / İade"])
 read_persons = require_roles(RoleName.YONETICI, RoleName.DEPO_SORUMLUSU)
 write_persons = require_roles(RoleName.DEPO_SORUMLUSU)
 read_assignments = require_roles(RoleName.YONETICI, RoleName.DEPO_SORUMLUSU)
+manager_only = require_roles(RoleName.YONETICI)
 
 
 @router.get(
@@ -170,9 +172,26 @@ def get_assignment(
     description="Ekipmanı kişiye tek işlemde zimmetler (FR-17, FR-18).",
 )
 def create_assignment(
-    body: AssignmentCreate, user: User = Depends(write_persons), session: Session = Depends(get_db)
+    body: AssignmentCreate,
+    user: User = Depends(require_roles(RoleName.YONETICI, RoleName.DEPO_SORUMLUSU)),
+    session: Session = Depends(get_db),
 ):
     return service.create_assignment(session, user, body)
+
+
+@router.post(
+    "/persons/{person_id}/assignment-exceptions",
+    response_model=PersonOut,
+    summary="Gecikmiş zimmet için istisna tanı",
+    description="Yönetici, bir kişi için tek kullanımlık BR-09 istisnası tanır.",
+)
+def grant_assignment_exception(
+    person_id: int,
+    body: AssignmentExceptionCreate,
+    user: User = Depends(manager_only),
+    session: Session = Depends(get_db),
+):
+    return service.grant_assignment_exception(session, user, person_id, body.reason)
 
 
 @router.post(

@@ -38,6 +38,7 @@ from sqlalchemy.orm import Session
 from app.core.models import Alert, AlertStatus, AlertType, AuditLog, RoleName
 from app.core.time import frozen_time, today_local, utc_now
 from app.demo.readiness import not_ready
+from app.modules.assignments.jobs import mark_overdue
 from app.modules.facilities.faults.models import FaultStatus
 from tests.clients import ApiClient
 from tests.factories import (
@@ -194,6 +195,54 @@ def test_f1_over_stock_assignment_refused(depo_client: ApiClient, db_session: Se
 
     serial = new_product(depo_client, "E2E Kaleci Eldiveni", quantity=1, serial=True)
     rule_error(assign(depo_client, person, serial, 2), "BR-05")
+
+
+def test_f1_manager_exception_is_one_use(
+    depo_client: ApiClient, yonetici_client: ApiClient, db_session: Session
+):
+    """A manager exception permits one overdue assignment, then BR-09 is restored."""
+    ball = new_product(depo_client, "E2E Istisna Topu", quantity=5)
+    person = new_person(depo_client, "Elif Sahin")
+    yesterday = today_local() - timedelta(days=1)
+    overdue = assign(
+        depo_client,
+        person,
+        ball,
+        1,
+        issue_date=(yesterday - timedelta(days=2)).isoformat(),
+        due_date=yesterday.isoformat(),
+    )
+    ok(overdue, 201)
+    assert mark_overdue(db_session) == 1
+    db_session.commit()
+
+    rule_error(assign(depo_client, person, ball, 1), "BR-09")
+    granted = yonetici_client.post(
+        f"{API}/persons/{person['person_id']}/assignment-exceptions",
+        json={"reason": "Client-approved exception"},
+    )
+    ok(granted)
+
+    one = yonetici_client.post(
+        f"{API}/assignments",
+        json={
+            "person_id": person["person_id"],
+            "equipment_id": ball["equipment_id"],
+            "quantity": 1,
+        },
+    )
+    ok(one, 201)
+    rule_error(
+        yonetici_client.post(
+            f"{API}/assignments",
+            json={
+                "person_id": person["person_id"],
+                "equipment_id": ball["equipment_id"],
+                "quantity": 1,
+            },
+        ),
+        "BR-09",
+    )
 
 
 def test_f1_full_cycle_healthy_return(depo_client: ApiClient, db_session: Session):
