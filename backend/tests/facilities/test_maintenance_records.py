@@ -3,9 +3,8 @@
 Acceptance tests AT-FR-29, AT-FR-31, AT-FR-32, AT-BR-13 and AT-BR-15 for records (traceability
 matrix), plus the dashboard counts from issue #19 compared with direct SQL counts.
 
-Equipment records (FR-32) read the unit through Lina's inventory.get_equipment (integration-map
-§2). Until [L3] #11 is merged that function is replaced here by a stub with exactly the published
-signature, as MVP_PLAN §3 asks.
+Equipment records (FR-32) read the unit through Lina's real inventory.get_equipment
+(integration-map §2); only serial-numbered (SERINO) units are accepted.
 """
 
 from datetime import date, timedelta
@@ -14,13 +13,12 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.errors import NotFoundError
 from app.core.models import AlertStatus, AlertType, AuditLog
 from app.core.time import today_local
 from app.modules.facilities.faults.models import FaultReport, FaultStatus
 from app.modules.facilities.maintenance.models import MaintenancePlan, MaintenanceRecord
 from app.modules.facilities.stats import stats
-from app.modules.inventory.models import Equipment
+from app.modules.inventory.models import TrackType
 from tests.clients import ApiClient
 from tests.factories import (
     make_alert,
@@ -32,20 +30,6 @@ from tests.factories import (
 )
 
 URL = "/api/v1/maintenance-records"
-
-
-@pytest.fixture
-def inventory_reads(monkeypatch):
-    """Stub of inventory.get_equipment(session, equipment_id) -> Equipment (published in L1)."""
-    from app.modules.inventory import service as inventory_service
-
-    def get_equipment(session: Session, equipment_id: int) -> Equipment:
-        equipment = session.get(Equipment, equipment_id)
-        if equipment is None:
-            raise NotFoundError("Ürün bulunamadı.")
-        return equipment
-
-    monkeypatch.setattr(inventory_service, "get_equipment", get_equipment, raising=False)
 
 
 def record_body(**fields) -> dict:
@@ -245,9 +229,7 @@ def test_at_br_13_no_target_is_400(teknik_client: ApiClient):
     assert "facility_id" in errors and "equipment_id" in errors
 
 
-def test_at_br_13_both_targets_is_400(
-    teknik_client: ApiClient, db_session: Session, inventory_reads
-):
+def test_at_br_13_both_targets_is_400(teknik_client: ApiClient, db_session: Session):
     field = make_facility(db_session)
     unit = make_equipment(db_session, serial=True)
 
@@ -261,9 +243,7 @@ def test_at_br_13_both_targets_is_400(
 # --- FR-32: other facilities and serial-numbered equipment ---------------------------------------
 
 
-def test_at_fr_32_record_on_a_serial_numbered_unit(
-    teknik_client: ApiClient, db_session: Session, inventory_reads
-):
+def test_at_fr_32_record_on_a_serial_numbered_unit(teknik_client: ApiClient, db_session: Session):
     unit = make_equipment(db_session, serial=True, name="Çim Biçme Motoru")
 
     response = teknik_client.post(
@@ -282,10 +262,31 @@ def test_at_fr_32_record_on_a_serial_numbered_unit(
     assert history.json()["items"][0]["maintenance_type"] == "Onarım"
 
 
-def test_unknown_equipment_is_404(teknik_client: ApiClient, inventory_reads):
+def test_unknown_equipment_is_404(teknik_client: ApiClient):
     response = teknik_client.post(URL, json=record_body(equipment_id=999_999))
 
     assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_at_fr_32_counted_product_is_400(teknik_client: ApiClient, db_session: Session):
+    """FR-32: only serial-numbered units get maintenance records; a SAYIMLI product is refused."""
+    counted = make_equipment(db_session, stock_qty=5)
+    assert counted.track_type == TrackType.SAYIMLI
+
+    response = teknik_client.post(
+        URL, json=record_body(equipment_id=counted.equipment_id, maintenance_type="Onarım")
+    )
+
+    assert "seri numaralı" in field_errors(response)["equipment_id"]
+    saved = select(func.count()).select_from(MaintenanceRecord)
+    assert (
+        db_session.scalar(saved.where(MaintenanceRecord.equipment_id == counted.equipment_id)) == 0
+    )
+    audited = (
+        select(func.count()).select_from(AuditLog).where(AuditLog.action == "MAINTENANCE_RECORDED")
+    )
+    assert db_session.scalar(audited) == 0
 
 
 def test_at_fr_32_record_on_a_non_field_facility(teknik_client: ApiClient, db_session: Session):
@@ -301,7 +302,7 @@ def test_at_fr_32_record_on_a_non_field_facility(teknik_client: ApiClient, db_se
 
 
 def test_a_plan_cannot_be_used_for_an_equipment_record(
-    teknik_client: ApiClient, db_session: Session, inventory_reads
+    teknik_client: ApiClient, db_session: Session
 ):
     plan = make_maintenance_plan(db_session)
     unit = make_equipment(db_session, serial=True)
