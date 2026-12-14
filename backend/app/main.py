@@ -21,6 +21,7 @@ from app.core.logging_config import configure_logging
 from app.core.security import SessionRefreshMiddleware
 from app.modules.assignments import jobs as assignment_jobs
 from app.modules.assignments.router import router as assignments_router
+from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.facilities import jobs as facility_jobs
@@ -45,6 +46,7 @@ MODULE_ROUTERS = (
     faults_router,  # Hilana
     dashboard_router,  # Kusai
     reports_router,  # Kusai
+    audit_router,  # Hussam — FR-42
 )
 
 # Every module with scheduled jobs (architecture §4.7). Their register_jobs() adds the jobs.

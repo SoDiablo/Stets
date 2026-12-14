@@ -126,6 +126,7 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
         'Arıza Takibi',
         'Raporlar',
         'Kullanıcı Yönetimi',
+        'Denetim Kayıtları',
         'Ayarlar',
       ],
     ],
@@ -206,6 +207,7 @@ describe('module pages (M1-KUS-07)', () => {
     ['/arizalar', 'Arıza Takibi'],
     ['/raporlar', 'Raporlar'],
     ['/kullanicilar', 'Kullanıcı Yönetimi'],
+    ['/denetim', 'Denetim Kayıtları'],
     ['/ayarlar', 'Ayarlar'],
   ]
 

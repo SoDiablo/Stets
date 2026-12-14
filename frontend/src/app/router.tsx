@@ -1,5 +1,6 @@
 import { createBrowserRouter, Outlet, type RouteObject } from 'react-router'
 import { assignmentsRoutes } from '../features/assignments/routes'
+import { auditRoutes } from '../features/audit/routes'
 import { LoginPage } from '../features/auth/LoginPage'
 import { dashboardRoutes } from '../features/dashboard/routes'
 import { facilitiesRoutes } from '../features/facilities/routes'
@@ -37,6 +38,7 @@ const AREAS: readonly Area[] = [
   { path: 'arizalar', page: 'arizalar', routes: faultsRoutes }, // Hilana
   { path: 'raporlar', page: 'raporlar', routes: reportsRoutes }, // Kusai
   { path: 'kullanicilar', page: 'kullanicilar', routes: usersRoutes }, // Kusai
+  { path: 'denetim', page: 'denetim', routes: auditRoutes }, // Hussam
   { path: 'ayarlar', page: 'ayarlar', routes: settingsRoutes }, // Kusai
 ]
 
