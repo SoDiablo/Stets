@@ -19,6 +19,7 @@ from tests.factories import (
     make_equipment,
     make_facility,
     make_fault_report,
+    make_person,
     make_user,
 )
 
@@ -481,3 +482,88 @@ def test_h7_through_hussams_return_endpoint(
     )
     db_session.refresh(unit)
     assert (unit.stock_qty, unit.faulty_qty) == (8, 1)
+
+
+def test_teknik_creates_scrap_request_and_reason_is_required(
+    teknik_client: ApiClient, db_session: Session
+):
+    fault = make_fault_report(db_session, status=FaultStatus.ONARIMDA, affected_qty=1)
+    missing = teknik_client.post(f"{URL}/{fault.fault_id}/scrap-requests", json={"quantity": 1})
+    assert missing.status_code == 400
+    response = teknik_client.post(
+        f"{URL}/{fault.fault_id}/scrap-requests",
+        json={"quantity": 1, "reason": "Onarılamıyor"},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "BEKLIYOR"
+
+
+def test_yonetici_approves_scrap_and_writes_movement(
+    teknik_client: ApiClient, yonetici_client: ApiClient, db_session: Session
+):
+    equipment = make_equipment(db_session, stock_qty=0, faulty_qty=1)
+    fault = make_fault_report(
+        db_session, equipment=equipment, status=FaultStatus.ONARIMDA, affected_qty=1
+    )
+    request = teknik_client.post(
+        f"{URL}/{fault.fault_id}/scrap-requests",
+        json={"quantity": 1, "reason": "Onarılamıyor"},
+    ).json()
+    approved = yonetici_client.post(
+        f"/api/v1/faults/scrap-requests/{request['request_id']}/approve", json={}
+    )
+    assert approved.status_code == 200, approved.text
+    db_session.refresh(fault)
+    db_session.refresh(equipment)
+    assert fault.status == FaultStatus.HURDA
+    assert equipment.faulty_qty == 0
+    assert db_session.scalar(
+        select(AuditLog).where(
+            AuditLog.action == "FAULT_SCRAPPED", AuditLog.entity_id == fault.fault_id
+        )
+    )
+
+
+def test_reject_requires_reason_and_non_managers_cannot_decide(
+    teknik_client: ApiClient,
+    yonetici_client: ApiClient,
+    depo_client: ApiClient,
+    db_session: Session,
+):
+    fault = make_fault_report(db_session, status=FaultStatus.ONARIMDA, affected_qty=1)
+    request = teknik_client.post(
+        f"{URL}/{fault.fault_id}/scrap-requests",
+        json={"quantity": 1, "reason": "Onarılamıyor"},
+    ).json()
+    path = f"/api/v1/faults/scrap-requests/{request['request_id']}"
+    assert depo_client.post(f"{path}/approve", json={}).status_code == 403
+    assert teknik_client.post(f"{path}/reject", json={}).status_code == 403
+    assert yonetici_client.post(f"{path}/reject", json={}).status_code == 400
+    rejected = yonetici_client.post(f"{path}/reject", json={"note": "Onarım mümkün"})
+    assert rejected.status_code == 200, rejected.text
+    db_session.refresh(fault)
+    assert fault.status == FaultStatus.ONARIMDA
+
+
+def test_scrapped_fault_is_final_and_equipment_cannot_be_assigned(
+    teknik_client: ApiClient,
+    yonetici_client: ApiClient,
+    depo_client: ApiClient,
+    db_session: Session,
+):
+    equipment = make_equipment(db_session, stock_qty=0, faulty_qty=1)
+    fault = make_fault_report(
+        db_session, equipment=equipment, status=FaultStatus.ONARIMDA, affected_qty=1
+    )
+    request = teknik_client.post(
+        f"{URL}/{fault.fault_id}/scrap-requests",
+        json={"quantity": 1, "reason": "Hurda"},
+    ).json()
+    yonetici_client.post(f"/api/v1/faults/scrap-requests/{request['request_id']}/approve", json={})
+    assert rule(move(teknik_client, fault.fault_id, "ONARIMDA")) == "BR-14"
+    person = make_person(db_session)
+    response = depo_client.post(
+        "/api/v1/assignments",
+        json={"person_id": person.person_id, "equipment_id": equipment.equipment_id, "quantity": 1},
+    )
+    assert response.status_code == 409

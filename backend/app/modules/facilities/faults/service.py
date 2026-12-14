@@ -251,6 +251,8 @@ def decide_scrap_request(
             {"request_id": request_id},
         )
     else:
+        if not note or not note.strip():
+            raise ValidationFailedError({"note": "Ret gerekçesi zorunludur."})
         request.status = ScrapRequestStatus.REDDEDILDI
     session.commit()
     session.refresh(request)
