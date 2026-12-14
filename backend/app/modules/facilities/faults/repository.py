@@ -8,7 +8,7 @@ No delete function exists: fault reports are kept (team policy P-04).
 
 from typing import Any
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.core.models import User
@@ -68,3 +68,29 @@ def add_fault(session: Session, fault: FaultReport) -> FaultReport:
 
 def user_name(session: Session, user_id: int) -> str:
     return session.scalar(select(User.full_name).where(User.user_id == user_id)) or ""
+
+
+def open_equipment_faults(session: Session) -> dict[int, tuple[int, list[int], Any]]:
+    rows = session.execute(
+        select(
+            FaultReport.equipment_id,
+            func.count(FaultReport.fault_id),
+            func.group_concat(FaultReport.fault_id),
+            func.min(FaultReport.reported_at),
+        )
+        .where(
+            FaultReport.equipment_id.is_not(None),
+            FaultReport.status.in_(
+                [FaultStatus.ACIK, FaultStatus.INCELEMEDE, FaultStatus.ONARIMDA]
+            ),
+        )
+        .group_by(FaultReport.equipment_id)
+    )
+    return {
+        equipment_id: (
+            int(count),
+            [int(fault_id) for fault_id in ids.split(",")],
+            reported_at,
+        )
+        for equipment_id, count, ids, reported_at in rows
+    }
