@@ -54,6 +54,35 @@ export interface ScrapRequest {
   decision_note: string | null
 }
 
+export interface UnusableEquipment {
+  equipment_id: number
+  name: string
+  category: { category_id: number; category_name: string }
+  serial_no: string | null
+  track_type: string
+  status: string
+  stock_qty: number
+  faulty_qty: number
+  open_fault_count: number
+  reason: 'arizali' | 'hurdaya_ayrilmis' | 'pasif'
+  fault_ids: number[]
+  reported_at: string | null
+}
+
+export interface ScrapRequest {
+  request_id: number
+  fault_id: number
+  equipment_id: number
+  quantity: number
+  reason: string
+  requested_by: number
+  requested_at: string
+  status: 'BEKLIYOR' | 'ONAYLANDI' | 'REDDEDILDI'
+  decided_by: number | null
+  decided_at: string | null
+  decision_note: string | null
+}
+
 /** The statuses a user moves a fault to (FR-34); Hurda only comes with the scrap approval. */
 export type TransitionStatus = 'INCELEMEDE' | 'ONARIMDA' | 'COZULDU'
 
@@ -90,6 +119,8 @@ export const faultKeys = {
   detail: (id: number) => ['faults', 'detail', id] as const,
   equipment: ['faults', 'equipment-options'] as const,
   scrapRequests: ['faults', 'scrap-requests'] as const,
+  unusable: (filters: { q: string; reason: string; page: number }) =>
+    ['faults', 'unusable', filters] as const,
 }
 
 export const faultsApi = {
@@ -112,6 +143,17 @@ export const faultsApi = {
     api.get<Page<EquipmentOption>>(
       '/equipment',
       { status: 'AKTIF', page: 1, page_size: 100 },
+      { signal },
+    ),
+  unusable: (filters: { q: string; reason: string; page: number }, signal?: AbortSignal) =>
+    api.get<Page<UnusableEquipment>>(
+      '/faults/unusable-equipment',
+      {
+        q: filters.q || undefined,
+        reason: filters.reason || undefined,
+        page: filters.page,
+        page_size: PAGE_SIZE,
+      },
       { signal },
     ),
 }

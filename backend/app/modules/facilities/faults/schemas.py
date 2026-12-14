@@ -102,3 +102,18 @@ class ScrapRequestOut(BaseModel):
     decided_by: int | None
     decided_at: UtcDateTime | None
     decision_note: str | None
+
+
+class UnusableEquipmentOut(BaseModel):
+    equipment_id: int
+    name: str
+    category: dict
+    serial_no: str | None
+    track_type: str
+    status: str
+    stock_qty: int
+    faulty_qty: int
+    open_fault_count: int
+    reason: str
+    fault_ids: list[int]
+    reported_at: UtcDateTime | None

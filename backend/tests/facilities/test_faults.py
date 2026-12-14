@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.models import AuditLog, RoleName
 from app.modules.facilities.faults import service
 from app.modules.facilities.faults.models import FaultReport, FaultSeverity, FaultStatus
+from app.modules.inventory.models import EquipmentStatus
 from tests.clients import ApiClient
 from tests.facilities.inventory_stub import InventoryStub
 from tests.factories import (
@@ -303,6 +304,83 @@ def test_faults_are_never_deleted(teknik_client: ApiClient, db_session: Session)
     fault = make_fault_report(db_session, facility_id=make_facility(db_session).facility_id)
 
     assert teknik_client.delete(f"{URL}/{fault.fault_id}").status_code == 405
+
+
+def test_unusable_equipment_lists_open_fault_with_quantity_and_serial(
+    depo_client: ApiClient, db_session: Session
+):
+    equipment = make_equipment(db_session, serial=True, stock_qty=0, faulty_qty=1)
+    fault = make_fault_report(
+        db_session,
+        equipment=equipment,
+        status=FaultStatus.ONARIMDA,
+        affected_qty=1,
+        description="Seri numaralı parça kırık",
+    )
+
+    response = depo_client.get("/api/v1/faults/unusable-equipment")
+
+    assert response.status_code == 200, response.text
+    item = next(
+        row for row in response.json()["items"] if row["equipment_id"] == equipment.equipment_id
+    )
+    assert item["serial_no"] == equipment.serial_no
+    assert item["faulty_qty"] == 1
+    assert item["open_fault_count"] == 1
+    assert fault.fault_id in item["fault_ids"]
+    assert item["reason"] == "arizali"
+
+
+def test_unusable_equipment_includes_hurda_and_passive_but_not_resolved(
+    depo_client: ApiClient, db_session: Session
+):
+    hurda = make_equipment(db_session, status=EquipmentStatus.HURDA, stock_qty=0)
+    passive = make_equipment(db_session, status=EquipmentStatus.PASIF)
+    resolved_equipment = make_equipment(db_session, faulty_qty=0)
+    make_fault_report(
+        db_session, equipment=resolved_equipment, status=FaultStatus.COZULDU, affected_qty=1
+    )
+
+    response = depo_client.get("/api/v1/faults/unusable-equipment")
+    assert response.status_code == 200, response.text
+    ids = {row["equipment_id"] for row in response.json()["items"]}
+    assert {hurda.equipment_id, passive.equipment_id}.issubset(ids)
+    assert resolved_equipment.equipment_id not in ids
+
+
+def test_unusable_equipment_filters_reason_category_and_search(
+    depo_client: ApiClient, db_session: Session
+):
+    hurda = make_equipment(
+        db_session, name="Filtre Hurda Topu", status=EquipmentStatus.HURDA, stock_qty=0
+    )
+    passive = make_equipment(db_session, name="Filtre Pasif Topu", status=EquipmentStatus.PASIF)
+
+    by_reason = depo_client.get(
+        "/api/v1/faults/unusable-equipment", params={"reason": "hurdaya_ayrilmis"}
+    )
+    assert [row["equipment_id"] for row in by_reason.json()["items"]] == [hurda.equipment_id]
+
+    by_category = depo_client.get(
+        "/api/v1/faults/unusable-equipment",
+        params={"category_id": passive.category_id},
+    )
+    assert [row["equipment_id"] for row in by_category.json()["items"]] == [passive.equipment_id]
+
+    by_search = depo_client.get("/api/v1/faults/unusable-equipment", params={"q": "Filtre Pasif"})
+    assert [row["equipment_id"] for row in by_search.json()["items"]] == [passive.equipment_id]
+
+
+@pytest.mark.parametrize("role_fixture", ["yonetici_client", "depo_client", "teknik_client"])
+def test_unusable_equipment_is_readable_by_all_roles(
+    role_fixture: str, request: pytest.FixtureRequest
+):
+    api: ApiClient = request.getfixturevalue(role_fixture)
+    assert api.get("/api/v1/faults/unusable-equipment").status_code == 200
+
+
+def test_unusable_equipment_requires_auth(client: ApiClient):
+    assert client.get("/api/v1/faults/unusable-equipment").status_code == 401
 
 
 # --- List and detail ------------------------------------------------------------------------------

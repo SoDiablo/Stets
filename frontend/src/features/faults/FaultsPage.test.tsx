@@ -78,6 +78,27 @@ function openFaults(role: Role, routes: Record<string, unknown> = {}) {
     'GET /api/v1/equipment': EQUIPMENT,
     'GET /api/v1/faults': LIST,
     'GET /api/v1/faults/scrap-requests': [],
+    'GET /api/v1/faults/unusable-equipment': {
+      items: [
+        {
+          equipment_id: 9,
+          name: 'Futbol Topu',
+          category: { category_id: 1, category_name: 'Toplar' },
+          serial_no: null,
+          track_type: 'SAYIMLI',
+          status: 'AKTIF',
+          stock_qty: 7,
+          faulty_qty: 3,
+          open_fault_count: 1,
+          reason: 'arizali',
+          fault_ids: [8],
+          reported_at: '2026-12-14T10:00:00Z',
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 20,
+    },
     'GET /api/v1/faults/:id': ({ params }: ApiCall) =>
       [FAULT, EQUIPMENT_FAULT].find((item) => item.fault_id === Number(params.id)),
     ...(routes as Record<string, RouteHandler>),
@@ -94,6 +115,14 @@ async function faultTable() {
 }
 
 describe('Arıza Takibi (9.6) — list', () => {
+  it('lists unusable equipment with its Turkish reason', async () => {
+    openFaults('DEPO_SORUMLUSU')
+    expect(
+      await screen.findByRole('table', { name: 'Kullanılamaz ekipman listesi' }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByText('Arızalı').length).toBeGreaterThan(0)
+  })
+
   it('lists date, target, status and priority', async () => {
     openFaults('DEPO_SORUMLUSU')
 

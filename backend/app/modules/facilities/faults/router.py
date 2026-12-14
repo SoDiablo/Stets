@@ -28,6 +28,7 @@ from app.modules.facilities.faults.schemas import (
     ScrapRequestCreate,
     ScrapRequestDecision,
     ScrapRequestOut,
+    UnusableEquipmentOut,
 )
 
 router = APIRouter(prefix="/faults", tags=["Arıza Takibi"])
@@ -65,6 +66,33 @@ def list_faults(
         target=target,
         facility_id=facility_id,
         equipment_id=equipment_id,
+        sort=sort,
+    )
+
+
+@router.get(
+    "/unusable-equipment",
+    response_model=Page[UnusableEquipmentOut],
+    summary="Kullanılamaz ekipmanları listele",
+    description="Arızalı, hurdaya ayrılmış veya pasif ekipmanları listeler (FR-37).",
+)
+def list_unusable_equipment(
+    q: str | None = Query(None, max_length=120),
+    category_id: int | None = Query(None, gt=0),
+    status_filter: str | None = Query(None, alias="status"),
+    reason: str | None = Query(None),
+    sort: str = Query("name"),
+    page: PageParams = Depends(page_params),
+    _user: User = Depends(current_user),
+    session: Session = Depends(get_db),
+) -> Page[Any]:
+    return service.list_unusable_equipment(
+        session,
+        page,
+        q=q,
+        category_id=category_id,
+        status=status_filter,
+        reason=reason,
         sort=sort,
     )
 

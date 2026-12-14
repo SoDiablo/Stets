@@ -35,6 +35,7 @@ import {
   type Fault,
   type FaultFilters,
   type FaultStatus,
+  type UnusableEquipment,
 } from './api'
 import { FaultDetailModal } from './FaultDetailModal'
 import { FaultReportForm } from './FaultReportForm'
@@ -47,10 +48,16 @@ export function FaultsPage() {
   const queryClient = useQueryClient()
   const [filters, setFilters] = useState<FaultFilters>(NO_FILTERS)
   const [openFault, setOpenFault] = useState<number | null>(null)
+  const [unusableFilters, setUnusableFilters] = useState({ q: '', reason: '', page: 1 })
 
   const faults = useQuery({
     queryKey: faultKeys.list(filters),
     queryFn: ({ signal }) => faultsApi.list(filters, signal),
+    placeholderData: keepPreviousData,
+  })
+  const unusable = useQuery({
+    queryKey: faultKeys.unusable(unusableFilters),
+    queryFn: ({ signal }) => faultsApi.unusable(unusableFilters, signal),
     placeholderData: keepPreviousData,
   })
   const scrapRequests = useQuery({
@@ -104,6 +111,26 @@ export function FaultsPage() {
         </Button>
       ),
     },
+  ]
+  const unusableColumns: Column<UnusableEquipment>[] = [
+    { key: 'name', header: 'Ürün', render: (item) => item.name },
+    { key: 'category', header: 'Kategori', render: (item) => item.category.category_name },
+    {
+      key: 'quantity',
+      header: 'Miktar / Seri No',
+      render: (item) => `${item.faulty_qty} / ${item.stock_qty} · ${item.serial_no ?? '—'}`,
+    },
+    {
+      key: 'reason',
+      header: 'Neden',
+      render: (item) =>
+        item.reason === 'arizali'
+          ? 'Arızalı'
+          : item.reason === 'hurdaya_ayrilmis'
+            ? 'Hurdaya ayrılmış'
+            : 'Pasif',
+    },
+    { key: 'faults', header: 'İlgili arıza', render: (item) => item.fault_ids.join(', ') || '—' },
   ]
 
   const data = faults.data
@@ -172,6 +199,47 @@ export function FaultsPage() {
           {body}
         </Card>
       </div>
+      <Card>
+        <h2 className={styles.cardTitle}>Kullanılamaz Ekipmanlar</h2>
+        <Toolbar>
+          <input
+            aria-label="Kullanılamaz ekipman ara"
+            placeholder="Ürün ara"
+            value={unusableFilters.q}
+            onChange={(event) =>
+              setUnusableFilters({ q: event.target.value, reason: unusableFilters.reason, page: 1 })
+            }
+          />
+          <Select
+            aria-label="Kullanılamaz ekipman nedeni"
+            value={unusableFilters.reason}
+            onChange={(event) =>
+              setUnusableFilters({ q: unusableFilters.q, reason: event.target.value, page: 1 })
+            }
+          >
+            <option value="">Tüm nedenler</option>
+            <option value="arizali">Arızalı</option>
+            <option value="hurdaya_ayrilmis">Hurdaya ayrılmış</option>
+            <option value="pasif">Pasif</option>
+          </Select>
+        </Toolbar>
+        {unusable.isPending ? (
+          <Skeleton lines={3} label="Kullanılamaz ekipmanlar yükleniyor" />
+        ) : null}
+        {unusable.data && unusable.data.items.length > 0 ? (
+          <Table
+            columns={unusableColumns}
+            rows={unusable.data.items}
+            rowKey={(item) => item.equipment_id}
+            caption="Kullanılamaz ekipman listesi"
+          />
+        ) : null}
+        {unusable.data && unusable.data.items.length === 0 ? (
+          <EmptyState title="Kullanılamaz ekipman yok" level={3}>
+            Arızalı, hurdaya ayrılmış veya pasif ekipman bulunmuyor.
+          </EmptyState>
+        ) : null}
+      </Card>
       {hasRole('YONETICI') ? (
         <Card>
           <h2 className={styles.cardTitle}>Hurda Talepleri</h2>

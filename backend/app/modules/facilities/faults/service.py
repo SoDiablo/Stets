@@ -153,6 +153,65 @@ def list_faults(
     return Page(items=items, total=rows.total, page=rows.page, page_size=rows.page_size)
 
 
+def list_unusable_equipment(
+    session: Session,
+    params: PageParams,
+    *,
+    q: str | None = None,
+    category_id: int | None = None,
+    status: str | None = None,
+    reason: str | None = None,
+    sort: str = "name",
+) -> Page[Any]:
+    """FR-37: return equipment that is faulty, scrapped, or passive."""
+    from app.modules.inventory import service as inventory_service
+
+    equipment_page = inventory_service.list_equipment(
+        session,
+        PageParams(page=1, page_size=100),
+        q=q,
+        category_id=category_id,
+        status=status,
+    )
+    faults = repository.open_equipment_faults(session)
+    items = []
+    for item in equipment_page.items:
+        equipment_reason = (
+            "hurdaya_ayrilmis"
+            if item["status"] == "HURDA"
+            else "pasif"
+            if item["status"] == "PASIF"
+            else "arizali"
+            if item["faulty_qty"] > 0 or item["equipment_id"] in faults
+            else None
+        )
+        if equipment_reason is None or (reason and equipment_reason != reason):
+            continue
+        fault_count, fault_ids, reported_at = faults.get(item["equipment_id"], (0, [], None))
+        items.append(
+            {
+                **item,
+                "open_fault_count": fault_count,
+                "reason": equipment_reason,
+                "fault_ids": fault_ids,
+                "reported_at": reported_at,
+            }
+        )
+    reverse = sort.startswith("-")
+    key = sort.lstrip("-")
+    if key == "faulty_qty":
+        items.sort(key=lambda item: item["faulty_qty"], reverse=reverse)
+    else:
+        items.sort(key=lambda item: item["name"], reverse=reverse)
+    start = params.offset
+    return Page(
+        items=items[start : start + params.page_size],
+        total=len(items),
+        page=params.page,
+        page_size=params.page_size,
+    )
+
+
 def _fault_or_404(session: Session, fault_id: int, *, for_update: bool = False) -> FaultReport:
     fault = repository.get_fault(session, fault_id, for_update=for_update)
     if fault is None:
