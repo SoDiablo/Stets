@@ -107,3 +107,94 @@ describe('Person form validation (#67)', () => {
     expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
   })
 })
+
+describe('Person editing and filters (#52)', () => {
+  it('prefills edit mode and saves changed fields with update', async () => {
+    const person = { ...PEOPLE[0], full_name: 'Ayse Demir', team_unit: 'Depo', phone: '555' }
+    const api = mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: [person], total: 1, page: 1, page_size: 20 },
+      'PATCH /api/v1/persons/1': person,
+    })
+    window.localStorage.setItem('stets.v1.hadSession', '1')
+    window.history.replaceState(null, '', '/zimmet')
+    render(<App />)
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    await userEvent.click(screen.getByRole('button', { name: 'Düzenle' }))
+    expect(screen.getByRole('textbox', { name: 'Ad soyad' })).toHaveValue('Ayse Demir')
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Ad soyad' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Ad soyad' }), 'Ayse Kaya')
+    await userEvent.click(screen.getByRole('button', { name: 'Değişiklikleri Kaydet' }))
+
+    await waitFor(() => expect(api.calls.some((call) => call.method === 'PATCH')).toBe(true))
+    expect(api.calls.find((call) => call.method === 'PATCH')?.body).toMatchObject({
+      full_name: 'Ayse Kaya',
+      person_type: 'PERSONEL',
+      team_unit: 'Depo',
+      phone: '555',
+    })
+  })
+
+  it('shows the required edit error and does not call update for an empty name', async () => {
+    const api = mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
+    })
+    window.localStorage.setItem('stets.v1.hadSession', '1')
+    window.history.replaceState(null, '', '/zimmet')
+    render(<App />)
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    await userEvent.click(screen.getByRole('button', { name: 'Düzenle' }))
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Ad soyad' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Değişiklikleri Kaydet' }))
+
+    expect(screen.getByText('Ad Soyad zorunludur.')).toBeInTheDocument()
+    expect(api.calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+  })
+
+  it('sends type and team filters and resets to page one', async () => {
+    const api = mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: PEOPLE.slice(0, 20), total: 24, page: 1, page_size: 20 },
+    })
+    window.localStorage.setItem('stets.v1.hadSession', '1')
+    window.history.replaceState(null, '', '/zimmet')
+    render(<App />)
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Filtre: Kişi türü' }),
+      'SPORCU',
+    )
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filtre: Takım / birim' }), 'A Takımı')
+
+    await waitFor(() => {
+      const requests = api.calls.filter((call) => call.path === '/api/v1/persons')
+      expect(requests.some((call) => call.query.get('person_type') === 'SPORCU')).toBe(true)
+      expect(requests.some((call) => call.query.get('team_unit') === 'A Takımı')).toBe(true)
+      expect(requests.at(-1)?.query.get('page')).toBe('1')
+    })
+  })
+
+  it('does not show person editing controls to a read-only role', async () => {
+    mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/auth/me': {
+        user_id: 1,
+        full_name: 'Yonetici',
+        email: 'yonetici@stets.local',
+        role: { role_id: 1, role_name: 'YONETICI' },
+      },
+      'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
+    })
+    window.localStorage.setItem('stets.v1.hadSession', '1')
+    window.history.replaceState(null, '', '/zimmet')
+    render(<App />)
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    expect(screen.queryByRole('button', { name: 'Düzenle' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Kişi Ekle' })).not.toBeInTheDocument()
+  })
+})
