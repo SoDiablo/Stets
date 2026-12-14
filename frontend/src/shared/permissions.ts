@@ -16,6 +16,7 @@ export const PAGE_ROLES = {
   arizalar: ALL_ROLES,
   raporlar: ALL_ROLES, // each role sees its own report types
   kullanicilar: ['YONETICI'],
+  denetim: ['YONETICI'],
   ayarlar: ALL_ROLES,
 } as const satisfies Record<string, readonly RoleName[]>
 

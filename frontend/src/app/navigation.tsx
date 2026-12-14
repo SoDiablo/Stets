@@ -29,6 +29,7 @@ export const MAIN_NAV: readonly NavItem[] = [
   { page: 'arizalar', label: 'Arıza Takibi', path: '/arizalar', icon: WrenchIcon },
   { page: 'raporlar', label: 'Raporlar', path: '/raporlar', icon: ChartIcon },
   { page: 'kullanicilar', label: 'Kullanıcı Yönetimi', path: '/kullanicilar', icon: UsersIcon },
+  { page: 'denetim', label: 'Denetim Kayıtları', path: '/denetim', icon: ClipboardIcon },
 ]
 
 export const SETTINGS_NAV: NavItem = {
