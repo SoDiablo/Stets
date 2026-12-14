@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { App } from '../../app/App'
-import { mockApi } from '../../test/api-mock'
+import { apiError, mockApi } from '../../test/api-mock'
 
 const PEOPLE = Array.from({ length: 24 }, (_, index) => ({
   person_id: index + 1,
@@ -196,5 +196,64 @@ describe('Person editing and filters (#52)', () => {
     await screen.findByRole('table', { name: 'Kişi listesi' })
     expect(screen.queryByRole('button', { name: 'Düzenle' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Kişi Ekle' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Manager overdue exception (#84)', () => {
+  it('shows BR-09 and the manager reason form after an overdue refusal', async () => {
+    const api = mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/auth/me': {
+        user_id: 2,
+        full_name: 'Yonetici',
+        email: 'yonetici@stets.local',
+        role: { role_id: 1, role_name: 'YONETICI' },
+      },
+      'GET /api/v1/persons': {
+        items: [{ ...PEOPLE[0], full_name: 'Elif Sahin' }],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      },
+      'GET /api/v1/equipment': {
+        items: [
+          {
+            equipment_id: 1,
+            name: 'Krampon 42',
+            stock_qty: 2,
+            status: 'AKTIF',
+            serial_no: null,
+          },
+        ],
+        total: 1,
+        page: 1,
+        page_size: 100,
+      },
+      'POST /api/v1/assignments': apiError(
+        409,
+        'BUSINESS_RULE',
+        'Bu kişinin gecikmiş zimmeti var. Yeni zimmet için Yönetici onayı gerekir.',
+        { rule: 'BR-09' },
+      ),
+    })
+    window.localStorage.setItem('stets.v1.hadSession', '1')
+    window.history.replaceState(null, '', '/zimmet')
+    render(<App />)
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    await userEvent.click(screen.getByRole('tab', { name: 'Aktif Zimmetler' }))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Kişi seçin' }), '1')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ekipman seçin' }), '1')
+    await userEvent.click(screen.getByRole('button', { name: 'Zimmet Ver' }))
+
+    await waitFor(() =>
+      expect(api.calls.some((call) => call.path === '/api/v1/assignments')).toBe(true),
+    )
+    expect(screen.getByText(/Bu kişinin gecikmiş zimmeti var/)).toBeInTheDocument()
+    expect(await screen.findByRole('textbox', { name: 'Gerekçe' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Yönetici istisnası ile zimmetle' }),
+    ).toBeInTheDocument()
+    expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
   })
 })

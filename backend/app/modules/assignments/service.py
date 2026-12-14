@@ -18,10 +18,10 @@ from sqlalchemy.orm import Session
 
 from app.core import alerts, audit
 from app.core.audit import AuditAction
-from app.core.errors import BusinessRuleError, NotFoundError
-from app.core.models import AlertType, User
+from app.core.errors import BusinessRuleError, ForbiddenError, NotFoundError
+from app.core.models import AlertType, RoleName, User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
-from app.core.time import today_local
+from app.core.time import today_local, utc_now
 from app.modules.assignments import repository
 from app.modules.assignments.models import (
     Assignment,
@@ -89,7 +89,12 @@ def list_persons(
         {"full_name": Person.full_name, "person_type": Person.person_type},
         default="full_name",
     ).order_by(Person.person_id)
-    return paginate(session, statement, params)
+    page = paginate(session, statement, params)
+    for person in page.items:
+        person.has_open_assignment_exception = repository.person_has_open_exception(
+            session, person.person_id
+        )
+    return page
 
 
 def get_person_assignments(session: Session, person_id: int) -> dict[str, Any]:
@@ -162,14 +167,21 @@ def set_person_status(session: Session, actor: User, person_id: int, is_active: 
 def create_assignment(session: Session, actor: User, data: AssignmentCreate) -> Assignment:
     person = _person_or_404(session, data.person_id)
     if not person.is_active:
-        from app.core.errors import BusinessRuleError
-
         raise BusinessRuleError("FR-16", "Pasif kişi yeni zimmet alamaz.")
+    overdue = repository.has_overdue(session, person.person_id)
+    if actor.role.role_name == RoleName.YONETICI and not overdue:
+        raise ForbiddenError("Yönetici yalnızca BR-09 istisnası ile zimmet verebilir.")
+    exception_source = None
+    if overdue:
+        exception_source = repository.overdue_assignment(session, person.person_id, for_update=True)
+        if actor.role.role_name != RoleName.YONETICI or exception_source is None:
+            raise BusinessRuleError(
+                "BR-09",
+                "Bu kişinin gecikmiş zimmeti var. Yeni zimmet için Yönetici onayı gerekir.",
+            )
     issue_date = data.issue_date or today_local()
     due_date = data.due_date or issue_date + timedelta(days=30)
     if due_date < issue_date:
-        from app.core.errors import BusinessRuleError
-
         raise BusinessRuleError("BR-06", "Planlanan iade tarihi zimmet tarihinden önce olamaz.")
     from app.modules.inventory import service as inventory_service
 
@@ -186,6 +198,8 @@ def create_assignment(session: Session, actor: User, data: AssignmentCreate) -> 
             status=AssignmentStatus.ACIK,
         ),
     )
+    if exception_source is not None:
+        exception_source.exception_consumed_at = utc_now()
     inventory_service.issue_for_assignment(
         session, data.equipment_id, data.quantity, actor.user_id, assignment.assignment_id
     )
@@ -200,6 +214,33 @@ def create_assignment(session: Session, actor: User, data: AssignmentCreate) -> 
     session.commit()
     row = repository.assignment_rows(session, assignment_id=assignment.assignment_id)[0]
     return _assignment_view(*row)
+
+
+def grant_assignment_exception(
+    session: Session, actor: User, person_id: int, reason: str
+) -> Person:
+    person = _person_or_404(session, person_id)
+    if not repository.has_overdue(session, person_id):
+        raise BusinessRuleError("BR-09", "Bu kişinin açık gecikmiş zimmeti yok.")
+    if repository.person_has_open_exception(session, person_id):
+        raise BusinessRuleError("BR-09", "Bu kişi için zaten açık bir Yönetici istisnası var.")
+    overdue = repository.assignment_rows(
+        session, person_id=person_id, status=AssignmentStatus.GECIKMIS
+    )[0][0]
+    overdue.exception_by_user_id = actor.user_id
+    overdue.exception_reason = reason.strip()
+    overdue.exception_at = utc_now()
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.ASSIGNMENT_EXCEPTION_GRANTED,
+        "assignment",
+        overdue.assignment_id,
+        {"person_id": person_id, "reason": overdue.exception_reason},
+    )
+    session.commit()
+    person.has_open_assignment_exception = True
+    return person
 
 
 def list_assignments(

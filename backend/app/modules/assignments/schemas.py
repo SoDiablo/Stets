@@ -22,6 +22,19 @@ class AssignmentCreate(BaseModel):
     due_date: date | None = None
 
 
+class AssignmentExceptionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=5, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def reason_must_contain_text(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 5:
+            raise ValueError("Gerekçe en az 5 karakter olmalıdır.")
+        return value
+
+
 class AssignmentOut(BaseModel):
     assignment_id: int
     person: dict
@@ -80,6 +93,7 @@ class PersonOut(BaseModel):
     team_unit: str | None
     phone: str | None
     is_active: bool
+    has_open_assignment_exception: bool = False
 
 
 class PersonAssignmentHistoryOut(BaseModel):

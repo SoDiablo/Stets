@@ -65,6 +65,36 @@ def get_assignment(session: Session, assignment_id: int, *, for_update: bool = F
     return session.scalar(statement.with_for_update() if for_update else statement)
 
 
+def overdue_assignment(session: Session, person_id: int, *, for_update: bool = False):
+    statement = (
+        select(Assignment)
+        .where(
+            Assignment.person_id == person_id,
+            Assignment.status == AssignmentStatus.GECIKMIS,
+            Assignment.exception_by_user_id.is_not(None),
+            Assignment.exception_consumed_at.is_(None),
+        )
+        .order_by(Assignment.exception_at.desc(), Assignment.assignment_id.desc())
+    )
+    return session.scalar(statement.with_for_update() if for_update else statement)
+
+
+def has_overdue(session: Session, person_id: int) -> bool:
+    return (
+        session.scalar(
+            select(Assignment.assignment_id).where(
+                Assignment.person_id == person_id,
+                Assignment.status == AssignmentStatus.GECIKMIS,
+            )
+        )
+        is not None
+    )
+
+
+def person_has_open_exception(session: Session, person_id: int) -> bool:
+    return overdue_assignment(session, person_id) is not None
+
+
 def assignment_rows(
     session: Session,
     *,

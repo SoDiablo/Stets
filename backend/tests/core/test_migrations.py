@@ -48,7 +48,7 @@ def test_upgrade_creates_all_tables_and_roles(migrated_engine: Engine):
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
         roles = set(connection.execute(text("SELECT role_name FROM roles")).scalars())
 
-    assert version == "0001"
+        assert version == "0002"
     assert roles == EXPECTED_ROLES
 
 
