@@ -40,6 +40,20 @@ export interface FaultBody {
   affected_qty?: number
 }
 
+export interface ScrapRequest {
+  request_id: number
+  fault_id: number
+  equipment_id: number
+  quantity: number
+  reason: string
+  requested_by: number
+  requested_at: string
+  status: 'BEKLIYOR' | 'ONAYLANDI' | 'REDDEDILDI'
+  decided_by: number | null
+  decided_at: string | null
+  decision_note: string | null
+}
+
 export interface UnusableEquipment {
   equipment_id: number
   name: string
@@ -53,6 +67,20 @@ export interface UnusableEquipment {
   reason: 'arizali' | 'hurdaya_ayrilmis' | 'pasif'
   fault_ids: number[]
   reported_at: string | null
+}
+
+export interface ScrapRequest {
+  request_id: number
+  fault_id: number
+  equipment_id: number
+  quantity: number
+  reason: string
+  requested_by: number
+  requested_at: string
+  status: 'BEKLIYOR' | 'ONAYLANDI' | 'REDDEDILDI'
+  decided_by: number | null
+  decided_at: string | null
+  decision_note: string | null
 }
 
 /** The statuses a user moves a fault to (FR-34); Hurda only comes with the scrap approval. */
@@ -90,6 +118,7 @@ export const faultKeys = {
   list: (filters: FaultFilters) => ['faults', 'list', filters] as const,
   detail: (id: number) => ['faults', 'detail', id] as const,
   equipment: ['faults', 'equipment-options'] as const,
+  scrapRequests: ['faults', 'scrap-requests'] as const,
   unusable: (filters: { q: string; reason: string; page: number }) =>
     ['faults', 'unusable', filters] as const,
 }
@@ -101,6 +130,14 @@ export const faultsApi = {
   create: (body: FaultBody) => api.post<Fault>('/faults', body),
   transition: (id: number, to_status: TransitionStatus, note?: string) =>
     api.post<Fault>(`/faults/${id}/transitions`, note ? { to_status, note } : { to_status }),
+  requestScrap: (id: number, quantity: number, reason: string) =>
+    api.post<ScrapRequest>(`/faults/${id}/scrap-requests`, { quantity, reason }),
+  scrapRequests: (status?: string, signal?: AbortSignal) =>
+    api.get<ScrapRequest[]>('/faults/scrap-requests', { status }, { signal }),
+  approveScrap: (id: number, note?: string) =>
+    api.post<ScrapRequest>(`/faults/scrap-requests/${id}/approve`, note ? { note } : {}),
+  rejectScrap: (id: number, note?: string) =>
+    api.post<ScrapRequest>(`/faults/scrap-requests/${id}/reject`, note ? { note } : {}),
   /** Active equipment for the target select (Lina's list, at most 100). */
   equipment: (signal?: AbortSignal) =>
     api.get<Page<EquipmentOption>>(

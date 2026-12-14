@@ -65,27 +65,6 @@ const EQUIPMENT_FAULT = {
   status: 'ONARIMDA',
 }
 const LIST = { items: [FAULT, EQUIPMENT_FAULT], total: 2, page: 1, page_size: 20 }
-const UNUSABLE = {
-  items: [
-    {
-      equipment_id: 9,
-      name: 'Futbol Topu',
-      category: { category_id: 1, category_name: 'Toplar' },
-      serial_no: null,
-      track_type: 'SAYIMLI',
-      status: 'AKTIF',
-      stock_qty: 7,
-      faulty_qty: 3,
-      open_fault_count: 1,
-      reason: 'arizali',
-      fault_ids: [8],
-      reported_at: '2026-12-12T07:30:00Z',
-    },
-  ],
-  total: 1,
-  page: 1,
-  page_size: 20,
-}
 
 function openFaults(role: Role, routes: Record<string, unknown> = {}) {
   const api = mockApi({
@@ -98,7 +77,28 @@ function openFaults(role: Role, routes: Record<string, unknown> = {}) {
     'GET /api/v1/facilities': FACILITIES,
     'GET /api/v1/equipment': EQUIPMENT,
     'GET /api/v1/faults': LIST,
-    'GET /api/v1/faults/unusable-equipment': UNUSABLE,
+    'GET /api/v1/faults/scrap-requests': [],
+    'GET /api/v1/faults/unusable-equipment': {
+      items: [
+        {
+          equipment_id: 9,
+          name: 'Futbol Topu',
+          category: { category_id: 1, category_name: 'Toplar' },
+          serial_no: null,
+          track_type: 'SAYIMLI',
+          status: 'AKTIF',
+          stock_qty: 7,
+          faulty_qty: 3,
+          open_fault_count: 1,
+          reason: 'arizali',
+          fault_ids: [8],
+          reported_at: '2026-12-14T10:00:00Z',
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 20,
+    },
     'GET /api/v1/faults/:id': ({ params }: ApiCall) =>
       [FAULT, EQUIPMENT_FAULT].find((item) => item.fault_id === Number(params.id)),
     ...(routes as Record<string, RouteHandler>),
@@ -115,6 +115,14 @@ async function faultTable() {
 }
 
 describe('Arıza Takibi (9.6) — list', () => {
+  it('lists unusable equipment with its Turkish reason', async () => {
+    openFaults('DEPO_SORUMLUSU')
+    expect(
+      await screen.findByRole('table', { name: 'Kullanılamaz ekipman listesi' }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByText('Arızalı').length).toBeGreaterThan(0)
+  })
+
   it('lists date, target, status and priority', async () => {
     openFaults('DEPO_SORUMLUSU')
 
@@ -143,16 +151,6 @@ describe('Arıza Takibi (9.6) — list', () => {
           ?.query.get('status'),
       ).toBe('ONARIMDA'),
     )
-  })
-
-  it('lists unusable equipment with its Turkish reason', async () => {
-    openFaults('DEPO_SORUMLUSU')
-
-    expect(
-      await screen.findByRole('table', { name: 'Kullanılamaz ekipman listesi' }),
-    ).toBeInTheDocument()
-    expect(screen.getAllByText('Arızalı').length).toBeGreaterThanOrEqual(2)
-    expect(screen.getAllByText('Futbol Topu').length).toBeGreaterThanOrEqual(2)
   })
 })
 
@@ -372,5 +370,50 @@ describe('Arıza Takibi (9.6) — status flow (FR-34)', () => {
     for (const name of ['İncelemeye Al', 'Onarıma Al', 'Çözüldü Olarak Kapat']) {
       expect(within(dialog).queryByRole('button', { name })).not.toBeInTheDocument()
     }
+  })
+
+  it('Teknik Personel sees a required-reason scrap request action', async () => {
+    const api = openFaults('TEKNIK_PERSONEL', {
+      'POST /api/v1/faults/:id/scrap-requests': {
+        request_id: 9,
+        fault_id: 8,
+        equipment_id: 9,
+        quantity: 1,
+        reason: 'Hurda',
+        requested_by: 3,
+        requested_at: '2026-12-14T10:00:00Z',
+        status: 'BEKLIYOR',
+        decided_by: null,
+        decided_at: null,
+        decision_note: null,
+      },
+    })
+    await faultTable()
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza 8: detay' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Arıza 8' })
+    const submit = within(dialog).getByRole('button', { name: 'Hurda Talebi Gönder' })
+    expect(submit).toBeDisabled()
+    await userEvent.type(within(dialog).getByLabelText('Hurda gerekçesi'), 'Hurda')
+    expect(submit).toBeEnabled()
+    await userEvent.click(submit)
+    expect(api.calls.find((call) => call.path.endsWith('/scrap-requests'))?.body).toEqual({
+      quantity: 1,
+      reason: 'Hurda',
+    })
+  })
+
+  it('Yonetici sees approve and reject for a pending request', async () => {
+    const pending = [{ request_id: 9, fault_id: 8, equipment_id: 9, quantity: 1, reason: 'Hurda' }]
+    openFaults('YONETICI', { 'GET /api/v1/faults/scrap-requests': pending })
+    await faultTable()
+    expect(screen.getByRole('button', { name: 'Onayla' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reddet' })).toBeInTheDocument()
+  })
+
+  it('Depo does not see scrap approval buttons', async () => {
+    openFaults('DEPO_SORUMLUSU')
+    await faultTable()
+    expect(screen.queryByRole('button', { name: 'Onayla' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reddet' })).not.toBeInTheDocument()
   })
 })

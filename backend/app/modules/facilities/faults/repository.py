@@ -13,7 +13,17 @@ from sqlalchemy.orm import Session
 
 from app.core.models import User
 from app.modules.facilities.facilities.models import Facility
-from app.modules.facilities.faults.models import FaultReport, FaultSeverity, FaultStatus
+from app.modules.facilities.faults.models import (
+    FaultReport,
+    FaultSeverity,
+    FaultStatus,
+    ScrapRequest,
+)
+
+
+def scrap_request(session: Session, request_id: int) -> ScrapRequest | None:
+    return session.get(ScrapRequest, request_id)
+
 
 SORT_FIELDS: dict[str, Any] = {
     "reported_at": FaultReport.reported_at,

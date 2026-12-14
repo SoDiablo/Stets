@@ -12,7 +12,7 @@ from app.modules.assignments.models import (
 )
 from app.modules.auth.models import PasswordResetToken
 from app.modules.facilities.facilities.models import Facility, FacilityStatusHistory
-from app.modules.facilities.faults.models import FaultReport
+from app.modules.facilities.faults.models import FaultReport, ScrapRequest
 from app.modules.facilities.maintenance.models import MaintenancePlan, MaintenanceRecord
 from app.modules.inventory.models import Category, Equipment, StockMovement
 
@@ -27,6 +27,7 @@ __all__ = [
     "Facility",
     "FacilityStatusHistory",
     "FaultReport",
+    "ScrapRequest",
     "MaintenancePlan",
     "MaintenanceRecord",
     "PasswordResetToken",

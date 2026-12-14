@@ -45,7 +45,12 @@ from app.modules.facilities.facilities.models import (
     FacilityStatus,
     FacilityStatusHistory,
 )
-from app.modules.facilities.faults.models import FaultReport, FaultSeverity
+from app.modules.facilities.faults.models import (
+    FaultReport,
+    FaultSeverity,
+    ScrapRequest,
+    ScrapRequestStatus,
+)
 from app.modules.facilities.maintenance.models import (
     MaintenancePlan,
     MaintenanceRecord,
@@ -298,6 +303,27 @@ def make_assignment_exception(
     return _save(session, AssignmentException(**values))
 
 
+def make_scrap_request(
+    session: Session,
+    fault: FaultReport | None = None,
+    requested_by: User | None = None,
+    **overrides: Any,
+) -> ScrapRequest:
+    fault = fault or make_fault_report(session)
+    requested_by = requested_by or make_user(session, RoleName.TEKNIK_PERSONEL)
+    values: dict[str, Any] = {
+        "fault_id": fault.fault_id,
+        "equipment_id": fault.equipment_id,
+        "quantity": fault.affected_qty or 1,
+        "reason": "Onarılamayan ekipman",
+        "requested_by": requested_by.user_id,
+        "status": ScrapRequestStatus.BEKLIYOR,
+        "requested_at": utc_now(),
+    }
+    values.update(overrides)
+    return _save(session, ScrapRequest(**values))
+
+
 # --- Facilities, maintenance, faults (Hilana) ---------------------------------------------------
 
 
@@ -412,4 +438,5 @@ FACTORIES = {
     "maintenance_plans": make_maintenance_plan,
     "maintenance_records": make_maintenance_record,
     "fault_reports": make_fault_report,
+    "scrap_requests": make_scrap_request,
 }

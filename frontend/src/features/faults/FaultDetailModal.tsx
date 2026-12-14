@@ -37,6 +37,8 @@ export function FaultDetailModal({ faultId, onClose }: FaultDetailModalProps) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const [note, setNote] = useState('')
+  const [scrapReason, setScrapReason] = useState('')
+  const [scrapQuantity, setScrapQuantity] = useState(1)
   const [failure, setFailure] = useState<ApiError | null>(null)
 
   const fault = useQuery({
@@ -68,6 +70,14 @@ export function FaultDetailModal({ faultId, onClose }: FaultDetailModalProps) {
           : new ApiError(0, { code: 'UNKNOWN', message: 'Beklenmeyen bir hata oluştu.' }),
       ),
   })
+  const scrapRequest = useMutation({
+    mutationFn: () => faultsApi.requestScrap(faultId, scrapQuantity, scrapReason.trim()),
+    onSuccess: () => {
+      toast.show('Hurda talebi oluşturuldu.')
+      setScrapReason('')
+      void queryClient.invalidateQueries({ queryKey: faultKeys.all })
+    },
+  })
 
   return (
     <Modal
@@ -82,6 +92,18 @@ export function FaultDetailModal({ faultId, onClose }: FaultDetailModalProps) {
           {canMove ? (
             <Button onClick={() => move.mutate()} busy={move.isPending} busyText="Kaydediliyor…">
               {step.label}
+            </Button>
+          ) : null}
+          {hasRole('TEKNIK_PERSONEL') &&
+          fault.data?.target === 'EKIPMAN' &&
+          fault.data.status !== 'COZULDU' &&
+          fault.data.status !== 'HURDA' ? (
+            <Button
+              variant="secondary"
+              onClick={() => scrapRequest.mutate()}
+              disabled={!scrapReason.trim() || scrapRequest.isPending}
+            >
+              Hurda Talebi Gönder
             </Button>
           ) : null}
         </>
@@ -105,6 +127,28 @@ export function FaultDetailModal({ faultId, onClose }: FaultDetailModalProps) {
             <Field label="Not" hint="İsteğe bağlı; denetim kaydına yazılır.">
               <Textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
             </Field>
+          ) : null}
+          {hasRole('TEKNIK_PERSONEL') &&
+          fault.data.target === 'EKIPMAN' &&
+          fault.data.status !== 'COZULDU' &&
+          fault.data.status !== 'HURDA' ? (
+            <>
+              <Field label="Hurda miktarı">
+                <input
+                  type="number"
+                  min={1}
+                  max={fault.data.affected_qty ?? 1}
+                  value={scrapQuantity}
+                  onChange={(event) => setScrapQuantity(Number(event.target.value))}
+                />
+              </Field>
+              <Field label="Hurda gerekçesi">
+                <Textarea
+                  value={scrapReason}
+                  onChange={(event) => setScrapReason(event.target.value)}
+                />
+              </Field>
+            </>
           ) : null}
         </div>
       ) : null}

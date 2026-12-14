@@ -63,3 +63,36 @@ class FaultReport(Base):
     scrap_approved_by: Mapped[int | None] = mapped_column(IdType, restrict_fk("users.user_id"))
     scrap_approved_at: Mapped[datetime | None] = mapped_column(sa.DateTime)
     resolution_note: Mapped[str | None] = mapped_column(sa.String(1000))
+
+
+class ScrapRequestStatus(enum.StrEnum):
+    BEKLIYOR = "BEKLIYOR"
+    ONAYLANDI = "ONAYLANDI"
+    REDDEDILDI = "REDDEDILDI"
+
+
+class ScrapRequest(Base):
+    __tablename__ = "scrap_requests"
+    __table_args__ = (sa.Index("ix_scrap_requests_status", "status"), MYSQL_TABLE_OPTIONS)
+
+    request_id: Mapped[int] = mapped_column(IdType, primary_key=True, autoincrement=True)
+    fault_id: Mapped[int] = mapped_column(
+        IdType, restrict_fk("fault_reports.fault_id"), nullable=False
+    )
+    equipment_id: Mapped[int] = mapped_column(
+        IdType, restrict_fk("equipment.equipment_id"), nullable=False
+    )
+    quantity: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(sa.String(1000), nullable=False)
+    requested_by: Mapped[int] = mapped_column(IdType, restrict_fk("users.user_id"), nullable=False)
+    requested_at: Mapped[datetime] = mapped_column(
+        sa.DateTime, nullable=False, server_default=sa.func.current_timestamp()
+    )
+    status: Mapped[ScrapRequestStatus] = mapped_column(
+        enum_type(ScrapRequestStatus),
+        nullable=False,
+        server_default=ScrapRequestStatus.BEKLIYOR.value,
+    )
+    decided_by: Mapped[int | None] = mapped_column(IdType, restrict_fk("users.user_id"))
+    decided_at: Mapped[datetime | None] = mapped_column(sa.DateTime)
+    decision_note: Mapped[str | None] = mapped_column(sa.String(1000))
