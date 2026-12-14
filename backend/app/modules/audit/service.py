@@ -45,7 +45,7 @@ def list_audit_logs(
         {
             **log.__dict__,
             "user_name": user_name,
-            "user_role": role_name.value if role_name else None,
+            "user_role": role_name.value if hasattr(role_name, "value") else role_name,
         }
         for log, user_name, role_name in rows.items
     ]
