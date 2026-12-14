@@ -65,6 +65,27 @@ const EQUIPMENT_FAULT = {
   status: 'ONARIMDA',
 }
 const LIST = { items: [FAULT, EQUIPMENT_FAULT], total: 2, page: 1, page_size: 20 }
+const UNUSABLE = {
+  items: [
+    {
+      equipment_id: 9,
+      name: 'Futbol Topu',
+      category: { category_id: 1, category_name: 'Toplar' },
+      serial_no: null,
+      track_type: 'SAYIMLI',
+      status: 'AKTIF',
+      stock_qty: 7,
+      faulty_qty: 3,
+      open_fault_count: 1,
+      reason: 'arizali',
+      fault_ids: [8],
+      reported_at: '2026-12-12T07:30:00Z',
+    },
+  ],
+  total: 1,
+  page: 1,
+  page_size: 20,
+}
 
 function openFaults(role: Role, routes: Record<string, unknown> = {}) {
   const api = mockApi({
@@ -77,6 +98,7 @@ function openFaults(role: Role, routes: Record<string, unknown> = {}) {
     'GET /api/v1/facilities': FACILITIES,
     'GET /api/v1/equipment': EQUIPMENT,
     'GET /api/v1/faults': LIST,
+    'GET /api/v1/faults/unusable-equipment': UNUSABLE,
     'GET /api/v1/faults/:id': ({ params }: ApiCall) =>
       [FAULT, EQUIPMENT_FAULT].find((item) => item.fault_id === Number(params.id)),
     ...(routes as Record<string, RouteHandler>),
@@ -121,6 +143,16 @@ describe('Arıza Takibi (9.6) — list', () => {
           ?.query.get('status'),
       ).toBe('ONARIMDA'),
     )
+  })
+
+  it('lists unusable equipment with its Turkish reason', async () => {
+    openFaults('DEPO_SORUMLUSU')
+
+    expect(
+      await screen.findByRole('table', { name: 'Kullanılamaz ekipman listesi' }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByText('Arızalı').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('Futbol Topu').length).toBeGreaterThanOrEqual(2)
   })
 })
 

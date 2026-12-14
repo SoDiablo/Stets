@@ -353,6 +353,41 @@ def test_f2_mixed_partial_return(depo_client: ApiClient, db_session: Session):
     assert stock_mismatches(db_session, [vests["equipment_id"]]) == []
 
 
+def test_f2_damaged_return_enters_unusable_list_then_disappears(
+    depo_client: ApiClient, teknik_client: ApiClient, db_session: Session
+):
+    waits_for(*INVENTORY, *ASSIGNMENTS, "H3", "F5", "F6")
+    equipment = new_product(depo_client, "E2E Liste Arizali Top", quantity=3)
+    person = new_person(depo_client, "Ayse Demir")
+    assignment = ok(assign(depo_client, person, equipment, 1), 201)
+    damaged = ok(
+        give_back(
+            depo_client,
+            assignment,
+            1,
+            "HASARLI",
+            fault_description="Dikişleri açıldı",
+            severity="YUKSEK",
+        ),
+        201,
+    )
+
+    listed = ok(depo_client.get(f"{API}/faults/unusable-equipment"))
+    assert equipment["equipment_id"] in {row["equipment_id"] for row in listed["items"]}
+    assert product(depo_client, equipment["equipment_id"])["faulty_qty"] == 1
+
+    move_fault(
+        teknik_client,
+        {"fault_id": damaged["fault_id"]},
+        "INCELEMEDE",
+        "ONARIMDA",
+        "COZULDU",
+    )
+    remaining = ok(depo_client.get(f"{API}/faults/unusable-equipment"))
+    assert equipment["equipment_id"] not in {row["equipment_id"] for row in remaining["items"]}
+    assert stock_mismatches(db_session, [equipment["equipment_id"]]) == []
+
+
 def test_f2_overdue_and_closing_return(depo_client: ApiClient, db_session: Session):
     """Daily job marks the assignment overdue once (FR-21); the full return closes it and
     resolves the İade Gecikti alert."""

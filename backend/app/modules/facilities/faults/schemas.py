@@ -75,3 +75,18 @@ class FaultOut(BaseModel):
     resolution_note: str | None
     # D-08: a scrap request waits for the Yönetici ("Hurda Onayı Bekliyor").
     scrap_requested_at: UtcDateTime | None
+
+
+class UnusableEquipmentOut(BaseModel):
+    equipment_id: int
+    name: str
+    category: dict
+    serial_no: str | None
+    track_type: str
+    status: str
+    stock_qty: int
+    faulty_qty: int
+    open_fault_count: int
+    reason: str
+    fault_ids: list[int]
+    reported_at: UtcDateTime | None
