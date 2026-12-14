@@ -31,7 +31,11 @@ export function AssignmentsPage() {
   const [name, setName] = useState('')
   const [type, setType] = useState<PersonType | ''>('')
   const [team, setTeam] = useState('')
+  const [phone, setPhone] = useState('')
+  const [editingPersonId, setEditingPersonId] = useState<number | null>(null)
   const [q, setQ] = useState('')
+  const [filterType, setFilterType] = useState<PersonType | ''>('')
+  const [filterTeam, setFilterTeam] = useState('')
   const [assignments, setAssignments] = useState<
     Awaited<ReturnType<typeof assignmentsApi.list>>['items']
   >([])
@@ -60,13 +64,19 @@ export function AssignmentsPage() {
   const load = useCallback(
     () =>
       personsApi
-        .list({ q: q || undefined, page: peoplePage, page_size: 20 })
+        .list({
+          q: q || undefined,
+          person_type: filterType || undefined,
+          team_unit: filterTeam.trim() || undefined,
+          page: peoplePage,
+          page_size: 20,
+        })
         .then((r) => {
           setPeople(r.items)
           setPeopleTotal(r.total)
         })
         .catch(() => undefined),
-    [peoplePage, q],
+    [filterTeam, filterType, peoplePage, q],
   )
   useEffect(() => {
     void load()
@@ -88,7 +98,25 @@ export function AssignmentsPage() {
       .then((r) => setEquipment(r.items))
       .catch(() => undefined)
   }, [assignmentsPage, overdueOnly])
-  const create = async () => {
+  const resetPersonForm = () => {
+    setEditingPersonId(null)
+    setName('')
+    setType('')
+    setTeam('')
+    setPhone('')
+    setPersonFieldErrors({})
+    setFormError(null)
+  }
+  const editPerson = (person: Person) => {
+    setEditingPersonId(person.person_id)
+    setName(person.full_name)
+    setType(person.person_type)
+    setTeam(person.team_unit ?? '')
+    setPhone(person.phone ?? '')
+    setPersonFieldErrors({})
+    setFormError(null)
+  }
+  const savePerson = async () => {
     const errors: typeof personFieldErrors = {}
     if (!name.trim()) errors.name = 'Ad Soyad zorunludur.'
     if (!type) errors.type = 'Kişi türü zorunludur.'
@@ -99,18 +127,28 @@ export function AssignmentsPage() {
     setPersonFieldErrors({})
     setFormError(null)
     try {
-      await personsApi.create({
+      const isEditing = editingPersonId !== null
+      const body = {
         full_name: name.trim(),
         person_type: type as PersonType,
-        team_unit: team || undefined,
-      })
-      setName('')
-      setTeam('')
+        team_unit: team.trim() || undefined,
+        phone: phone.trim() || undefined,
+      }
+      if (editingPersonId === null) {
+        await personsApi.create(body)
+      } else {
+        await personsApi.update(editingPersonId, body)
+      }
+      resetPersonForm()
       await load()
-      toast.show('Kişi oluşturuldu.')
+      toast.show(isEditing ? 'Kişi güncellendi.' : 'Kişi oluşturuldu.')
     } catch (error) {
       if (error instanceof ApiError) setFormError(error)
-      else toast.show('Kişi oluşturulamadı.', 'error')
+      else
+        toast.show(
+          editingPersonId === null ? 'Kişi oluşturulamadı.' : 'Kişi güncellenemedi.',
+          'error',
+        )
     }
   }
   const change = (setter: (value: string) => void) => (e: ChangeEvent<HTMLInputElement>) =>
@@ -187,14 +225,19 @@ export function AssignmentsPage() {
             header: 'İşlemler',
             align: 'actions' as const,
             render: (person: Person) => (
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  void personsApi.status(person.person_id, !person.is_active).then(load)
-                }
-              >
-                {person.is_active ? 'Pasife Al' : 'Aktifleştir'}
-              </Button>
+              <>
+                <Button variant="ghost" onClick={() => editPerson(person)}>
+                  Düzenle
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    void personsApi.status(person.person_id, !person.is_active).then(load)
+                  }
+                >
+                  {person.is_active ? 'Pasife Al' : 'Aktifleştir'}
+                </Button>
+              </>
             ),
           },
         ]
@@ -293,6 +336,27 @@ export function AssignmentsPage() {
                 onChange={change(setQ)}
                 onKeyDown={key}
               />
+              <Select
+                aria-label="Filtre: Kişi türü"
+                value={filterType}
+                onChange={(event) => {
+                  setFilterType(event.target.value as PersonType | '')
+                  setPeoplePage(1)
+                }}
+              >
+                <option value="">Tümü</option>
+                <option value="PERSONEL">Personel</option>
+                <option value="SPORCU">Sporcu</option>
+              </Select>
+              <Input
+                aria-label="Filtre: Takım / birim"
+                placeholder="Takım / birim filtrele"
+                value={filterTeam}
+                onChange={(event) => {
+                  setFilterTeam(event.target.value)
+                  setPeoplePage(1)
+                }}
+              />
               <Field label="Ad Soyad" error={personFieldErrors.name}>
                 <Input
                   aria-label="Ad soyad"
@@ -318,7 +382,24 @@ export function AssignmentsPage() {
                 value={team}
                 onChange={change(setTeam)}
               />
-              {canWrite ? <Button onClick={() => void create()}>Kişi Ekle</Button> : null}
+              <Input
+                aria-label="Telefon"
+                placeholder="Telefon"
+                value={phone}
+                onChange={change(setPhone)}
+              />
+              {canWrite ? (
+                <>
+                  <Button onClick={() => void savePerson()}>
+                    {editingPersonId === null ? 'Kişi Ekle' : 'Değişiklikleri Kaydet'}
+                  </Button>
+                  {editingPersonId !== null ? (
+                    <Button variant="ghost" onClick={resetPersonForm}>
+                      Vazgeç
+                    </Button>
+                  ) : null}
+                </>
+              ) : null}
             </div>
             {people.length === 0 ? (
               <p role="status">Sonuç bulunamadı.</p>
