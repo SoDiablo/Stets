@@ -27,6 +27,7 @@ EXPECTED_TABLES = {
     "facility_status_history",
     "password_reset_tokens",
     "assignment_exceptions",
+    "scrap_requests",
 }
 EXPECTED_ROLES = {"YONETICI", "DEPO_SORUMLUSU", "TEKNIK_PERSONEL"}
 
@@ -38,7 +39,7 @@ def table_names(connection: Connection) -> set[str]:
     return set(rows.scalars())
 
 
-def test_models_define_exactly_the_17_schema_tables():
+def test_models_define_exactly_the_18_schema_tables():
     assert set(Base.metadata.tables) == EXPECTED_TABLES
 
 
@@ -48,7 +49,7 @@ def test_upgrade_creates_all_tables_and_roles(migrated_engine: Engine):
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
         roles = set(connection.execute(text("SELECT role_name FROM roles")).scalars())
 
-        assert version == "0002"
+        assert version == "0003"
     assert roles == EXPECTED_ROLES
 
 

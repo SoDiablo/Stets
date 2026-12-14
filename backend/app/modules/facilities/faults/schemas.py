@@ -75,3 +75,30 @@ class FaultOut(BaseModel):
     resolution_note: str | None
     # D-08: a scrap request waits for the Yönetici ("Hurda Onayı Bekliyor").
     scrap_requested_at: UtcDateTime | None
+
+
+class ScrapRequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    quantity: int = Field(gt=0)
+    reason: Description
+
+
+class ScrapRequestDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: Note = None
+
+
+class ScrapRequestOut(BaseModel):
+    request_id: int
+    fault_id: int
+    equipment_id: int
+    quantity: int
+    reason: str
+    requested_by: int
+    requested_at: UtcDateTime
+    status: str
+    decided_by: int | None
+    decided_at: UtcDateTime | None
+    decision_note: str | None

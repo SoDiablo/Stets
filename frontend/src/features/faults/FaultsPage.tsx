@@ -6,8 +6,9 @@
  * Durum, Öncelik) with a status filter; "Detay" opens the fault with the next step for
  * Teknik Personel. Scrap request/approval and the unusable list are postponed (MVP_PLAN §2).
  */
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { usePermission } from '../../shared/hooks/useAuth'
 import { ApiError } from '../../shared/api/client'
 import { formatDateTime } from '../../shared/format'
 import {
@@ -42,6 +43,8 @@ import styles from './Faults.module.css'
 const NO_FILTERS: FaultFilters = { status: '', page: 1 }
 
 export function FaultsPage() {
+  const { hasRole } = usePermission()
+  const queryClient = useQueryClient()
   const [filters, setFilters] = useState<FaultFilters>(NO_FILTERS)
   const [openFault, setOpenFault] = useState<number | null>(null)
 
@@ -49,6 +52,16 @@ export function FaultsPage() {
     queryKey: faultKeys.list(filters),
     queryFn: ({ signal }) => faultsApi.list(filters, signal),
     placeholderData: keepPreviousData,
+  })
+  const scrapRequests = useQuery({
+    queryKey: faultKeys.scrapRequests,
+    queryFn: ({ signal }) => faultsApi.scrapRequests('BEKLIYOR', signal),
+    enabled: hasRole('YONETICI'),
+  })
+  const decideScrap = useMutation({
+    mutationFn: ({ id, approve }: { id: number; approve: boolean }) =>
+      approve ? faultsApi.approveScrap(id) : faultsApi.rejectScrap(id),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: faultKeys.scrapRequests }),
   })
 
   const columns: Column<Fault>[] = [
@@ -159,6 +172,35 @@ export function FaultsPage() {
           {body}
         </Card>
       </div>
+      {hasRole('YONETICI') ? (
+        <Card>
+          <h2 className={styles.cardTitle}>Hurda Talepleri</h2>
+          {scrapRequests.data?.length ? (
+            <ul>
+              {scrapRequests.data.map((request) => (
+                <li key={request.request_id}>
+                  Arıza #{request.fault_id} · {request.quantity} adet · {request.reason}
+                  <Button
+                    onClick={() => decideScrap.mutate({ id: request.request_id, approve: true })}
+                    disabled={decideScrap.isPending}
+                  >
+                    Onayla
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => decideScrap.mutate({ id: request.request_id, approve: false })}
+                    disabled={decideScrap.isPending}
+                  >
+                    Reddet
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>Bekleyen hurda talebi yok.</p>
+          )}
+        </Card>
+      ) : null}
 
       {openFault !== null ? (
         <FaultDetailModal key={openFault} faultId={openFault} onClose={() => setOpenFault(null)} />

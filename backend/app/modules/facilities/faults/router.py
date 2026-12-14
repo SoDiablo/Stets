@@ -25,6 +25,9 @@ from app.modules.facilities.faults.schemas import (
     FaultOut,
     FaultTarget,
     FaultTransition,
+    ScrapRequestCreate,
+    ScrapRequestDecision,
+    ScrapRequestOut,
 )
 
 router = APIRouter(prefix="/faults", tags=["Arıza Takibi"])
@@ -83,6 +86,62 @@ def report_fault(
     body: FaultCreate, user: User = Depends(current_user), session: Session = Depends(get_db)
 ) -> dict[str, Any]:
     return service.report_fault(session, user, body)
+
+
+@router.post(
+    "/{fault_id}/scrap-requests",
+    response_model=ScrapRequestOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={401: {}, 403: {}, 404: {}, 409: {}},
+)
+def request_scrap(
+    fault_id: int,
+    body: ScrapRequestCreate,
+    user: User = Depends(teknik),
+    session: Session = Depends(get_db),
+) -> ScrapRequestOut:
+    return service.create_scrap_request(session, user, fault_id, body)
+
+
+@router.get(
+    "/scrap-requests",
+    response_model=list[ScrapRequestOut],
+    responses={401: {}, 403: {}},
+)
+def list_scrap_requests(
+    status_filter: str | None = Query(None, alias="status"),
+    _user: User = Depends(require_roles(RoleName.YONETICI)),
+    session: Session = Depends(get_db),
+) -> list[ScrapRequestOut]:
+    return service.list_scrap_requests(session, status_filter)
+
+
+@router.post(
+    "/scrap-requests/{request_id}/approve",
+    response_model=ScrapRequestOut,
+    responses={401: {}, 403: {}, 404: {}, 409: {}},
+)
+def approve_scrap(
+    request_id: int,
+    body: ScrapRequestDecision = ScrapRequestDecision(),
+    user: User = Depends(require_roles(RoleName.YONETICI)),
+    session: Session = Depends(get_db),
+) -> ScrapRequestOut:
+    return service.decide_scrap_request(session, user, request_id, True, body.note)
+
+
+@router.post(
+    "/scrap-requests/{request_id}/reject",
+    response_model=ScrapRequestOut,
+    responses={401: {}, 403: {}, 404: {}, 409: {}},
+)
+def reject_scrap(
+    request_id: int,
+    body: ScrapRequestDecision = ScrapRequestDecision(),
+    user: User = Depends(require_roles(RoleName.YONETICI)),
+    session: Session = Depends(get_db),
+) -> ScrapRequestOut:
+    return service.decide_scrap_request(session, user, request_id, False, body.note)
 
 
 @router.get(

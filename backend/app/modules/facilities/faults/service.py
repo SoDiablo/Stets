@@ -28,6 +28,7 @@ Rules (FR-33, FR-34, FR-35, BR-10, BR-14; SRS §8.4, integration-map F3):
 
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import audit
@@ -37,7 +38,13 @@ from app.core.models import User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
 from app.core.time import utc_now
 from app.modules.facilities.faults import repository
-from app.modules.facilities.faults.models import FaultReport, FaultSeverity, FaultStatus
+from app.modules.facilities.faults.models import (
+    FaultReport,
+    FaultSeverity,
+    FaultStatus,
+    ScrapRequest,
+    ScrapRequestStatus,
+)
 from app.modules.facilities.faults.schemas import FaultCreate, FaultTransition
 
 ENTITY = "fault_report"
@@ -169,6 +176,85 @@ def _out(session: Session, fault: FaultReport) -> dict[str, Any]:
 
 def get_fault(session: Session, fault_id: int) -> dict[str, Any]:
     return _out(session, _fault_or_404(session, fault_id))
+
+
+def create_scrap_request(session: Session, actor: User, fault_id: int, data) -> ScrapRequest:
+    fault = _fault_or_404(session, fault_id)
+    if fault.equipment_id is None:
+        raise BusinessRuleError("BR-14", "Saha arızası hurdaya ayrılamaz.", {})
+    if fault.status in (FaultStatus.COZULDU, FaultStatus.HURDA):
+        raise BusinessRuleError(
+            "BR-14", "Tamamlanmış veya hurdaya ayrılmış arıza için talep açılamaz.", {}
+        )
+    request = ScrapRequest(
+        fault_id=fault.fault_id,
+        equipment_id=fault.equipment_id,
+        quantity=data.quantity,
+        reason=data.reason,
+        requested_by=actor.user_id,
+        status=ScrapRequestStatus.BEKLIYOR,
+        requested_at=utc_now(),
+    )
+    session.add(request)
+    fault.scrap_requested_by = actor.user_id
+    fault.scrap_requested_at = utc_now()
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.FAULT_SCRAP_REQUESTED,
+        ENTITY,
+        fault_id,
+        {"quantity": data.quantity},
+    )
+    session.commit()
+    session.refresh(request)
+    return request
+
+
+def list_scrap_requests(session: Session, status: str | None = None) -> list[ScrapRequest]:
+    statement = select(ScrapRequest).order_by(
+        ScrapRequest.requested_at.desc(), ScrapRequest.request_id.desc()
+    )
+    if status:
+        statement = statement.where(ScrapRequest.status == status)
+    return list(session.scalars(statement))
+
+
+def decide_scrap_request(
+    session: Session, actor: User, request_id: int, approve: bool, note: str | None
+):
+    request = repository.scrap_request(session, request_id)
+    if request is None:
+        raise NotFoundError("Hurda talebi bulunamadı.")
+    if request.status != ScrapRequestStatus.BEKLIYOR:
+        raise BusinessRuleError("BR-14", "Hurda talebi daha önce karara bağlandı.", {})
+    fault = _fault_or_404(session, request.fault_id)
+    if fault.status in (FaultStatus.COZULDU, FaultStatus.HURDA):
+        raise BusinessRuleError("BR-14", "Tamamlanmış veya hurdaya ayrılmış arıza onaylanamaz.", {})
+    request.decided_by = actor.user_id
+    request.decided_at = utc_now()
+    request.decision_note = note
+    if approve:
+        _inventory().scrap(
+            session, request.equipment_id, request.quantity, actor.user_id, fault.fault_id
+        )
+        fault.status = FaultStatus.HURDA
+        fault.scrap_approved_by = actor.user_id
+        fault.scrap_approved_at = utc_now()
+        request.status = ScrapRequestStatus.ONAYLANDI
+        audit.log(
+            session,
+            actor.user_id,
+            AuditAction.FAULT_SCRAPPED,
+            ENTITY,
+            fault.fault_id,
+            {"request_id": request_id},
+        )
+    else:
+        request.status = ScrapRequestStatus.REDDEDILDI
+    session.commit()
+    session.refresh(request)
+    return request
 
 
 # --- Reporting (every role) ----------------------------------------------------------------------
