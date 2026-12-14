@@ -54,6 +54,9 @@ from app.seed import DEMO_USERS, SeedError, demo_password_from, seed_demo_data
 
 READY, WAITING, NOT_WRITTEN = "hazır", "bekliyor", "yazılmadı"
 
+# FR-34: a fault moves one step at a time; data.FAULTS names the status to stop at.
+FAULT_FLOW = ("ACIK", "INCELEMEDE", "ONARIMDA", "COZULDU")
+
 
 @dataclass(frozen=True)
 class Step:
@@ -317,11 +320,10 @@ def _faults(session: Session, _demo_password: str) -> None:
         )
         fault_id = created["fault_id"]
         # The status flow is one step at a time (FR-34): ACIK → INCELEMEDE → ONARIMDA → COZULDU.
-        # Walk up to and including the wanted status.
-        for step in ("INCELEMEDE", "ONARIMDA", "COZULDU"):
+        # Walk up to and including the wanted status; ACIK needs no step. An unknown status is a
+        # mistake in data.FAULTS and fails here instead of silently resolving the fault.
+        for step in FAULT_FLOW[1 : FAULT_FLOW.index(status) + 1]:
             faults_service.change_status(session, teknik, fault_id, FaultTransition(to_status=step))
-            if step == status:
-                break
 
 
 def _alerts(session: Session, _demo_password: str) -> None:

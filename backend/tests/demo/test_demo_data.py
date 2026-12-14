@@ -6,6 +6,7 @@ application would show: the rows of every table, the audit authors and the dashb
 
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -188,6 +189,31 @@ def test_the_faults_have_the_expected_states(db_session: Session):
     assert by_status[FaultStatus.COZULDU] == 1  # already fixed, stock restored
 
 
+@pytest.mark.parametrize("wanted", demo.FAULT_FLOW)
+def test_a_warehouse_fault_stops_at_the_status_named_in_the_data(
+    wanted: str, db_session: Session, monkeypatch
+):
+    """data.FAULTS may name any status of the flow; ACIK used to be walked on to COZULDU."""
+    description = f"Demo arızası, durum {wanted}"
+    monkeypatch.setattr(data, "FAULTS", (("Futbol Topu", 1, description, "DUSUK", wanted),))
+
+    demo.run(db_session, "Demo-Parola-2026")
+
+    fault = db_session.scalars(
+        select(FaultReport).where(FaultReport.description == description)
+    ).one()
+    assert fault.status == wanted
+
+
+def test_an_unknown_fault_status_in_the_data_fails_instead_of_resolving(
+    db_session: Session, monkeypatch
+):
+    monkeypatch.setattr(data, "FAULTS", (("Futbol Topu", 1, "Yazım hatası", "DUSUK", "ONARMDA"),))
+
+    with pytest.raises(ValueError):
+        demo.run(db_session, "Demo-Parola-2026")
+
+
 def test_the_stock_figures_match_the_movements(db_session: Session):
     from tests.integration.stock_consistency import stock_mismatches
 
@@ -265,3 +291,4 @@ def test_the_presentation_shows_every_dashboard_state():
     assert any(days < 0 for days in due_in)
     assert {loan.return_condition for loan in data.LOANS} >= {"SAGLAM", "HASARLI", "KAYIP"}
     assert {status for *_, status in data.FAULTS} >= {"ONARIMDA", "COZULDU"}
+    assert {status for *_, status in data.FAULTS} <= set(demo.FAULT_FLOW)
