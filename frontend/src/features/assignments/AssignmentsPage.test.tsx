@@ -27,6 +27,19 @@ function baseRoutes() {
   }
 }
 
+const MANAGER = {
+  user_id: 2,
+  full_name: 'Yonetici',
+  email: 'yonetici@stets.local',
+  role: { role_id: 1, role_name: 'YONETICI' },
+}
+
+function openAssignments() {
+  window.localStorage.setItem('stets.v1.hadSession', '1')
+  window.history.replaceState(null, '', '/zimmet')
+  render(<App />)
+}
+
 describe('Assignments pagination (#45)', () => {
   it('requests page two and keeps all people available for assignment selection', async () => {
     const api = mockApi({
@@ -38,9 +51,7 @@ describe('Assignments pagination (#45)', () => {
         page_size: Number(query.get('page_size') ?? 20),
       }),
     })
-    window.localStorage.setItem('stets.v1.hadSession', '1')
-    window.history.replaceState(null, '', '/zimmet')
-    render(<App />)
+    openAssignments()
 
     await screen.findByRole('table', { name: 'Kişi listesi' })
     expect(
@@ -76,17 +87,27 @@ describe('Assignments person search (#46)', () => {
         page_size: 20,
       }),
     })
-    window.localStorage.setItem('stets.v1.hadSession', '1')
-    window.history.replaceState(null, '', '/zimmet')
-    render(<App />)
+    openAssignments()
     await screen.findByRole('table', { name: 'Kişi listesi' })
 
+    // The assignment form is on its own tab (UI-1), so switch to it first.
+    await userEvent.click(screen.getByRole('tab', { name: 'Aktif Zimmetler' }))
     const assignmentPerson = screen.getByRole('combobox', { name: 'Kişi seçin' })
     await waitFor(() => expect(within(assignmentPerson).getByText('Can Kaya')).toBeInTheDocument())
     await userEvent.selectOptions(assignmentPerson, '1')
-    await userEvent.type(screen.getByRole('textbox', { name: 'Kişi ara' }), 'Sporcu 22')
-    await userEvent.keyboard('{Enter}')
-    await waitFor(() => expect(within(assignmentPerson).getByText('Can Kaya')).toBeInTheDocument())
+
+    // Searching the table on the persons tab must not empty the selection.
+    await userEvent.click(screen.getByRole('tab', { name: 'Kişiler' }))
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Kişi ara' }), 'Sporcu 22')
+    await waitFor(() =>
+      expect(screen.getByRole('table', { name: 'Kişi listesi' })).toHaveTextContent('Sporcu 22'),
+    )
+    await userEvent.click(screen.getByRole('tab', { name: 'Aktif Zimmetler' }))
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('combobox', { name: 'Kişi seçin' })).getByText('Can Kaya'),
+      ).toBeInTheDocument(),
+    )
   })
 })
 
@@ -96,14 +117,15 @@ describe('Person form validation (#67)', () => {
       ...baseRoutes(),
       'GET /api/v1/persons': { items: [], total: 0, page: 1, page_size: 20 },
     })
-    window.localStorage.setItem('stets.v1.hadSession', '1')
-    window.history.replaceState(null, '', '/zimmet')
-    render(<App />)
+    openAssignments()
 
     await screen.findByRole('heading', { name: 'Kişiler' })
-    await userEvent.click(screen.getByRole('button', { name: 'Kişi Ekle' }))
+    // The card header button opens the modal (the empty state has a second one).
+    await userEvent.click(screen.getAllByRole('button', { name: 'Kişi Ekle' })[0])
+    const dialog = await screen.findByRole('dialog', { name: 'Kişi Ekle' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Kişi Ekle' }))
 
-    expect(screen.getByText('Ad Soyad zorunludur.')).toBeInTheDocument()
+    expect(within(dialog).getByText('Ad Soyad zorunludur.')).toBeInTheDocument()
     expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
   })
 })
@@ -116,9 +138,7 @@ describe('Person editing and filters (#52)', () => {
       'GET /api/v1/persons': { items: [person], total: 1, page: 1, page_size: 20 },
       'PATCH /api/v1/persons/1': person,
     })
-    window.localStorage.setItem('stets.v1.hadSession', '1')
-    window.history.replaceState(null, '', '/zimmet')
-    render(<App />)
+    openAssignments()
 
     await screen.findByRole('table', { name: 'Kişi listesi' })
     await userEvent.click(screen.getByRole('button', { name: 'Düzenle' }))
@@ -141,9 +161,7 @@ describe('Person editing and filters (#52)', () => {
       ...baseRoutes(),
       'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
     })
-    window.localStorage.setItem('stets.v1.hadSession', '1')
-    window.history.replaceState(null, '', '/zimmet')
-    render(<App />)
+    openAssignments()
 
     await screen.findByRole('table', { name: 'Kişi listesi' })
     await userEvent.click(screen.getByRole('button', { name: 'Düzenle' }))
@@ -159,9 +177,7 @@ describe('Person editing and filters (#52)', () => {
       ...baseRoutes(),
       'GET /api/v1/persons': { items: PEOPLE.slice(0, 20), total: 24, page: 1, page_size: 20 },
     })
-    window.localStorage.setItem('stets.v1.hadSession', '1')
-    window.history.replaceState(null, '', '/zimmet')
-    render(<App />)
+    openAssignments()
 
     await screen.findByRole('table', { name: 'Kişi listesi' })
     await userEvent.selectOptions(
@@ -181,17 +197,10 @@ describe('Person editing and filters (#52)', () => {
   it('does not show person editing controls to a read-only role', async () => {
     mockApi({
       ...baseRoutes(),
-      'GET /api/v1/auth/me': {
-        user_id: 1,
-        full_name: 'Yonetici',
-        email: 'yonetici@stets.local',
-        role: { role_id: 1, role_name: 'YONETICI' },
-      },
+      'GET /api/v1/auth/me': MANAGER,
       'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
     })
-    window.localStorage.setItem('stets.v1.hadSession', '1')
-    window.history.replaceState(null, '', '/zimmet')
-    render(<App />)
+    openAssignments()
 
     await screen.findByRole('table', { name: 'Kişi listesi' })
     expect(screen.queryByRole('button', { name: 'Düzenle' })).not.toBeInTheDocument()
@@ -203,12 +212,7 @@ describe('Manager overdue exception (#84)', () => {
   it('shows BR-09 and the manager reason form after an overdue refusal', async () => {
     const api = mockApi({
       ...baseRoutes(),
-      'GET /api/v1/auth/me': {
-        user_id: 2,
-        full_name: 'Yonetici',
-        email: 'yonetici@stets.local',
-        role: { role_id: 1, role_name: 'YONETICI' },
-      },
+      'GET /api/v1/auth/me': MANAGER,
       'GET /api/v1/persons': {
         items: [{ ...PEOPLE[0], full_name: 'Elif Sahin' }],
         total: 1,
@@ -236,9 +240,7 @@ describe('Manager overdue exception (#84)', () => {
         { rule: 'BR-09' },
       ),
     })
-    window.localStorage.setItem('stets.v1.hadSession', '1')
-    window.history.replaceState(null, '', '/zimmet')
-    render(<App />)
+    openAssignments()
 
     await screen.findByRole('table', { name: 'Kişi listesi' })
     await userEvent.click(screen.getByRole('tab', { name: 'Aktif Zimmetler' }))
@@ -249,11 +251,164 @@ describe('Manager overdue exception (#84)', () => {
     await waitFor(() =>
       expect(api.calls.some((call) => call.path === '/api/v1/assignments')).toBe(true),
     )
-    expect(screen.getByText(/Bu kişinin gecikmiş zimmeti var/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Bu kişinin gecikmiş zimmeti var/).length).toBeGreaterThan(0)
     expect(await screen.findByRole('textbox', { name: 'Gerekçe' })).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Yönetici istisnası ile zimmetle' }),
     ).toBeInTheDocument()
     expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+})
+
+describe('UI-1 Zimmet / Iade layout', () => {
+  it('shows only the persons panel on the Kişiler tab', async () => {
+    mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    // The "Zimmet Ver" form belongs to the other tab only.
+    expect(screen.queryByRole('button', { name: 'Zimmet Ver' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Kişi seçin' })).not.toBeInTheDocument()
+  })
+
+  it('shows only the assignment panel on the Aktif Zimmetler tab', async () => {
+    mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    await userEvent.click(screen.getByRole('tab', { name: 'Aktif Zimmetler' }))
+
+    expect(screen.getByRole('button', { name: 'Zimmet Ver' })).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Kişi listesi' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the add-person fields out of the page until the modal is opened', async () => {
+    mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    expect(screen.queryByRole('textbox', { name: 'Ad soyad' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getAllByRole('button', { name: 'Kişi Ekle' })[0])
+    const dialog = await screen.findByRole('dialog', { name: 'Kişi Ekle' })
+    expect(within(dialog).getByRole('textbox', { name: 'Ad soyad' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('combobox', { name: 'Kişi türü' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: 'Birim veya takım' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: 'Telefon' })).toBeInTheDocument()
+  })
+
+  it('shows the person type and the status as badges and the name as the only link', async () => {
+    mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': {
+        items: [{ ...PEOPLE[0], full_name: 'Can Kaya', person_type: 'SPORCU' }],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      },
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    const row = screen.getByRole('table', { name: 'Kişi listesi' }).querySelector('tbody tr')
+    expect(row).not.toBeNull()
+    const cell = row as HTMLElement
+    // The type and the status are badges, not links.
+    expect(within(cell).getByText('Sporcu')).toBeInTheDocument()
+    expect(within(cell).getByText('Aktif')).toBeInTheDocument()
+    const links = cell.querySelectorAll('a')
+    expect(links).toHaveLength(1)
+    expect(links[0]).toHaveTextContent('Can Kaya')
+  })
+
+  it('leaves the Istisna column empty when there is no open exception', async () => {
+    mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': {
+        items: [{ ...PEOPLE[0], has_open_assignment_exception: false }],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      },
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    const row = screen.getByRole('table', { name: 'Kişi listesi' }).querySelector('tbody tr')
+    const cells = row?.querySelectorAll('td')
+    expect(cells?.[4]?.textContent?.trim()).toBe('')
+  })
+
+  it('shows an Istisna badge when an open exception exists', async () => {
+    mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': {
+        items: [{ ...PEOPLE[0], has_open_assignment_exception: true }],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      },
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    expect(screen.getByText('Açık')).toBeInTheDocument()
+  })
+
+  it('labels the four assignment fields and shows the available quantity', async () => {
+    mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
+      'GET /api/v1/equipment': {
+        items: [
+          {
+            equipment_id: 1,
+            name: 'Futbol Topu',
+            stock_qty: 24,
+            status: 'AKTIF',
+            serial_no: null,
+          },
+        ],
+        total: 1,
+        page: 1,
+        page_size: 100,
+      },
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    await userEvent.click(screen.getByRole('tab', { name: 'Aktif Zimmetler' }))
+
+    expect(screen.getByText('Kişi', { selector: 'label' })).toBeInTheDocument()
+    expect(screen.getByText('Ekipman', { selector: 'label' })).toBeInTheDocument()
+    expect(screen.getByText('Miktar', { selector: 'label' })).toBeInTheDocument()
+    expect(screen.getByText('Teslim tarihi', { selector: 'label' })).toBeInTheDocument()
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ekipman seçin' }), '1')
+    expect(screen.getByText('Kullanılabilir: 24')).toBeInTheDocument()
+  })
+
+  it('puts the overdue toggle in the card header of the assignments card', async () => {
+    mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    await userEvent.click(screen.getByRole('tab', { name: 'Aktif Zimmetler' }))
+
+    expect(screen.getByRole('checkbox', { name: 'Yalnız gecikmiş zimmetler' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Aktif Zimmetler' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Zimmet Ver' })).toBeInTheDocument()
   })
 })

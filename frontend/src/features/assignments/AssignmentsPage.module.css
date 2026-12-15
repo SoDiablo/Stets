@@ -1,0 +1,99 @@
+/* Zimmet / İade (screen 9.4). Tokens only - design reference §2. */
+
+/* Name in the persons table links to the person detail page. */
+.link {
+  color: var(--c-navy-900);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Row buttons (Düzenle, Pasife Al). */
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+/* The three filters stay in ONE row (UI-1): the search box takes the free space, the
+   selects and the team filter keep their own width. */
+.toolbarRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  align-items: center;
+  margin-bottom: var(--s-4);
+}
+
+.toolbarRow > :first-child {
+  flex: 1 1 220px;
+  max-width: 420px;
+}
+
+.toolbarRow select,
+.toolbarRow > input {
+  width: auto;
+  min-width: 170px;
+  flex: 0 1 auto;
+}
+
+/* The "Zimmet Ver" form: labelled fields in two columns. */
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-4);
+  align-items: start;
+}
+
+/* The primary button sits at the bottom right of the card. */
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--s-4);
+}
+
+/* The BR-09 manager exception block: alert, reason and button in one card. */
+.exception {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  align-items: flex-start;
+  margin-top: var(--s-4);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--c-border);
+}
+
+/* The return form (quantity, condition, damage note). */
+.returnBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--c-border);
+}
+
+/* "Yalnız gecikmiş zimmetler" toggle in the card header. */
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+  color: var(--c-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .formGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
