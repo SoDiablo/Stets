@@ -13,8 +13,8 @@ import { Badge } from '../../shared/ui/Badge'
 import { Select } from '../../shared/ui/Field'
 import { CellText, type Column } from '../../shared/ui/Table'
 import { SearchInput, Toolbar } from '../../shared/ui/Toolbar'
-import { reportKeys, reportsApi, type Equipment, type StockFilters } from './api'
-import { ReportResult } from './ReportResult'
+import { exportFilters, reportKeys, reportsApi, type Equipment, type StockFilters } from './api'
+import { ExportButtons, ReportResult } from './ReportResult'
 import styles from './Reports.module.css'
 
 const NO_FILTERS: StockFilters = { q: '', category_id: '', stock_state: '', page: 1 }
@@ -116,6 +116,7 @@ export function StockReport() {
             </option>
           ))}
         </Select>
+        <ExportButtons tab="stok" filters={exportFilters.stok(filters)} />
       </Toolbar>
       <ReportResult
         query={stock}

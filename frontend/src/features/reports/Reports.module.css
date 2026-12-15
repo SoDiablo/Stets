@@ -15,6 +15,13 @@
   color: var(--c-muted);
 }
 
+/* PDF / Excel at the end of the toolbar. */
+.exportActions {
+  display: flex;
+  gap: var(--s-2);
+  margin-left: auto;
+}
+
 .notice {
   padding: var(--s-4) var(--s-5);
 }

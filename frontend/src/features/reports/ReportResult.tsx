@@ -3,14 +3,23 @@
  * (loading, error, empty, no results, table with pagination). Owner: Kusai (SoDiablo).
  */
 import type { UseQueryResult } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Button } from '../../shared/ui/Button'
+import { useToast } from '../../shared/ui/toast-context'
 import type { Page } from '../../shared/api/client'
 import { ApiError } from '../../shared/api/client'
 import { DateInput } from '../../shared/ui/Field'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { EmptyState, ErrorState, NoResults, Skeleton } from '../../shared/ui/States'
 import { Pagination, Table, type Column } from '../../shared/ui/Table'
-import { PAGE_SIZE, invalidRange } from './api'
+import {
+  PAGE_SIZE,
+  downloadReport,
+  invalidRange,
+  saveFile,
+  type ExportFormat,
+  type ReportTab,
+} from './api'
 import styles from './Reports.module.css'
 
 export interface PlainCellProps {
@@ -25,6 +34,55 @@ export function PlainCell({ main, sub }: PlainCellProps) {
       <span>{main}</span>
       {sub ? <span className={styles.cellSub}>{sub}</span> : null}
     </span>
+  )
+}
+
+export interface ExportButtonsProps {
+  tab: ReportTab
+  /** The tab's filters without the page (`exportFilters[tab](filters)`). */
+  filters: Record<string, string>
+  /** While the filters cannot be run (backwards range, category without a product). */
+  disabled?: boolean
+}
+
+const FORMAT_LABEL: Record<ExportFormat, string> = { pdf: 'PDF', xlsx: 'Excel' }
+
+/** "PDF indir" / "Excel indir": every row of the current filters, not only this page. */
+export function ExportButtons({ tab, filters, disabled }: ExportButtonsProps) {
+  const toast = useToast()
+  const [busy, setBusy] = useState<ExportFormat | null>(null)
+
+  async function run(format: ExportFormat) {
+    setBusy(format)
+    try {
+      const file = await downloadReport(tab, format, filters)
+      saveFile(file)
+      toast.show(`${FORMAT_LABEL[format]} dosyası indirildi: ${file.fileName}`)
+    } catch (error) {
+      toast.show(
+        error instanceof ApiError ? error.message : 'Rapor indirilemedi. Lütfen tekrar deneyin.',
+        'error',
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className={`${styles.exportActions} ${styles.noPrint}`}>
+      {(['pdf', 'xlsx'] as const).map((format) => (
+        <Button
+          key={format}
+          variant="secondary"
+          disabled={disabled || (busy !== null && busy !== format)}
+          busy={busy === format}
+          busyText="Hazırlanıyor…"
+          onClick={() => void run(format)}
+        >
+          {FORMAT_LABEL[format]} indir
+        </Button>
+      ))}
+    </div>
   )
 }
 

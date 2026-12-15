@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../../app/App'
-import { mockApi, type MockedApi } from '../../test/api-mock'
+import { apiError, mockApi, type MockedApi } from '../../test/api-mock'
 
 type Role = 'YONETICI' | 'DEPO_SORUMLUSU' | 'TEKNIK_PERSONEL'
 
@@ -104,7 +104,15 @@ const FACILITY = {
   status: 'ACIK',
 }
 
-function openReports(role: Role): MockedApi {
+const pdfFile = (name: string) =>
+  new Response('%PDF-1.4', {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${name}"`,
+    },
+  })
+
+function openReports(role: Role, routes: Parameters<typeof mockApi>[0] = {}): MockedApi {
   const api = mockApi({
     'GET /api/v1/auth/me': {
       user_id: 3,
@@ -120,6 +128,9 @@ function openReports(role: Role): MockedApi {
     'GET /api/v1/persons': page([PERSON]),
     'GET /api/v1/maintenance-records': page([RECORD]),
     'GET /api/v1/facilities': page([FACILITY]),
+    'GET /api/v1/reports/:type/export': ({ params, query }) =>
+      pdfFile(`${params.type}-2026-12-15.${query.get('format')}`),
+    ...routes,
   })
   window.localStorage.setItem('stets.v1.hadSession', '1')
   window.history.replaceState(null, '', '/raporlar')
@@ -145,15 +156,15 @@ function expectReadOnly(api: MockedApi) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('Raporlar (9.7) — tabs and roles (UI-4)', () => {
-  it('Yonetici sees the four tabs, the export note and Yazdır', async () => {
+  it('Yonetici sees the four tabs, the downloads and Yazdır', async () => {
     openReports('YONETICI')
     await screen.findByRole('heading', { level: 1, name: 'Raporlar' }, PAGE_LOAD)
 
     await screen.findByRole('tablist', { name: 'Rapor türleri' })
     expect(tabNames()).toEqual(['Stok Durumu', 'Stok Hareketleri', 'Zimmetler', 'Bakım'])
-    expect(
-      screen.getByText('PDF ve Excel dışa aktarma sonraki sürümde eklenecek.'),
-    ).toBeInTheDocument()
+    expect(screen.queryByText(/sonraki sürümde/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'PDF indir' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Excel indir' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Yazdır' })).toBeInTheDocument()
     expect(screen.queryByText('Bu ekran hazırlanıyor')).not.toBeInTheDocument()
   })
@@ -323,5 +334,94 @@ describe('Raporlar — Bakım', () => {
       expect(lastQuery(api, '/maintenance-records')?.get('facility_id')).toBe('2'),
     )
     expectReadOnly(api)
+  })
+})
+
+describe('Raporlar — PDF / Excel (FR-41)', () => {
+  function stubDownload() {
+    const created = vi.fn((blob: Blob) => (blob ? 'blob:rapor' : ''))
+    Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() })
+    const names: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download)
+    })
+    return { created, names }
+  }
+
+  const exportCalls = (api: MockedApi) =>
+    api.calls.filter((call) => call.path.startsWith('/api/v1/reports/'))
+
+  it('PDF indir downloads the stock report with the current filters', async () => {
+    const { created, names } = stubDownload()
+    const api = openReports('YONETICI')
+    await screen.findByRole('table', { name: 'Stok durumu raporu' }, PAGE_LOAD)
+    const user = userEvent.setup()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Kategori' }), 'Krampon')
+
+    await user.click(screen.getByRole('button', { name: 'PDF indir' }))
+
+    expect(await screen.findByText(/PDF dosyası indirildi/)).toHaveTextContent(
+      'stock-status-2026-12-15.pdf',
+    )
+    const [call] = exportCalls(api)
+    expect(call).toMatchObject({ method: 'GET', path: '/api/v1/reports/stock-status/export' })
+    expect(call.query.get('format')).toBe('pdf')
+    expect(call.query.get('category_id')).toBe('2')
+    expect(call.query.has('page')).toBe(false)
+    expect(created).toHaveBeenCalledTimes(1)
+    expect(names).toEqual(['stock-status-2026-12-15.pdf'])
+    expectReadOnly(api)
+  })
+
+  it('every tab exports its own report type and filters', async () => {
+    stubDownload()
+    const api = openReports('YONETICI')
+    const user = userEvent.setup()
+
+    await openTab('Zimmetler')
+    await screen.findByRole('table', { name: 'Zimmet raporu' })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Zimmet durumu' }), 'GECIKMIS')
+    await user.click(screen.getByRole('button', { name: 'Excel indir' }))
+    await screen.findByText(/Excel dosyası indirildi/)
+
+    await openTab('Bakım')
+    await screen.findByRole('table', { name: 'Bakım raporu' })
+    fireEvent.change(screen.getByLabelText('Başlangıç tarihi'), {
+      target: { value: '2026-12-01' },
+    })
+    await user.click(screen.getByRole('button', { name: 'PDF indir' }))
+    await waitFor(() => expect(exportCalls(api)).toHaveLength(2))
+
+    const [usage, maintenance] = exportCalls(api)
+    expect(usage.path).toBe('/api/v1/reports/equipment-usage/export')
+    expect(usage.query.get('format')).toBe('xlsx')
+    expect(usage.query.get('status')).toBe('GECIKMIS')
+    expect(maintenance.path).toBe('/api/v1/reports/maintenance/export')
+    expect(maintenance.query.get('date_from')).toBe('2026-12-01')
+  })
+
+  it('a failed download shows the error and saves nothing', async () => {
+    const { created } = stubDownload()
+    openReports('DEPO_SORUMLUSU', {
+      'GET /api/v1/reports/:type/export': apiError(403, 'FORBIDDEN', 'Bu işlem için yetkiniz yok.'),
+    })
+    await screen.findByRole('table', { name: 'Stok durumu raporu' }, PAGE_LOAD)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Excel indir' }))
+
+    expect(await screen.findByText('Bu işlem için yetkiniz yok.')).toBeInTheDocument()
+    expect(created).not.toHaveBeenCalled()
+  })
+
+  it('the downloads wait while the filters cannot run', async () => {
+    openReports('YONETICI')
+    await openTab('Stok Hareketleri')
+    await screen.findByRole('table', { name: 'Stok hareketleri raporu' })
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Kategori' }), 'Krampon')
+    expect(screen.getByRole('button', { name: 'PDF indir' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Excel indir' })).toBeDisabled()
   })
 })

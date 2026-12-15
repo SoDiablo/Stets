@@ -8,12 +8,13 @@ import { Toolbar } from '../../shared/ui/Toolbar'
 import { recordTypeLabel } from '../maintenance/api'
 import {
   invalidRange,
+  exportFilters,
   reportKeys,
   reportsApi,
   type MaintenanceRecord,
   type MaintenanceReportFilters,
 } from './api'
-import { DateRange, PlainCell, ReportResult } from './ReportResult'
+import { DateRange, PlainCell, ExportButtons, ReportResult } from './ReportResult'
 import styles from './Reports.module.css'
 
 const NO_FILTERS: MaintenanceReportFilters = {
@@ -109,6 +110,11 @@ export function MaintenanceReport() {
             </option>
           ))}
         </Select>
+        <ExportButtons
+          tab="bakim"
+          filters={exportFilters.bakim(filters)}
+          disabled={invalidRange(filters.date_from, filters.date_to)}
+        />
       </Toolbar>
       <ReportResult
         query={records}

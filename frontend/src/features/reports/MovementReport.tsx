@@ -16,12 +16,13 @@ import { Toolbar } from '../../shared/ui/Toolbar'
 import { signedQuantity } from '../inventory/movement-schema'
 import {
   invalidRange,
+  exportFilters,
   reportKeys,
   reportsApi,
   type MovementReportFilters,
   type StockMovement,
 } from './api'
-import { DateRange, ReportResult } from './ReportResult'
+import { DateRange, ExportButtons, ReportResult } from './ReportResult'
 import styles from './Reports.module.css'
 
 const NO_FILTERS: MovementReportFilters = {
@@ -148,6 +149,11 @@ export function MovementReport() {
             </option>
           ))}
         </Select>
+        <ExportButtons
+          tab="hareketler"
+          filters={exportFilters.hareketler(filters)}
+          disabled={needsProduct || invalidRange(filters.date_from, filters.date_to)}
+        />
       </Toolbar>
       {needsProduct ? (
         <div className={styles.notice}>

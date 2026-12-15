@@ -13,12 +13,13 @@ import type { Column } from '../../shared/ui/Table'
 import { Toolbar } from '../../shared/ui/Toolbar'
 import {
   invalidRange,
+  exportFilters,
   reportKeys,
   reportsApi,
   type Assignment,
   type AssignmentReportFilters,
 } from './api'
-import { DateRange, PlainCell, ReportResult } from './ReportResult'
+import { DateRange, PlainCell, ExportButtons, ReportResult } from './ReportResult'
 import styles from './Reports.module.css'
 
 const NO_FILTERS: AssignmentReportFilters = {
@@ -126,6 +127,11 @@ export function AssignmentReport() {
             </option>
           ))}
         </Select>
+        <ExportButtons
+          tab="zimmetler"
+          filters={exportFilters.zimmetler(filters)}
+          disabled={invalidRange(filters.date_from, filters.date_to)}
+        />
       </Toolbar>
       <ReportResult
         query={assignments}

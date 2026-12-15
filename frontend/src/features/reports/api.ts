@@ -1,10 +1,11 @@
 /**
  * Raporlar (UI-4): read-only data for the four report tabs. Owner: Kusai (SoDiablo).
  *
- * The backend `reports` module has no endpoints yet, so every tab reads an existing list
- * endpoint (GET only; this screen never writes). FR-39-41 (PDF/Excel export) are postponed.
+ * Every tab reads an existing list endpoint (GET only; this screen never writes). "PDF" and
+ * "Excel" download the same rows (every page) from /reports/{type}/export (FR-41), with the
+ * filters of the tab.
  */
-import { api, type Page } from '../../shared/api/client'
+import { api, type DownloadedFile, type Page } from '../../shared/api/client'
 import type { AssignmentStatus, RoleName, StockState } from '../../shared/labels/tr'
 import type { Assignment, Person } from '../assignments/api'
 import type { Facility } from '../facilities/api'
@@ -118,6 +119,75 @@ export const reportsApi = {
   facilities: async (signal?: AbortSignal) =>
     (await api.get<Page<Facility>>('/facilities', { ...OPTION_PAGE, sort: 'name' }, { signal }))
       .items,
+}
+
+export type ExportFormat = 'pdf' | 'xlsx'
+
+/** Backend report type of each tab (api-contracts §3.2). */
+export const EXPORT_TYPES: Record<ReportTab, string> = {
+  stok: 'stock-status',
+  hareketler: 'stock-movements',
+  zimmetler: 'equipment-usage',
+  bakim: 'maintenance',
+}
+
+type ExportFilters = Record<string, string>
+
+/** The filters a tab sends to its export: everything but the page and the category of
+ * Stok Hareketleri (which only narrows the product select). */
+export const exportFilters = {
+  stok: ({ q, category_id, stock_state }: StockFilters): ExportFilters => ({
+    q,
+    category_id,
+    stock_state,
+  }),
+  hareketler: ({
+    date_from,
+    date_to,
+    equipment_id,
+    movement_type,
+  }: MovementReportFilters): ExportFilters => ({ date_from, date_to, equipment_id, movement_type }),
+  zimmetler: ({
+    date_from,
+    date_to,
+    person_id,
+    status,
+  }: AssignmentReportFilters): ExportFilters => ({
+    date_from,
+    date_to,
+    person_id,
+    status,
+  }),
+  bakim: ({ date_from, date_to, facility_id }: MaintenanceReportFilters): ExportFilters => ({
+    date_from,
+    date_to,
+    facility_id,
+  }),
+}
+
+export function downloadReport(
+  tab: ReportTab,
+  format: ExportFormat,
+  filters: ExportFilters,
+): Promise<DownloadedFile> {
+  return api.download(
+    `/reports/${EXPORT_TYPES[tab]}/export`,
+    { ...filters, format },
+    `rapor.${format}`,
+  )
+}
+
+/** Hands a downloaded file to the browser ("Save as"). */
+export function saveFile({ blob, fileName }: DownloadedFile): void {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  document.body.append(link)
+  link.click()
+  link.remove()
+  // Some browsers start reading the file only after click() returns.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 /** "2026-12-01" > "2026-11-30": the range is backwards, so no request is sent. */

@@ -3,15 +3,14 @@
  *
  * A read-only report screen with four tabs: Stok Durumu, Stok Hareketleri, Zimmetler, Bakım.
  * Each role sees only its own tabs (REPORT_TABS). "Yazdır" prints the open tab; the print
- * stylesheet hides the menu, the top bar and the filters' chrome. PDF/Excel export (FR-39-41)
- * is postponed and the note at the top says so.
+ * stylesheet hides the menu, the top bar and the filters' chrome. "PDF indir" and "Excel indir"
+ * in each tab's toolbar download every row of the tab's filters (FR-41).
  */
 import { useState, type ComponentType } from 'react'
 import { formatDateTime } from '../../shared/format'
 import { usePermission } from '../../shared/hooks/useAuth'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
-import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Page } from '../../shared/ui/Page'
 import { TabPanel, Tabs } from '../../shared/ui/Tabs'
 import { REPORT_TABS, type ReportTab } from './api'
@@ -49,11 +48,6 @@ export function ReportsPage() {
         </span>
       }
     >
-      <div className={styles.noPrint}>
-        <InlineAlert tone="info" role="status">
-          PDF ve Excel dışa aktarma sonraki sürümde eklenecek.
-        </InlineAlert>
-      </div>
       {active && Panel ? (
         <Card>
           <div className={styles.noPrint}>
