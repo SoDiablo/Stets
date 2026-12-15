@@ -1,0 +1,45 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/build/
+coverage/
+
+# Tests are not part of the runtime image
+backend/tests/
+tests/
+**/tests/
+
+# Local helper scripts for Windows
+scripts/windows/
+
+# Documentation assets
+docs/images/
+
+# Git and editor noise
+.git/
+.gitignore
+.gitattributes
+.idea/
+.vscode/
+*.log
+*.sql.gz
+reports-output/
+backups/

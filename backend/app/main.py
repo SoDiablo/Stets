@@ -6,9 +6,12 @@ Creates the single FastAPI application. Module routers and scheduled jobs are re
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 # Loads every table model. Without it a row whose foreign key points to a table of a module that
 # nothing else imports cannot be saved (bug #42: assignments -> equipment).
@@ -68,6 +71,41 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             running.shutdown(wait=False)
 
 
+def mount_frontend(app: FastAPI, dist_path: Path) -> None:
+    """Serve the built React app from the API, so the whole app lives on one URL.
+
+    Only used when APP_SERVE_FRONTEND is on (the online demo). In local development the frontend
+    runs on the Vite dev server and this does nothing.
+
+    - `/assets/...` and the other files of the build are served as static files.
+    - Every other path returns index.html, so a page reload on a client-side route (/zimmet, ...)
+      works (SPA fallback).
+    - `/api/...` is never touched: the API routes keep priority and an unknown /api path still
+      answers 404 with the usual JSON error body.
+    """
+    if not dist_path.is_dir():
+        raise RuntimeError(
+            f"the frontend build is missing: {dist_path} does not exist. "
+            "Build it (npm run build in frontend/) or point APP_FRONTEND_DIST to it."
+        )
+
+    index_file = dist_path / "index.html"
+    assets_dir = dist_path / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="frontend-assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def spa(full_path: str) -> FileResponse:
+        # The API keeps priority: an unknown /api path must answer with the JSON 404, not HTML.
+        if full_path.startswith("api/") or full_path == "api":
+            raise HTTPException(status_code=404, detail="Not Found")
+        # A real file in the build (favicon, manifest, ...) is served as it is.
+        candidate = (dist_path / full_path).resolve()
+        if candidate.is_file() and candidate.is_relative_to(dist_path.resolve()):
+            return FileResponse(candidate)
+        return FileResponse(index_file)
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging()
@@ -108,6 +146,11 @@ def create_app() -> FastAPI:
     # register() is idempotent; the jobs start with the scheduler in lifespan().
     for register_jobs in JOB_REGISTRATIONS:
         scheduler.register(register_jobs)
+
+    # The online demo serves the built frontend from this process (one URL, same-origin cookie).
+    # Off by default: local development uses the Vite dev server.
+    if settings.app_serve_frontend:
+        mount_frontend(app, Path(settings.app_frontend_dist))
 
     return app
 

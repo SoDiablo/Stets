@@ -588,6 +588,9 @@ Stets/
 
 Komutlar aksi belirtilmedikçe deponun kök klasöründe (`Stets`) çalıştırılır. Windows'ta PowerShell ve cmd'nin farklı olduğu yerlerde iki komut da verilmiştir.
 
+> **Çevrimiçi demo:** Depo kökündeki `Dockerfile` ile Railway üzerine geçici bir herkese açık demo
+> kurulabilir. Adım adım anlatım [docs/DEPLOY.md](docs/DEPLOY.md) dosyasındadır.
+
 ### Hızlı başlangıç (Windows)
 
 Önkoşulların (Git, Docker Desktop, Python 3.12+, Node.js 24+) kurulu olduğu Windows bilgisayarda depo kökünden şu betikler kullanılabilir:
