@@ -26,6 +26,12 @@ export const authApi = {
   login: (email: string, password: string) =>
     api.post<User>('/auth/login', { email, password }, { allowUnauthenticated: true }),
   logout: () => api.post<void>('/auth/logout', undefined, { allowUnauthenticated: true }),
+  /** POST /auth/password/change (FR-05): 204; 400 wrong current / weak new, 409 same as old. */
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api.post<void>('/auth/password/change', {
+      current_password: currentPassword,
+      new_password: newPassword,
+    }),
   /** The current session's user; 401 when there is none (not an "expired" event). */
   me: (signal?: AbortSignal) =>
     api.get<SessionUser>('/auth/me', undefined, { signal, allowUnauthenticated: true }),

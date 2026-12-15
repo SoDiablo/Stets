@@ -1,8 +1,30 @@
 """Request/response schemas for /auth (api-contracts §3). Owner: Kusai."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated
 
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+from app.core.security import BCRYPT_MAX_BYTES
 from app.core.time import UtcDateTime
+
+# Team policy P-01 (approved): at least 8 characters; bcrypt reads at most 72 bytes. A new password
+# set by the user also needs a letter and a digit (UI-5, FR-05). Same limit as users.schemas.
+PASSWORD_MIN_LENGTH = 8
+
+
+def _new_password(value: str) -> str:
+    if len(value.encode("utf-8")) > BCRYPT_MAX_BYTES:
+        raise ValueError("Parola çok uzun (en fazla 72 bayt).")
+    if not any(char.isalpha() for char in value) or not any(char.isdigit() for char in value):
+        raise ValueError("Parola en az bir harf ve bir rakam içermelidir.")
+    return value
+
+
+NewPassword = Annotated[
+    str,
+    Field(min_length=PASSWORD_MIN_LENGTH, max_length=BCRYPT_MAX_BYTES),
+    AfterValidator(_new_password),
+]
 
 
 class LoginRequest(BaseModel):
@@ -10,6 +32,13 @@ class LoginRequest(BaseModel):
     # e-mail validation rejects. Any unknown value simply fails with INVALID_CREDENTIALS.
     email: str = Field(min_length=1, max_length=190)
     password: str = Field(min_length=1, max_length=256)
+
+
+class PasswordChangeRequest(BaseModel):
+    """`POST /auth/password/change` (FR-05). The values are never logged or returned."""
+
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: NewPassword
 
 
 class RoleOut(BaseModel):
