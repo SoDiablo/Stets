@@ -4,18 +4,19 @@ Tek bir spor tesisi kompleksinin ekipman, stok, zimmet, saha, bakım ve arıza i
 
 [![CI](https://github.com/SoDiablo/Stets/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SoDiablo/Stets/actions/workflows/ci.yml)
 
-<a id="icindekiler"></a>
+<a id="cevrimici-demo"></a>
+
 ## Çevrim içi demo
 
 Sistemin çalışan bir sürümü, demo verisiyle birlikte çevrim içi olarak denenebilir:
 
 **Adres:** https://stets.up.railway.app
 
-| Rol             | E-posta                | Ne görülebilir                                                        |
-| --------------- | ---------------------- | --------------------------------------------------------------------- |
-| Yönetici        | `yonetici@stets.local` | Tüm ekranlar, kullanıcı yönetimi, hurda onayı, denetim kayıtları      |
-| Depo Sorumlusu  | `depo@stets.local`     | Ürünler, stok hareketleri, kişiler, zimmet ve iade                    |
-| Teknik Personel | `teknik@stets.local`   | Sahalar, bakım planları ve kayıtları, arıza takibi, hurda talebi      |
+| Rol             | E-posta                | Ne görülebilir                                                   |
+| --------------- | ---------------------- | ---------------------------------------------------------------- |
+| Yönetici        | `yonetici@stets.local` | Tüm ekranlar, kullanıcı yönetimi, hurda onayı, denetim kayıtları |
+| Depo Sorumlusu  | `depo@stets.local`     | Ürünler, stok hareketleri, kişiler, zimmet ve iade               |
+| Teknik Personel | `teknik@stets.local`   | Sahalar, bakım planları ve kayıtları, arıza takibi, hurda talebi |
 
 **Parola:** Üç hesap aynı parolayı kullanır. Parola güvenlik nedeniyle depoda paylaşılmaz; ders sorumlularına ve müşteri grubuna ayrıca iletilmiştir.
 
@@ -34,33 +35,36 @@ Sistemin çalışan bir sürümü, demo verisiyle birlikte çevrim içi olarak d
 - API belgeleri: https://stets.up.railway.app/api/docs
 - Barındırma: Railway (tek servis: API + arayüz, MySQL veritabanı). Kurulum adımları: [docs/DEPLOY.md](docs/DEPLOY.md).
 - Bu ortam geçicidir ve ders değerlendirmesinden sonra kapatılabilir.
-  
+
+<a id="icindekiler"></a>
+
 ## İçindekiler
 
-1. [Proje hakkında](#proje-hakkinda)
-2. [Ekip ve sorumluluklar](#ekip)
-3. [Kapsam (MVP)](#kapsam)
-4. [Roller ve yetkiler](#roller)
-5. [Özellikler](#ozellikler)
-6. [İş süreçleri](#is-surecleri)
-7. [Teknoloji yığını](#teknoloji)
-8. [Mimari](#mimari)
-9. [Klasör yapısı](#klasor-yapisi)
-10. [Kurulum](#kurulum)
-11. [Demo hesapları ve demo verisi](#demo)
-12. [Kullanım kılavuzu](#kullanim)
-13. [API](#api)
-14. [Testler](#testler)
-15. [CI (Sürekli entegrasyon)](#ci)
-16. [Geliştirme süreci](#gelistirme)
-17. [Proje yönetimi](#proje-yonetimi)
-18. [Müşteri toplantıları ve değişiklik talepleri](#toplantilar)
-19. [Güvenlik notları](#guvenlik)
-20. [Bilinen sınırlamalar](#sinirlamalar)
-21. [Sorun giderme](#sorun-giderme)
-22. [Ekran görüntüleri](#ekran-goruntuleri)
-23. [Yapay zekâ kullanım beyanı](#yapay-zeka)
-24. [Lisans](#lisans)
+1. [Çevrim içi demo](#cevrimici-demo)
+2. [Proje hakkında](#proje-hakkinda)
+3. [Ekip ve sorumluluklar](#ekip)
+4. [Kapsam (MVP)](#kapsam)
+5. [Roller ve yetkiler](#roller)
+6. [Özellikler](#ozellikler)
+7. [İş süreçleri](#is-surecleri)
+8. [Teknoloji yığını](#teknoloji)
+9. [Mimari](#mimari)
+10. [Klasör yapısı](#klasor-yapisi)
+11. [Kurulum](#kurulum)
+12. [Demo hesapları ve demo verisi](#demo)
+13. [Kullanım kılavuzu](#kullanim)
+14. [API](#api)
+15. [Testler](#testler)
+16. [CI (Sürekli entegrasyon)](#ci)
+17. [Geliştirme süreci](#gelistirme)
+18. [Proje yönetimi](#proje-yonetimi)
+19. [Müşteri toplantıları ve değişiklik talepleri](#toplantilar)
+20. [Güvenlik notları](#guvenlik)
+21. [Bilinen sınırlamalar](#sinirlamalar)
+22. [Sorun giderme](#sorun-giderme)
+23. [Ekran görüntüleri](#ekran-goruntuleri)
+24. [Yapay zekâ kullanım beyanı](#yapay-zeka)
+25. [Lisans](#lisans)
 
 ---
 
@@ -217,8 +221,6 @@ Sistemde üç rol vardır: **Yönetici**, **Depo Sorumlusu** ve **Teknik Persone
 - Kendi kendine kayıt (self sign-up) yoktur. Kullanıcıları yalnızca Yönetici oluşturur (FR-04, BR-17).
 - Yetki kontrolü her uç noktada sunucu tarafında yapılır. Menü, rolün açamayacağı ekranları gizler; adres çubuğundan açılmaya çalışılırsa "Bu sayfaya erişim yetkiniz yok" ekranı gösterilir.
 
-<!-- TODO: screenshot -->
-
 ![Yetkisiz erişim ekranı](docs/images/screenshots/29-yetkisiz-erisim-403.png)
 
 Kısaltmalar: **G** = görüntüleme, **İ** = işlem (ekleme, değiştirme), **-** = erişim yok.
@@ -264,19 +266,11 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - Liste ad, kategori ve stok durumuna göre aranır ve filtrelenir.
 - Stok hareketleri silinemez; hata yalnızca yeni bir düzeltme kaydıyla giderilir (BR-15).
 
-<!-- TODO: screenshot -->
-
 ![Ürün listesi](docs/images/screenshots/05-urunler.png)
-
-<!-- TODO: screenshot -->
 
 ![Ürün detayı ve stok girişi](docs/images/screenshots/06-urun-detay-stok-girisi.png)
 
-<!-- TODO: screenshot -->
-
 ![Stok hareketleri](docs/images/screenshots/07-stok-hareketleri.png)
-
-<!-- TODO: screenshot -->
 
 ![Kategoriler](docs/images/screenshots/08-kategoriler.png)
 
@@ -289,27 +283,15 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - Sağlam iade stoğa eklenir. Hasarlı iade stoğa eklenmez ve otomatik arıza kaydı açar; kayıp ekipman stoktan kalıcı olarak düşmüş sayılır (BR-08).
 - Gecikmiş zimmeti olan kişiye yeni zimmet verilmez; Yönetici gerekçe yazarak tek kullanımlık bir istisna tanıyabilir (BR-09).
 
-<!-- TODO: screenshot -->
-
 ![Zimmet / İade - kişiler](docs/images/screenshots/09-zimmet-kisiler.png)
-
-<!-- TODO: screenshot -->
 
 ![Kişi ekleme penceresi](docs/images/screenshots/10-kisi-ekle-modal.png)
 
-<!-- TODO: screenshot -->
-
 ![Zimmet verme](docs/images/screenshots/11-zimmet-ver.png)
-
-<!-- TODO: screenshot -->
 
 ![Aktif zimmetler ve gecikmiş zimmetler](docs/images/screenshots/12-aktif-zimmetler-gecikmis.png)
 
-<!-- TODO: screenshot -->
-
 ![İade alma](docs/images/screenshots/13-iade-al.png)
-
-<!-- TODO: screenshot -->
 
 ![Yönetici istisnası](docs/images/screenshots/14-yonetici-istisnasi.png)
 
@@ -321,15 +303,9 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - Bakımda veya arızalı bir saha, ilgili bakım kaydı girilmeden ya da açık arızası kapanmadan "Kullanıma Açık" yapılamaz (BR-12).
 - "Yalnız kullanıma uygun sahalar" filtresi bakımda ve arızalı sahaları listeden çıkarır.
 
-<!-- TODO: screenshot -->
-
 ![Saha yönetimi](docs/images/screenshots/15-saha-yonetimi.png)
 
-<!-- TODO: screenshot -->
-
 ![Saha detayı](docs/images/screenshots/16-saha-detay.png)
-
-<!-- TODO: screenshot -->
 
 ![Saha durumunu değiştirme ve BR-12 kontrolü](docs/images/screenshots/17-saha-durum-degistir-br12.png)
 
@@ -341,11 +317,7 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - Seri numaralı ekipmanlar için de bakım/onarım kaydı girilebilir.
 - Bakım geçmişi tarih aralığı ve bakım türüne göre filtrelenir. Bakım kayıtları silinemez (BR-15).
 
-<!-- TODO: screenshot -->
-
 ![Bakım planları](docs/images/screenshots/18-bakim-planlari.png)
-
-<!-- TODO: screenshot -->
 
 ![Bakım kaydı ekleme](docs/images/screenshots/19-bakim-kaydi-ekle.png)
 
@@ -358,19 +330,11 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - Hurda kararı verilmiş arıza kaydı yeniden açılamaz (BR-14).
 - "Kullanılamaz Ekipmanlar" kartı arızalı ve kullanılamaz ekipmanların güncel listesini gösterir.
 
-<!-- TODO: screenshot -->
-
 ![Arıza takibi](docs/images/screenshots/20-ariza-takibi.png)
-
-<!-- TODO: screenshot -->
 
 ![Arıza detayı](docs/images/screenshots/21-ariza-detay.png)
 
-<!-- TODO: screenshot -->
-
 ![Kullanılamaz ekipmanlar](docs/images/screenshots/22-kullanilamaz-ekipmanlar.png)
-
-<!-- TODO: screenshot -->
 
 ![Hurda talepleri](docs/images/screenshots/23-hurda-talepleri.png)
 
@@ -382,15 +346,9 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - Gecikmiş zimmet ve bakım kontrolleri her gün otomatik çalışır; uygulama başlarken de bir kez çalıştırılır.
 - Bildirimler yalnızca sistem içindedir; e-posta veya SMS gönderilmez.
 
-<!-- TODO: screenshot -->
-
 ![Dashboard - Yönetici](docs/images/screenshots/02-dashboard-yonetici.png)
 
-<!-- TODO: screenshot -->
-
 ![Dashboard - Depo Sorumlusu](docs/images/screenshots/03-dashboard-depo.png)
-
-<!-- TODO: screenshot -->
 
 ![Dashboard - Teknik Personel](docs/images/screenshots/04-dashboard-teknik.png)
 
@@ -402,11 +360,7 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - "Yazdır" açık raporu menü ve filtreler olmadan yazdırır.
 - Raporlar salt okunurdur; hiçbir kaydı değiştirmez.
 
-<!-- TODO: screenshot -->
-
 ![Raporlar - stok durumu](docs/images/screenshots/24-raporlar-stok.png)
-
-<!-- TODO: screenshot -->
 
 ![Raporlar - PDF ve Excel](docs/images/screenshots/25-raporlar-pdf-excel.png)
 
@@ -415,8 +369,6 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - Giriş, stok, zimmet ve durum değişikliği gibi kritik işlemler denetim kaydı olarak saklanır.
 - Kayıtlar işlem türü, kullanıcı ve tarih aralığına göre filtrelenir.
 - Ekranı yalnızca Yönetici açar; kayıtlar değiştirilemez ve silinemez.
-
-<!-- TODO: screenshot -->
 
 ![Denetim kayıtları](docs/images/screenshots/26-denetim-kayitlari.png)
 
@@ -427,8 +379,6 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - Yönetici kendi hesabını pasife alamaz.
 - Liste ada, role ve duruma göre aranır.
 
-<!-- TODO: screenshot -->
-
 ![Kullanıcı yönetimi](docs/images/screenshots/27-kullanici-yonetimi.png)
 
 ### Ayarlar
@@ -437,8 +387,6 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - Her kullanıcı mevcut parolasını girerek kendi parolasını değiştirir (FR-05, 1. kısım).
 - "Sistem Kuralları" kartı oturum süresini, kilitleme kuralını ve bildirim kapsamını gösterir.
 - "Hakkında" kartı uygulama sürümünü gösterir.
-
-<!-- TODO: screenshot -->
 
 ![Ayarlar](docs/images/screenshots/28-ayarlar.png)
 
@@ -823,8 +771,6 @@ Temiz bir sıfırlamadan sonra dashboard şu değerleri gösterir (15.12.2026'da
 
 Demo tarihleri yükleme gününe göre hesaplanır; demo verisi yüklendikten sonraki günlerde gecikme ve bakım sayıları değişebilir.
 
-<!-- TODO: screenshot -->
-
 ![Giriş ekranı](docs/images/screenshots/01-giris.png)
 
 ---
@@ -941,7 +887,7 @@ Sunucu testleri gerçek bir MySQL test veritabanında (`DB_TEST_NAME`, varsayıl
 
 | Kısım           | Sonuç                             |
 | --------------- | --------------------------------- |
-| Sunucu (pytest) | 951 test, 951 başarılı            |
+| Sunucu (pytest) | 960 test, 960 başarılı            |
 | Arayüz (Vitest) | 28 dosyada 292 test, 292 başarılı |
 
 Her test çalıştırmasıyla iki yapı denetimi de çalışır: `backend/tests/core/test_import_graph.py` (modül sınırları) ve `backend/tests/core/test_no_delete.py` (silme uç noktası veya silme kodu olmaması).
@@ -969,8 +915,6 @@ GitHub Actions iş akışı (`.github/workflows/ci.yml`) her pull request'te, `m
 | Frontend              | Ubuntu, Node 24           | `npm ci`, `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` |
 
 CI'daki veritabanı parolası ve JWT anahtarı yalnızca CI için yer tutuculardır; gerçek gizli bilgi değildir.
-
-<!-- TODO: screenshot -->
 
 ![CI başarılı](docs/images/screenshots/32-ci-green.png)
 
@@ -1039,11 +983,7 @@ _Şekil 13 - Git akışı_
 | GitHub Projects ("STETS - Board") | Kod işleri: issue'lar, PR'lar ve durumları (Todo, In Progress, Review, Done) | https://github.com/users/SoDiablo/projects/1       |
 | Trello                            | Toplantılar, test senaryoları ve rapor işleri                                | https://trello.com/b/K6Uq5bXa/stets-proje-yonetimi |
 
-<!-- TODO: screenshot -->
-
 ![GitHub Projects panosu](docs/images/screenshots/30-github-projects.png)
-
-<!-- TODO: screenshot -->
 
 ![Trello panosu](docs/images/screenshots/31-trello.png)
 
@@ -1100,7 +1040,6 @@ _Şekil 13 - Git akışı_
 - **Tek tesis kompleksi** desteklenir; birden çok kompleks yoktur.
 - **Yerel kurulum:** sistem geliştirme ortamında yerel olarak çalışır. HTTPS, sunucu kurulumu ve otomatik veritabanı yedeği bu sürümde yapılandırılmamıştır.
 - **Tek API süreci:** zamanlayıcı API süreci içinde çalıştığı için API birden çok worker ile çalıştırılmamalıdır.
-- GitHub'daki issue #24 ve #25 hâlâ açık görünür; ilgili işler PR #38 ve PR #39 ile birleştirilmiştir.
 
 ---
 
@@ -1128,8 +1067,6 @@ _Şekil 13 - Git akışı_
 
 ## Ekran görüntüleri
 
-<!-- TODO: screenshot - tüm dosyalar docs/images/screenshots/ klasörüne eklenecek -->
-
 |                                                                                                        |                                                                                                   |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
 | ![Giriş ekranı](docs/images/screenshots/01-giris.png)                                                  | ![Dashboard - Yönetici](docs/images/screenshots/02-dashboard-yonetici.png)                        |
@@ -1153,20 +1090,19 @@ _Şekil 13 - Git akışı_
 
 <a id="yapay-zeka"></a>
 
-
 ## Yapay zekâ kullanım beyanı
 
 Bu projede yapay zekâ araçları, ekip üyelerinin denetimi ve sorumluluğu altında yardımcı araç olarak kullanılmıştır.
 
 ### Kullanılan araçlar
 
-| Araç | Kullanan | Kullanım amacı |
-| --- | --- | --- |
-| Claude (Anthropic) | Kusai Aksoy | Planlama, görev dağılımı, kodlama ajanlarına verilecek görev tanımlarının yazılması, pull request incelemeleri, toplantı hazırlıkları ve tutanak taslakları, README ve rapor taslakları |
-| Yapay zekâ kodlama ajanı: Claude & OpenCode & Chatgpt | Kusai Aksoy | Çekirdek modül, entegrasyon, demo verisi, raporlar, ayarlar ve arayüz düzeltmelerinin kodlanması ve testlerinin yazılması |
-| Yapay zekâ kodlama ajanı: Claude | Lina Nassar | Stok yönetimi modülünün kodlanması ve testleri |
-| Yapay zekâ kodlama ajanı: Chatgpt | Hussam Alsharif | Kişiler, zimmet / iade modülü, CR-1–CR-4 ve test senaryolarının hazırlanması |
-| Yapay zekâ kodlama ajanı: Claude | Hilana Nassar | Saha, bakım ve arıza modüllerinin kodlanması ve testleri |
+| Araç                                                  | Kullanan        | Kullanım amacı                                                                                                                                                                          |
+| ----------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude (Anthropic)                                    | Kusai Aksoy     | Planlama, görev dağılımı, kodlama ajanlarına verilecek görev tanımlarının yazılması, pull request incelemeleri, toplantı hazırlıkları ve tutanak taslakları, README ve rapor taslakları |
+| Yapay zekâ kodlama ajanı: Claude & OpenCode & ChatGPT | Kusai Aksoy     | Çekirdek modül, entegrasyon, demo verisi, raporlar, ayarlar ve arayüz düzeltmelerinin kodlanması ve testlerinin yazılması                                                               |
+| Yapay zekâ kodlama ajanı: Claude                      | Lina Nassar     | Stok yönetimi modülünün kodlanması ve testleri                                                                                                                                          |
+| Yapay zekâ kodlama ajanı: ChatGPT                     | Hussam Alsharif | Kişiler, zimmet / iade modülü, CR-1–CR-4 ve test senaryolarının hazırlanması                                                                                                            |
+| Yapay zekâ kodlama ajanı: Claude                      | Hilana Nassar   | Saha, bakım ve arıza modüllerinin kodlanması ve testleri                                                                                                                                |
 
 ### Yapay zekânın kullanılmadığı / insan kararı olan işler
 
@@ -1178,7 +1114,7 @@ Bu projede yapay zekâ araçları, ekip üyelerinin denetimi ve sorumluluğu alt
 
 Yapay zekâ ile üretilen her çıktı birleştirilmeden önce şu yollarla denetlenmiştir:
 
-- Otomatik testler: 951 sunucu testi ve 292 arayüz testi (15.12.2026), uçtan uca akış testleri dahil.
+- Otomatik testler: 960 sunucu testi ve 292 arayüz testi (15.12.2026), uçtan uca akış testleri dahil.
 - Sürekli entegrasyon: her pull request'te üç CI işi (Python 3.12, Python 3.14, Frontend) başarılı olmadan birleştirme yapılmamıştır.
 - Kod incelemesi: her PR en az bir ekip üyesi tarafından incelenmiştir.
 - Elle test: TC-01–TC-08 senaryoları modül sahibi olmayan bir üye tarafından çalıştırılmış, 8/8 başarılı olmuştur.
