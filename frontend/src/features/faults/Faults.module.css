@@ -26,6 +26,59 @@
   padding: var(--s-5) var(--s-5) 0;
 }
 
+/* UI-3: the cards under the form/list keep the same gap as the columns above. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+/* A card title with no toolbar under it ("Hurda Talepleri"). */
+.listHeadAlone {
+  padding-bottom: var(--s-4);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.cardAlert {
+  padding: var(--s-4) var(--s-5) 0;
+}
+
+.muted {
+  color: var(--c-muted);
+}
+
+.nowrap {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: inline-flex;
+  gap: var(--s-2);
+  justify-content: flex-end;
+}
+
+/* "Arıza #1": opens the fault detail (a modal, there is no fault page). */
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--c-navy-900);
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}
+
+.linkButton:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 .form {
   display: flex;
   flex-direction: column;
