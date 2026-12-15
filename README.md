@@ -1,128 +1,710 @@
-# STETS — Spor Tesisi ve Ekipman Takip Sistemi
+# STETS - Spor Tesisi ve Ekipman Takip Sistemi
 
-**Sports Facility and Equipment Tracking System**
+Tek bir spor tesisi kompleksinin ekipman, stok, zimmet, saha, bakım ve arıza işlerini tek yerden yöneten web tabanlı bir uygulama.
 
-STETS is a web application for managing a single sports complex. It handles fields and facilities, sports equipment, stock and maintenance in one place, so these no longer need to be tracked on paper or in scattered spreadsheets. The user interface is in Turkish.
+[![CI](https://github.com/SoDiablo/Stets/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SoDiablo/Stets/actions/workflows/ci.yml)
 
-> **Status:** Shared foundation under construction. The project skeleton runs; features are not implemented yet.
+<a id="icindekiler"></a>
+
+## İçindekiler
+
+1. [Proje hakkında](#proje-hakkinda)
+2. [Ekip ve sorumluluklar](#ekip)
+3. [Kapsam (MVP)](#kapsam)
+4. [Roller ve yetkiler](#roller)
+5. [Özellikler](#ozellikler)
+6. [İş süreçleri](#is-surecleri)
+7. [Teknoloji yığını](#teknoloji)
+8. [Mimari](#mimari)
+9. [Klasör yapısı](#klasor-yapisi)
+10. [Kurulum](#kurulum)
+11. [Demo hesapları ve demo verisi](#demo)
+12. [Kullanım kılavuzu](#kullanim)
+13. [API](#api)
+14. [Testler](#testler)
+15. [CI (Sürekli entegrasyon)](#ci)
+16. [Geliştirme süreci](#gelistirme)
+17. [Proje yönetimi](#proje-yonetimi)
+18. [Müşteri toplantıları ve değişiklik talepleri](#toplantilar)
+19. [Güvenlik notları](#guvenlik)
+20. [Bilinen sınırlamalar](#sinirlamalar)
+21. [Sorun giderme](#sorun-giderme)
+22. [Ekran görüntüleri](#ekran-goruntuleri)
+23. [Yapay zekâ kullanım beyanı](#yapay-zeka)
+24. [Lisans](#lisans)
 
 ---
 
-## Features
+<a id="proje-hakkinda"></a>
 
-- **Authentication and roles:** e-mail/password login, account lock after repeated failed attempts, role-based access control, user management, password change and reset.
-- **Equipment and inventory:** product categories, counted and serial-numbered equipment, stock entries, withdrawals and corrections, full movement history, search and filters.
-- **Minimum stock alerts:** automatic "Düşük Stok" (low stock) alerts that resolve themselves when stock is replenished.
-- **Assignment and return (Zimmet):** equipment assigned to staff and athletes with a quantity and due date, partial and full returns, condition tracking (Sağlam / Hasarlı / Kayıp), and overdue tracking.
-- **Facilities and fields:** facility records, status (open, under maintenance, faulty, closed) with change history, and availability.
-- **Turf maintenance:** periodic maintenance plans, automatic next-date calculation, maintenance records, and upcoming/overdue maintenance alerts.
-- **Fault and repair tracking:** fault reports for equipment and facilities, a repair workflow, scrapping with administrator approval, and a list of unusable equipment.
-- **Dashboard and reports:** summary indicators, stock / movement / maintenance / usage reports, and PDF and Excel export.
-- **Audit log:** a record of critical actions.
+## Proje hakkında
 
-Out of scope: accounting, payroll and online payments.
+**Problem.** Spor tesislerinde ekipman, stok, zimmet ve saha bakımı çoğu zaman kâğıt üzerinde veya dağınık tablolarla izlenir. Hangi ekipmanın kimde olduğu, hangi ürünün azaldığı, hangi sahanın bakıma girmesi gerektiği ve hangi arızanın çözülmediği tek bakışta görülemez.
 
-## User roles
+**Amaç.** STETS bu bilgileri tek bir sistemde toplar: stok hareketleri, kişilere verilen zimmetler ve iadeleri, sahaların durumu, periyodik bakımlar ve arıza/onarım süreci. Kritik durumlar (düşük stok, gecikmiş iade, yaklaşan veya geciken bakım) sistem içinde otomatik uyarı olarak gösterilir.
 
-| Role | Responsibilities |
-|---|---|
-| **Yönetici** (Administrator) | User management, facility definition, scrap approval, all reports and the dashboard |
-| **Depo Sorumlusu** (Warehouse Manager) | Products and stock, stock movements, equipment assignment and returns |
-| **Teknik Personel** (Technical Staff) | Maintenance plans and records, facility status, fault inspection and repair |
+**Kapsam bilgileri:**
 
-Staff and athletes who receive equipment are recorded as persons in the system but do not log in.
+- Tek bir spor tesisi kompleksi için tasarlanmıştır (çoklu tesis yoktur).
+- Web tabanlıdır; tarayıcıdan kullanılır.
+- Arayüz Türkçedir.
 
-## Team
+**Gereksinimler ve geliştirme.** Yazılım gereksinim belirtimi (SRS) **MATRİS** grubu tarafından hazırlanmıştır; sistem **Diamond Code** ekibi tarafından geliştirilmiştir. SRS bu depoda bulunmaz; gereksinim kodları (FR-xx, BR-xx, NFR-xx) bu belgedeki numaralandırmayı izler. Kapsam, 10.12.2026 tarihli Kapsam Onay Dokümanı ve 14.12.2026 toplantısındaki değişiklik talepleriyle belirlenmiştir.
 
-| Member | GitHub | Module |
-|---|---|---|
-| Kusai (repository owner) | [@SoDiablo](https://github.com/SoDiablo) | Core system, authentication, dashboard, reporting and integration |
-| Lina | [@Linassar](https://github.com/Linassar) | Equipment and inventory management |
-| Hussam | [@HUSSAM-ALSHARIF](https://github.com/HUSSAM-ALSHARIF) | Assignment and return management |
-| Hilana | [@hilananassar](https://github.com/hilananassar) | Facilities, maintenance and fault management |
+---
 
-## Technology
+<a id="ekip"></a>
 
-| Layer | Technology |
-|---|---|
-| Frontend | React, TypeScript, Vite, React Router, TanStack Query, React Hook Form + Zod, Recharts |
-| Backend | Python, FastAPI, Pydantic, SQLAlchemy 2, Alembic, APScheduler |
-| Database | MySQL 8.4 (`utf8mb4`, `utf8mb4_turkish_ci`) |
-| Security | JWT session cookie, bcrypt password hashing |
-| Reports | ReportLab (PDF), openpyxl (Excel) |
-| Tooling | pytest, Vitest + React Testing Library, Ruff, ESLint + Prettier, GitHub Actions |
+## Ekip ve sorumluluklar
 
-API documentation (OpenAPI / Swagger UI) is served by the backend at `/api/docs`.
+**Geliştirici ekip: Diamond Code**
 
-## Getting started
+| Üye                       | GitHub                                                 | Modüller                                                                                                                                                                  | Ana gereksinimler                                                              |
+| ------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Kusai Aksoy (ekip lideri) | [@SoDiablo](https://github.com/SoDiablo)               | Kimlik doğrulama, roller, kullanıcı yönetimi, dashboard, bildirimler, modül entegrasyonu, demo verisi, denetim ekranı düzenlemesi, raporlar, ayarlar, arayüz düzeltmeleri | FR-01–FR-04, FR-05 (parola değiştirme), FR-13, FR-38, FR-39–FR-41, BR-15–BR-17 |
+| Lina Nassar               | [@Linassar](https://github.com/Linassar)               | Ürünler, kategoriler, stok hareketleri, düşük stok uyarıları                                                                                                              | FR-06–FR-15, BR-01–BR-03                                                       |
+| Hussam Alsharif           | [@HUSSAM-ALSHARIF](https://github.com/HUSSAM-ALSHARIF) | Kişiler, zimmet ve iade, değişiklik talepleri CR-1–CR-4, test senaryoları (T1)                                                                                            | FR-16–FR-22, BR-04–BR-09, FR-36, FR-37, FR-42                                  |
+| Hilana Nassar             | [@hilananassar](https://github.com/hilananassar)       | Sahalar, bakım planları ve kayıtları, arıza ve onarım                                                                                                                     | FR-23–FR-35, FR-36 (onarım sonrası stoğa dönüş), BR-10–BR-14                   |
 
-### Prerequisites
+**Müşteri grubu: MATRİS**
 
-| Tool | Version |
-|---|---|
-| Python | **3.12 or newer** (3.12 is the minimum; CI tests 3.12 and 3.14) |
-| Node.js | 24 LTS or newer (npm included) |
-| Docker Desktop / Docker Engine | with Docker Compose v2 — runs MySQL 8.4 and Mailpit |
-| Git | 2.23 or newer |
+| Ad Soyad          | Rol                                   |
+| ----------------- | ------------------------------------- |
+| Batın Emirhan Taş | Müşteri grubu üyesi                   |
+| Caner Kurt        | Müşteri grubu üyesi                   |
+| Mert Ateş         | Müşteri grubu üyesi (iletişim kişisi) |
+| Yiğithan Alptekin | Müşteri grubu üyesi                   |
 
-Without Docker you may install MySQL 8.4 locally instead; create the `stets` and `stets_test` databases with `utf8mb4_turkish_ci` and a user matching `.env`.
+---
 
-All commands below start in the **repository root** (the `Stets` folder) unless a step says otherwise.
+<a id="kapsam"></a>
 
-### 0. Get the code
+## Kapsam (MVP)
+
+MVP **39 gereksinimden** oluşur: Kapsam Onay Dokümanında (10.12.2026) onaylanan 35 gereksinim ve 14.12.2026 toplantısında MVP'ye geri alınan 4 madde (CR-1–CR-4). Tüm maddelerin durumu **Tamamlandı**'dır. PR ve issue numaraları GitHub deposundaki kayıtlardır.
+
+### Kimlik doğrulama ve yetkilendirme
+
+| Kod   | Gereksinim                                                           | Durum      | PR / Issue |
+| ----- | -------------------------------------------------------------------- | ---------- | ---------- |
+| FR-01 | E-posta ve parola ile giriş                                          | Tamamlandı | PR #4      |
+| FR-02 | 3 hatalı girişten sonra hesabın 15 dakika kilitlenmesi               | Tamamlandı | PR #4      |
+| FR-03 | Her ekran ve işlemin role göre yetkilendirilmesi                     | Tamamlandı | PR #4      |
+| FR-04 | Yöneticinin kullanıcı oluşturması, rol ataması, hesabı pasife alması | Tamamlandı | PR #8      |
+
+### Stok yönetimi
+
+| Kod   | Gereksinim                                                         | Durum      | PR / Issue           |
+| ----- | ------------------------------------------------------------------ | ---------- | -------------------- |
+| FR-06 | Ürün ekleme, güncelleme ve pasife alma                             | Tamamlandı | PR #69 (#11)         |
+| FR-07 | Ürünlerin kategoriye göre sınıflandırılması                        | Tamamlandı | PR #66 (#10)         |
+| FR-08 | Her stok giriş/çıkış/düzeltmesinin hareket kaydı olarak saklanması | Tamamlandı | PR #70 (#12)         |
+| FR-09 | Stok miktarının hareketle aynı işlemde güncellenmesi               | Tamamlandı | PR #70 (#12)         |
+| FR-10 | Stoktan fazla çıkışın engellenmesi                                 | Tamamlandı | PR #70 (#12)         |
+| FR-11 | Ad, kategori ve stok durumuna göre arama ve filtreleme             | Tamamlandı | PR #72 (#14)         |
+| FR-12 | Minimum seviyede "Düşük Stok" uyarısı üretilmesi                   | Tamamlandı | PR #74 (#13)         |
+| FR-13 | Uyarının dashboard'da ve bildirim olarak gösterilmesi              | Tamamlandı | PR #33 (#28), PR #74 |
+| FR-14 | Stok minimumun üstüne çıkınca uyarının "Çözüldü" olması            | Tamamlandı | PR #74 (#13)         |
+| FR-15 | Aynı ürün için ikinci açık uyarı üretilmemesi                      | Tamamlandı | PR #74 (#13)         |
+
+### Zimmet ve iade
+
+| Kod   | Gereksinim                                                                              | Durum      | PR / Issue                 |
+| ----- | --------------------------------------------------------------------------------------- | ---------- | -------------------------- |
+| FR-16 | Personel ve sporcu kayıtlarının yönetimi                                                | Tamamlandı | PR #37 (#23), PR #83 (#52) |
+| FR-17 | Miktar ve planlanan iade tarihiyle zimmet verme                                         | Tamamlandı | PR #38 (#24)               |
+| FR-18 | Zimmette stoğun otomatik düşülmesi ve hareket kaydı                                     | Tamamlandı | PR #38 (#24)               |
+| FR-19 | İadede miktar ve durumun (Sağlam/Hasarlı/Kayıp) kaydı, kısmi iade                       | Tamamlandı | PR #39 (#25)               |
+| FR-20 | Sağlam iadenin stoğa eklenmesi, hasarlı iadede arıza kaydı açılması                     | Tamamlandı | PR #39 (#25), PR #40 (#16) |
+| FR-21 | Süresi geçen zimmetlerin "Gecikmiş" olarak işaretlenmesi                                | Tamamlandı | PR #63, PR #64 (#26)       |
+| FR-22 | Kişi bazında zimmet geçmişi                                                             | Tamamlandı | PR #65 (#27)               |
+| BR-09 | Gecikmiş zimmeti olan kişiye yeni zimmet yapılamaz; yönetici istisna tanıyabilir (CR-1) | Tamamlandı | PR #88 (#84)               |
+
+### Saha yönetimi
+
+| Kod   | Gereksinim                                                                    | Durum      | PR / Issue           |
+| ----- | ----------------------------------------------------------------------------- | ---------- | -------------------- |
+| FR-23 | Saha/tesis tanımlama (ad, tür, konum, kapasite, zemin tipi)                   | Tamamlandı | PR #41 (#17)         |
+| FR-24 | Saha durumunun tutulması (Kullanıma Açık, Bakımda, Arızalı, Kullanıma Kapalı) | Tamamlandı | PR #41 (#17)         |
+| FR-25 | Saha durumunun gerekçeyle değiştirilmesi ve geçmişin saklanması               | Tamamlandı | PR #41 (#17)         |
+| FR-26 | Bakımda veya arızalı sahaların kullanıma uygun listelenmemesi                 | Tamamlandı | PR #41, PR #77 (#50) |
+
+### Bakım
+
+| Kod   | Gereksinim                                                             | Durum      | PR / Issue     |
+| ----- | ---------------------------------------------------------------------- | ---------- | -------------- |
+| FR-27 | Bakım türü ve periyodu içeren bakım planı                              | Tamamlandı | PR #55 (#18)   |
+| FR-28 | Sonraki bakım tarihinin otomatik hesaplanması                          | Tamamlandı | PR #55 (#18)   |
+| FR-29 | Yapılan bakımın tarih, işlem, malzeme, süre ve notlarla kaydı          | Tamamlandı | PR #73 (#19)   |
+| FR-30 | 3 gün kala "Bakım Yaklaşıyor", tarih geçince "Bakım Gecikti" uyarısı   | Tamamlandı | PR #75 (#20)   |
+| FR-31 | Bakım geçmişinin tarih aralığı ve türe göre filtrelenmesi              | Tamamlandı | PR #73 (#19)   |
+| FR-32 | Saha dışı tesisler ve seri numaralı ekipmanlar için bakım/onarım kaydı | Tamamlandı | PR #73, PR #81 |
+
+### Arıza ve onarım
+
+| Kod   | Gereksinim                                                            | Durum      | PR / Issue                 |
+| ----- | --------------------------------------------------------------------- | ---------- | -------------------------- |
+| FR-33 | Her rolün ekipman veya saha için arıza bildirimi oluşturması          | Tamamlandı | PR #76 (#21)               |
+| FR-34 | Açık → İncelemede → Onarımda → Çözüldü / Hurda durum akışı            | Tamamlandı | PR #76 (#21)               |
+| FR-35 | Arızalı miktarın kullanılabilir stoktan ayrılması ve zimmetlenememesi | Tamamlandı | PR #76 (#22)               |
+| FR-36 | Onarımda stoğa geri alma, hurda kararında stoktan düşme (CR-4)        | Tamamlandı | PR #76 (#22), PR #91 (#87) |
+| FR-37 | Arızalı ve kullanılamaz ekipmanların güncel listesi (CR-2)            | Tamamlandı | PR #89 (#85)               |
+
+### Dashboard ve denetim
+
+| Kod   | Gereksinim                                               | Durum      | PR / Issue                 |
+| ----- | -------------------------------------------------------- | ---------- | -------------------------- |
+| FR-38 | Dashboard'da altı gösterge                               | Tamamlandı | PR #33 (#28)               |
+| FR-42 | Kritik işlemlerin denetim kaydı olarak saklanması (CR-3) | Tamamlandı | PR #90 (#86), PR #98 (#94) |
+
+> **CR (14.12):** Kapsam Onay Dokümanında BR-09, FR-36, FR-37 ve FR-42 sonraki sürüme bırakılmıştı. MATRİS 14.12.2026'daki ilk toplantıda bu ertelemeyi kabul etmedi. Bu dört madde CR-1–CR-4 olarak MVP'ye alındı ve aynı gün `main` dalına birleştirildi (PR #88–#91). Ayrıntılar: [Müşteri toplantıları ve değişiklik talepleri](#toplantilar).
+
+### MVP dışında olup tamamlananlar
+
+Kapsam Onay Dokümanında sonraki sürüme bırakılan bazı maddeler teslimden önce tamamlandı:
+
+| Kod              | Gereksinim                                                                    | Durum      | PR / Issue     |
+| ---------------- | ----------------------------------------------------------------------------- | ---------- | -------------- |
+| FR-39            | Stok durumu, stok hareketleri, bakım ve zimmet raporları                      | Tamamlandı | PR #100 (#96)  |
+| FR-40            | Raporların tarih aralığı, kategori, saha ve kişi filtreleriyle çalıştırılması | Tamamlandı | PR #100 (#96)  |
+| FR-41            | Raporların PDF ve Excel (.xlsx) olarak dışa aktarılması                       | Tamamlandı | PR #100 (#96)  |
+| FR-05 (1. kısım) | Kullanıcının kendi parolasını değiştirmesi                                    | Tamamlandı | PR #102 (#101) |
+
+### Ertelenen
+
+| Kod              | Gereksinim                              | Gerekçe                                                                                                           |
+| ---------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| FR-05 (2. kısım) | E-posta bağlantısı ile parola sıfırlama | E-posta sunucusu kurulumu ve yapılandırması gerektirir. Şimdilik parolasını unutan kullanıcı yöneticiye başvurur. |
+
+---
+
+<a id="roller"></a>
+
+## Roller ve yetkiler
+
+Sistemde üç rol vardır: **Yönetici**, **Depo Sorumlusu** ve **Teknik Personel**.
+
+- Zimmet alan personel ve sporcular sistemde **kişi** olarak kayıtlıdır; giriş yapmazlar.
+- Kendi kendine kayıt (self sign-up) yoktur. Kullanıcıları yalnızca Yönetici oluşturur (FR-04, BR-17).
+- Yetki kontrolü her uç noktada sunucu tarafında yapılır. Menü, rolün açamayacağı ekranları gizler; adres çubuğundan açılmaya çalışılırsa "Bu sayfaya erişim yetkiniz yok" ekranı gösterilir.
+
+<!-- TODO: screenshot -->
+
+![Yetkisiz erişim ekranı](docs/images/screenshots/29-yetkisiz-erisim-403.png)
+
+Kısaltmalar: **G** = görüntüleme, **İ** = işlem (ekleme, değiştirme), **-** = erişim yok.
+
+| Ekran / işlem                                                  | Yönetici | Depo Sorumlusu | Teknik Personel |
+| -------------------------------------------------------------- | -------- | -------------- | --------------- |
+| Dashboard                                                      | G        | G              | G               |
+| Stok Yönetimi: ürün listesi ve detay                           | G        | G, İ           | G               |
+| Stok Yönetimi: stok girişi, çıkışı, düzeltme                   | -        | İ              | -               |
+| Stok Yönetimi: Stok Hareketleri ve Kategoriler sekmeleri       | G        | G, İ           | -               |
+| Zimmet / İade: kişiler                                         | G        | G, İ           | -               |
+| Zimmet / İade: zimmet verme                                    | İ        | İ              | -               |
+| Zimmet / İade: iade alma                                       | -        | İ              | -               |
+| Zimmet / İade: gecikmiş zimmet için yönetici istisnası (BR-09) | İ        | -              | -               |
+| Saha Yönetimi: liste, detay, durum geçmişi                     | G        | G              | G               |
+| Saha Yönetimi: saha ekleme ve düzenleme                        | İ        | -              | -               |
+| Saha Yönetimi: saha durumunu değiştirme                        | İ        | -              | İ               |
+| Bakım & Onarım: bakım planları                                 | G        | -              | G, İ            |
+| Bakım & Onarım: bakım kaydı ekleme                             | -        | -              | İ               |
+| Arıza Takibi: arıza listesi ve arıza bildirme                  | G, İ     | G, İ           | G, İ            |
+| Arıza Takibi: durum ilerletme ve hurda talebi                  | -        | -              | İ               |
+| Arıza Takibi: hurda talebini onaylama / reddetme               | İ        | -              | -               |
+| Raporlar: Stok Durumu, Stok Hareketleri, Zimmetler             | G        | G              | -               |
+| Raporlar: Bakım                                                | G        | -              | G               |
+| Kullanıcı Yönetimi                                             | G, İ     | -              | -               |
+| Denetim Kayıtları                                              | G        | -              | -               |
+| Ayarlar (profil, parola değiştirme)                            | G, İ     | G, İ           | G, İ            |
+
+---
+
+<a id="ozellikler"></a>
+
+## Özellikler
+
+Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
+
+### Stok Yönetimi
+
+- Ürünler adetli veya seri numaralı olarak tanımlanır: ad, kategori, birim, minimum stok. Ürünler silinmez, pasife alınır.
+- Stok girişi, çıkışı ve düzeltmesi tarih, miktar, kullanıcı ve açıklamayla hareket kaydı olarak saklanır.
+- Stok miktarı hiçbir durumda eksiye düşemez; stoktan fazla çıkış reddedilir (BR-01).
+- Minimum stok 0 veya pozitif bir tam sayıdır. Stok minimuma eşit ya da altında olduğunda "Düşük Stok" uyarısı açılır (BR-02). Bir ürün için aynı anda yalnızca bir açık uyarı olur (BR-03); stok minimumun üstüne çıkınca uyarı kendiliğinden kapanır.
+- Liste ad, kategori ve stok durumuna göre aranır ve filtrelenir.
+- Stok hareketleri silinemez; hata yalnızca yeni bir düzeltme kaydıyla giderilir (BR-15).
+
+<!-- TODO: screenshot -->
+
+![Ürün listesi](docs/images/screenshots/05-urunler.png)
+
+<!-- TODO: screenshot -->
+
+![Ürün detayı ve stok girişi](docs/images/screenshots/06-urun-detay-stok-girisi.png)
+
+<!-- TODO: screenshot -->
+
+![Stok hareketleri](docs/images/screenshots/07-stok-hareketleri.png)
+
+<!-- TODO: screenshot -->
+
+![Kategoriler](docs/images/screenshots/08-kategoriler.png)
+
+### Zimmet / İade
+
+- Personel ve sporcular ad, tür, birim/takım ve iletişim bilgileriyle kişi olarak kaydedilir; türe ve takıma göre filtrelenir.
+- Zimmet miktarı depodaki kullanılabilir stoktan fazla olamaz (BR-04). Seri numaralı bir ekipman aynı anda yalnızca bir kişide olabilir (BR-05).
+- Planlanan iade tarihi zimmet tarihinden önce olamaz; tarih verilmezse süre 30 gündür (BR-06).
+- İade kısmi veya tam olabilir; toplam iade zimmet miktarını aşamaz, tamamı dönünce zimmet "Kapandı" olur (BR-07).
+- Sağlam iade stoğa eklenir. Hasarlı iade stoğa eklenmez ve otomatik arıza kaydı açar; kayıp ekipman stoktan kalıcı olarak düşmüş sayılır (BR-08).
+- Gecikmiş zimmeti olan kişiye yeni zimmet verilmez; Yönetici gerekçe yazarak tek kullanımlık bir istisna tanıyabilir (BR-09).
+
+<!-- TODO: screenshot -->
+
+![Zimmet / İade - kişiler](docs/images/screenshots/09-zimmet-kisiler.png)
+
+<!-- TODO: screenshot -->
+
+![Kişi ekleme penceresi](docs/images/screenshots/10-kisi-ekle-modal.png)
+
+<!-- TODO: screenshot -->
+
+![Zimmet verme](docs/images/screenshots/11-zimmet-ver.png)
+
+<!-- TODO: screenshot -->
+
+![Aktif zimmetler ve gecikmiş zimmetler](docs/images/screenshots/12-aktif-zimmetler-gecikmis.png)
+
+<!-- TODO: screenshot -->
+
+![İade alma](docs/images/screenshots/13-iade-al.png)
+
+<!-- TODO: screenshot -->
+
+![Yönetici istisnası](docs/images/screenshots/14-yonetici-istisnasi.png)
+
+### Saha Yönetimi
+
+- Sahalar ve tesisler ad, tür, konum, kapasite ve zemin tipiyle tanımlanır. Saha tanımlamayı yalnızca Yönetici yapar (BR-17).
+- Her sahanın bir durumu vardır: Kullanıma Açık, Bakımda, Arızalı, Kullanıma Kapalı.
+- Durum, gerekçe yazılarak değiştirilir ve her değişiklik durum geçmişinde saklanır.
+- Bakımda veya arızalı bir saha, ilgili bakım kaydı girilmeden ya da açık arızası kapanmadan "Kullanıma Açık" yapılamaz (BR-12).
+- "Yalnız kullanıma uygun sahalar" filtresi bakımda ve arızalı sahaları listeden çıkarır.
+
+<!-- TODO: screenshot -->
+
+![Saha yönetimi](docs/images/screenshots/15-saha-yonetimi.png)
+
+<!-- TODO: screenshot -->
+
+![Saha detayı](docs/images/screenshots/16-saha-detay.png)
+
+<!-- TODO: screenshot -->
+
+![Saha durumunu değiştirme ve BR-12 kontrolü](docs/images/screenshots/17-saha-durum-degistir-br12.png)
+
+### Bakım & Onarım
+
+- Teknik Personel bakım türü (biçme, havalandırma, gübreleme, sulama, çim ekimi, ilaçlama) ve periyodu içeren bakım planları oluşturur.
+- Periyot 1 ile 365 gün arasındadır; sonraki bakım tarihi = son bakım tarihi + periyot (BR-11).
+- Yapılan bakım tarih, işlem, kullanılan malzeme, süre ve notlarla kaydedilir. Kayıt tarihi gelecekte olamaz; kayıt ya bir sahaya ya bir ekipmana bağlanır, ikisine birden bağlanamaz (BR-13).
+- Seri numaralı ekipmanlar için de bakım/onarım kaydı girilebilir.
+- Bakım geçmişi tarih aralığı ve bakım türüne göre filtrelenir. Bakım kayıtları silinemez (BR-15).
+
+<!-- TODO: screenshot -->
+
+![Bakım planları](docs/images/screenshots/18-bakim-planlari.png)
+
+<!-- TODO: screenshot -->
+
+![Bakım kaydı ekleme](docs/images/screenshots/19-bakim-kaydi-ekle.png)
+
+### Arıza Takibi
+
+- Her rol ekipman veya saha için açıklama, önem derecesi ve etkilenen miktarla arıza bildirebilir.
+- Arıza kaydı Açık → İncelemede → Onarımda → Çözüldü akışını izler; durumu yalnızca Teknik Personel ilerletir.
+- Arızalı miktar kullanılabilir stoktan ayrılır ve zimmetlenemez (BR-10). Onarım tamamlanınca ekipman stoğa geri döner.
+- Teknik Personel hurda talebi gönderir; talebi yalnızca Yönetici onaylar veya reddeder (BR-17). Onaylanan miktar stoktan düşülür.
+- Hurda kararı verilmiş arıza kaydı yeniden açılamaz (BR-14).
+- "Kullanılamaz Ekipmanlar" kartı arızalı ve kullanılamaz ekipmanların güncel listesini gösterir.
+
+<!-- TODO: screenshot -->
+
+![Arıza takibi](docs/images/screenshots/20-ariza-takibi.png)
+
+<!-- TODO: screenshot -->
+
+![Arıza detayı](docs/images/screenshots/21-ariza-detay.png)
+
+<!-- TODO: screenshot -->
+
+![Kullanılamaz ekipmanlar](docs/images/screenshots/22-kullanilamaz-ekipmanlar.png)
+
+<!-- TODO: screenshot -->
+
+![Hurda talepleri](docs/images/screenshots/23-hurda-talepleri.png)
+
+### Dashboard ve Bildirimler
+
+- Genel Bakış ekranında altı gösterge vardır: Toplam Ürün, Düşük Stok, Aktif Zimmet, Gecikmiş İade, Açık Arıza, Yaklaşan Bakım.
+- "Son Bildirimler" kartı, rolün görebildiği açık uyarıları (düşük stok, gecikmiş iade, yaklaşan ve geciken bakım) gösterir.
+- Göstergeler her 60 saniyede bir yenilenir.
+- Gecikmiş zimmet ve bakım kontrolleri her gün otomatik çalışır; uygulama başlarken de bir kez çalıştırılır.
+- Bildirimler yalnızca sistem içindedir; e-posta veya SMS gönderilmez.
+
+<!-- TODO: screenshot -->
+
+![Dashboard - Yönetici](docs/images/screenshots/02-dashboard-yonetici.png)
+
+<!-- TODO: screenshot -->
+
+![Dashboard - Depo Sorumlusu](docs/images/screenshots/03-dashboard-depo.png)
+
+<!-- TODO: screenshot -->
+
+![Dashboard - Teknik Personel](docs/images/screenshots/04-dashboard-teknik.png)
+
+### Raporlar
+
+- Dört rapor türü vardır: Stok Durumu, Stok Hareketleri, Zimmetler, Bakım. Her rol yalnızca kendi rapor türlerini görür.
+- Filtreler: tarih aralığı, kategori, ürün, stok durumu, hareket türü, kişi, zimmet durumu, saha (rapor türüne göre).
+- "PDF indir" ve "Excel indir", seçili filtrelere uyan tüm satırları dosya olarak indirir.
+- "Yazdır" açık raporu menü ve filtreler olmadan yazdırır.
+- Raporlar salt okunurdur; hiçbir kaydı değiştirmez.
+
+<!-- TODO: screenshot -->
+
+![Raporlar - stok durumu](docs/images/screenshots/24-raporlar-stok.png)
+
+<!-- TODO: screenshot -->
+
+![Raporlar - PDF ve Excel](docs/images/screenshots/25-raporlar-pdf-excel.png)
+
+### Denetim Kayıtları
+
+- Giriş, stok, zimmet ve durum değişikliği gibi kritik işlemler denetim kaydı olarak saklanır.
+- Kayıtlar işlem türü, kullanıcı ve tarih aralığına göre filtrelenir.
+- Ekranı yalnızca Yönetici açar; kayıtlar değiştirilemez ve silinemez.
+
+<!-- TODO: screenshot -->
+
+![Denetim kayıtları](docs/images/screenshots/26-denetim-kayitlari.png)
+
+### Kullanıcı Yönetimi
+
+- Yönetici kullanıcı oluşturur, rol atar ve bilgileri düzenler. Bu işlemleri yalnızca Yönetici yapar (BR-17).
+- Kullanıcılar silinmez, yalnızca pasife alınır; pasif kullanıcı giriş yapamaz ve açık oturumu bir sonraki istekte sona erer (BR-16).
+- Yönetici kendi hesabını pasife alamaz.
+- Liste ada, role ve duruma göre aranır.
+
+<!-- TODO: screenshot -->
+
+![Kullanıcı yönetimi](docs/images/screenshots/27-kullanici-yonetimi.png)
+
+### Ayarlar
+
+- Profil kartı ad, e-posta ve rol bilgisini gösterir.
+- Her kullanıcı mevcut parolasını girerek kendi parolasını değiştirir (FR-05, 1. kısım).
+- "Sistem Kuralları" kartı oturum süresini, kilitleme kuralını ve bildirim kapsamını gösterir.
+- "Hakkında" kartı uygulama sürümünü gösterir.
+
+<!-- TODO: screenshot -->
+
+![Ayarlar](docs/images/screenshots/28-ayarlar.png)
+
+---
+
+<a id="is-surecleri"></a>
+
+## İş süreçleri
+
+**S1 - Stok ve zimmet.** Depo Sorumlusu ürünleri tanımlar ve stok girişi yapar. Bir kişiye zimmet verildiğinde stok aynı işlemde düşer ve hareket kaydı oluşur. Kişi ekipmanı kısmen veya tamamen iade eder; sağlam iade stoğa döner. Planlanan iade tarihi geçen zimmet her gün otomatik olarak "Gecikmiş" işaretlenir ve uyarı açılır. Gecikmiş zimmeti olan kişiye yeni zimmet ancak Yönetici istisnasıyla verilir.
+
+**S2 - Arıza ve onarım.** Hasarlı iade otomatik bir arıza kaydı açar; arıza herhangi bir rol tarafından elle de bildirilebilir. Arızalı miktar kullanılabilir stoktan ayrılır. Teknik Personel arızayı inceler, onarıma alır ve çözüldüğünde kapatır; ekipman stoğa geri döner. Onarılamayan ekipman için hurda talebi açılır; Yönetici onaylarsa miktar stoktan düşülür ve arıza bir daha açılamaz.
+
+**S3 - Saha ve bakım.** Yönetici sahaları tanımlar. Teknik Personel periyodik bakım planları oluşturur; sistem sonraki bakım tarihini hesaplar, 3 gün kala "Bakım Yaklaşıyor", tarih geçince "Bakım Gecikti" uyarısı üretir. Yapılan bakım kaydedilince plan bir sonraki tarihe ilerler ve uyarı kapanır. Bakımda veya arızalı saha, bakım kaydı girilmeden ya da arıza kapanmadan kullanıma açılamaz.
+
+**S4 - Yönetim ve izleme.** Yönetici kullanıcıları oluşturur ve rollerini belirler. Her kullanıcı giriş yaptığında rolüne uygun dashboard'u ve açık uyarıları görür. Yönetici raporları ve denetim kayıtlarını inceler.
+
+<!-- TODO: diagram -->
+
+![Şekil 11 - S1-S4 iş akışı](docs/images/diagrams/d11-is-akisi-s1-s4.png)
+
+_Şekil 11 - S1-S4 iş akışı_
+
+<!-- TODO: diagram -->
+
+![Şekil 4 - Kullanım senaryosu (use case) diyagramı](docs/images/diagrams/d04-use-case.png)
+
+_Şekil 4 - Kullanım senaryosu (use case) diyagramı_
+
+<!-- TODO: diagram -->
+
+![Şekil 5 - Zimmet verme sıralama diyagramı](docs/images/diagrams/d05-sequence-zimmet.png)
+
+_Şekil 5 - Zimmet verme sıralama diyagramı_
+
+<!-- TODO: diagram -->
+
+![Şekil 6 - İade, arıza ve onarım sıralama diyagramı](docs/images/diagrams/d06-sequence-iade-ariza-onarim.png)
+
+_Şekil 6 - İade, arıza ve onarım sıralama diyagramı_
+
+<!-- TODO: diagram -->
+
+![Şekil 7 - Bakım kaydı sıralama diyagramı](docs/images/diagrams/d07-sequence-bakim-kaydi.png)
+
+_Şekil 7 - Bakım kaydı sıralama diyagramı_
+
+<!-- TODO: diagram -->
+
+![Şekil 8 - Hurda onayı sıralama diyagramı](docs/images/diagrams/d08-sequence-hurda-onayi.png)
+
+_Şekil 8 - Hurda onayı sıralama diyagramı_
+
+<!-- TODO: diagram -->
+
+![Şekil 9 - Arıza kaydı durum diyagramı](docs/images/diagrams/d09-durum-ariza.png)
+
+_Şekil 9 - Arıza kaydı durum diyagramı_
+
+<!-- TODO: diagram -->
+
+![Şekil 10 - Saha durum diyagramı](docs/images/diagrams/d10-durum-saha.png)
+
+_Şekil 10 - Saha durum diyagramı_
+
+---
+
+<a id="teknoloji"></a>
+
+## Teknoloji yığını
+
+Teknoloji seçimi SRS'in 4. sayfasındaki React + Python + MySQL tercihini izler (Kapsam Onay Dokümanı, netleştirme maddesi 13).
+
+| Katman     | Teknoloji                      | Sürüm                     | Neden                                                                  |
+| ---------- | ------------------------------ | ------------------------- | ---------------------------------------------------------------------- |
+| Arayüz     | React                          | 19.3.1                    | SRS'te belirtilen arayüz kütüphanesi                                   |
+| Arayüz     | TypeScript                     | 6.0.3                     | Tür denetimi ile hataların derleme sırasında yakalanması               |
+| Arayüz     | Vite                           | 8.4.2                     | Hızlı geliştirme sunucusu ve derleme                                   |
+| Arayüz     | React Router                   | 8.5.3                     | Sayfa yönlendirme ve rol korumalı sayfalar                             |
+| Arayüz     | TanStack Query                 | 5.108.7                   | Sunucu verisinin önbelleklenmesi ve yenilenmesi                        |
+| Arayüz     | React Hook Form + Zod          | 7.93.0 / 4.6.7            | Form yönetimi ve doğrulama                                             |
+| Arayüz     | Recharts                       | 3.11.3                    | Grafik bileşenleri                                                     |
+| Sunucu     | Python                         | 3.12 ve üzeri             | SRS'te belirtilen dil                                                  |
+| Sunucu     | FastAPI                        | 0.165.2                   | Hızlı REST API ve otomatik OpenAPI (Swagger) belgesi                   |
+| Sunucu     | Pydantic / pydantic-settings   | 2.14.4 / 2.16.4           | İstek doğrulama ve `.env` ayarları                                     |
+| Sunucu     | SQLAlchemy                     | 2.1.10                    | ORM; parametrik sorgular                                               |
+| Sunucu     | Alembic                        | 1.20.1                    | Veritabanı şema geçişleri (migration)                                  |
+| Sunucu     | APScheduler                    | 3.11.3                    | Günlük gecikme ve bakım kontrolleri                                    |
+| Sunucu     | PyJWT / bcrypt                 | 2.15.1 / 5.1.0            | Oturum çerezi ve parola özeti                                          |
+| Sunucu     | ReportLab / openpyxl           | 5.1.3 / 3.1.5             | PDF ve Excel rapor dosyaları                                           |
+| Veritabanı | MySQL                          | 8.4                       | SRS'te belirtilen veritabanı; `utf8mb4_turkish_ci` ile Türkçe sıralama |
+| Geliştirme | Docker Compose                 | v2                        | MySQL ve Mailpit'in yerelde çalıştırılması                             |
+| Geliştirme | Mailpit                        | 1.34.1                    | Geliştirme ortamında e-posta yakalama                                  |
+| Test       | pytest / httpx                 | 9.2.0 / 0.29.0            | Sunucu testleri                                                        |
+| Test       | Vitest + React Testing Library | 5.1.2                     | Arayüz testleri                                                        |
+| Kalite     | Ruff, ESLint, Prettier         | 0.17.6 / 10.16.0 / 3.10.2 | Lint ve biçimlendirme                                                  |
+| CI         | GitHub Actions                 | -                         | Her PR'da otomatik denetim                                             |
+
+Sürümler `backend/requirements*.txt` ve `frontend/package.json` dosyalarından alınmıştır.
+
+---
+
+<a id="mimari"></a>
+
+## Mimari
+
+- **Katmanlı yapı.** Sunucu tarafında her modül aynı katmanlara ayrılır: `router.py` (HTTP uç noktaları), `service.py` (iş kuralları), `repository.py` (veritabanı sorguları), `schemas.py` (istek/yanıt modelleri), `models.py` (tablolar).
+- **Modüller arası iletişim.** Modüller birbirinin tablolarına doğrudan erişmez; yalnızca birbirinin service fonksiyonlarını çağırır. Örneğin zimmet modülü stoğu, envanter modülünün service fonksiyonuyla düşer. Bu kural `backend/tests/core/test_import_graph.py` ile her test çalıştırmasında denetlenir.
+- **Tek işlem (transaction).** Her işlem tek bir veritabanı işleminde yapılır: zimmet, stok düşümü, hareket kaydı, uyarı ve denetim kaydı birlikte kaydedilir ya da hiçbiri kaydedilmez.
+- **Zamanlayıcı.** Günlük işler (gecikmiş zimmetlerin işaretlenmesi, bakım uyarıları) API süreci içinde APScheduler ile Europe/Istanbul saatine göre çalışır ve uygulama başlarken bir kez daha çalıştırılır. Bu nedenle API **tek süreç** (tek worker) olarak çalıştırılmalıdır.
+- **Oturum.** Giriş başarılı olunca JWT, `stets_session` adlı httpOnly çerezde saklanır. Her istek oturumu 30 dakika uzatır.
+- **Geliştirme proxy'si.** Vite geliştirme sunucusu (5173) `/api` isteklerini `http://127.0.0.1:8000` adresine yönlendirir; tarayıcı yalnızca tek bir adresle konuşur.
+
+<!-- TODO: diagram -->
+
+![Şekil 1 - Sistem mimarisi](docs/images/diagrams/d01-mimari.png)
+
+_Şekil 1 - Sistem mimarisi_
+
+<!-- TODO: diagram -->
+
+![Şekil 2 - Modüller ve bağımlılıkları](docs/images/diagrams/d02-moduller.png)
+
+_Şekil 2 - Modüller ve bağımlılıkları_
+
+<!-- TODO: diagram -->
+
+![Şekil 3 - ER diyagramı](docs/images/diagrams/d03-er-diyagrami.png)
+
+_Şekil 3 - ER diyagramı_
+
+---
+
+<a id="klasor-yapisi"></a>
+
+## Klasör yapısı
+
+```text
+Stets/
+├── .github/workflows/ci.yml     CI iş akışı (sunucu ve arayüz denetimleri)
+├── backend/                     Python / FastAPI sunucusu
+│   ├── app/
+│   │   ├── core/                Ortak altyapı: ayarlar, veritabanı, güvenlik, RBAC, uyarılar, denetim, zamanlayıcı
+│   │   ├── models/              Tüm tabloların tek yerden yüklenmesi
+│   │   ├── modules/             İş modülleri: auth, users, inventory, assignments, facilities, dashboard, reports, audit
+│   │   ├── demo/                Sunum için demo verisi (python -m app.demo)
+│   │   ├── seed.py              Roller, demo kullanıcıları ve kategoriler (python -m app.seed)
+│   │   └── main.py              Uygulama girişi, modüllerin ve zamanlayıcının kaydı
+│   ├── migrations/              Alembic şema geçişleri (0001-0003)
+│   ├── tests/                   pytest testleri (modül başına bir klasör + integration)
+│   ├── alembic.ini              Alembic ayarı
+│   ├── pyproject.toml           Ruff ve pytest ayarları
+│   ├── requirements.txt         Çalışma bağımlılıkları
+│   └── requirements-dev.txt     Geliştirme ve test bağımlılıkları
+├── frontend/                    React / TypeScript arayüzü
+│   ├── src/
+│   │   ├── app/                 Kabuk: yönlendirme, menü, üst çubuk, oturum ve rol korumaları
+│   │   ├── features/            Ekranlar: auth, dashboard, inventory, assignments, facilities, maintenance, faults, reports, audit, users, settings
+│   │   ├── shared/              Ortak UI bileşenleri, API istemcisi, Türkçe etiketler, yetki tablosu
+│   │   └── test/                Test yardımcıları
+│   ├── package.json             Bağımlılıklar ve npm komutları
+│   └── vite.config.ts           Vite ayarı ve /api proxy'si
+├── docker/mysql/init/           MySQL ilk açılışta test veritabanını oluşturan betik
+├── docs/images/                 README ekran görüntüleri ve diyagramları
+├── docker-compose.yml           MySQL 8.4 ve Mailpit servisleri
+├── .env.example                 Ortam değişkenleri şablonu
+└── README.md                    Bu belge
+```
+
+---
+
+<a id="kurulum"></a>
+
+## Kurulum
+
+Komutlar aksi belirtilmedikçe deponun kök klasöründe (`Stets`) çalıştırılır. Windows'ta PowerShell ve cmd'nin farklı olduğu yerlerde iki komut da verilmiştir.
+
+### Gereksinimler
+
+| Araç                           | Sürüm                   | Not                               |
+| ------------------------------ | ----------------------- | --------------------------------- |
+| Python                         | 3.12 veya üzeri         | CI 3.12 ve 3.14 ile test eder     |
+| Node.js                        | 24 veya üzeri (npm ile) | CI Node 24 kullanır               |
+| Docker Desktop / Docker Engine | Docker Compose v2 ile   | MySQL 8.4 ve Mailpit'i çalıştırır |
+| Git                            | 2.23 veya üzeri         |                                   |
+
+Docker kullanmadan yerel bir MySQL 8.4 de kullanılabilir. Bu durumda `stets` ve `stets_test` veritabanlarını `utf8mb4_turkish_ci` ile oluşturun ve `.env` dosyasındaki kullanıcıya yetki verin.
+
+### 1. Depoyu klonlama
 
 ```bash
 git clone https://github.com/SoDiablo/Stets.git
 cd Stets
 ```
 
-You are now on `main`. Team members create their own branch from it (see [Contributing](#contributing-team-members)).
+### 2. `.env` dosyası
 
-### 1. Configure the environment
+Şablonu kopyalayın:
 
-```bash
-cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
-```
+| Ortam              | Komut                         |
+| ------------------ | ----------------------------- |
+| Windows PowerShell | `Copy-Item .env.example .env` |
+| Windows cmd        | `copy .env.example .env`      |
+| Linux / macOS      | `cp .env.example .env`        |
 
-Edit `.env` and set your own `DB_PASSWORD`, `JWT_SECRET` (a long random text) and `APP_DEMO_PASSWORD` (password of the demo accounts, at least 8 characters). Do this **before** the first `docker compose up`: MySQL stores the password when it creates its data the first time. Never commit `.env`.
+Sonra `.env` içindeki örnek değerleri kendi değerlerinizle değiştirin. Bunu **ilk `docker compose up` komutundan önce** yapın: MySQL parolayı veri klasörünü ilk oluşturduğunda kaydeder.
 
-### 2. Start MySQL and Mailpit
+> **`.env` dosyasını asla commit etmeyin.** Dosya `.gitignore` ile dışarıda tutulur. Aşağıdaki örnek değerler yalnızca yer tutucudur.
+
+| Değişken                   | Açıklama                                                               | Örnek değer                 |
+| -------------------------- | ---------------------------------------------------------------------- | --------------------------- |
+| `APP_ENV`                  | Çalışma ortamı. `production` iken demo ve seed komutları çalışmaz.     | `development`               |
+| `APP_TIMEZONE`             | Tarih hesaplarında ve günlük işlerde kullanılan saat dilimi            | `Europe/Istanbul`           |
+| `APP_CORS_ORIGINS`         | API'ye istek atabilecek arayüz adresleri                               | `http://localhost:5173`     |
+| `APP_DEMO_PASSWORD`        | Demo kullanıcılarının parolası (en az 8 karakter)                      | `<demo-parolaniz>`          |
+| `DB_HOST`                  | MySQL sunucusu                                                         | `localhost`                 |
+| `DB_PORT`                  | MySQL portu (Docker da bu portu kullanır)                              | `3306`                      |
+| `DB_NAME`                  | Uygulama veritabanı                                                    | `stets`                     |
+| `DB_USER`                  | Uygulamanın MySQL kullanıcısı                                          | `stets_app`                 |
+| `DB_PASSWORD`              | Bu kullanıcının parolası                                               | `<veritabani-parolaniz>`    |
+| `DB_TEST_NAME`             | Testlerin kullandığı ayrı veritabanı; `_test` ile bitmelidir           | `stets_test`                |
+| `JWT_SECRET`               | Oturum belirtecini imzalayan gizli anahtar; uzun ve rastgele olmalıdır | `<uzun-rastgele-bir-metin>` |
+| `JWT_EXPIRE_MINUTES`       | Hareketsizlikte oturumun sona erme süresi (dakika)                     | `30`                        |
+| `AUTH_MAX_FAILED_ATTEMPTS` | Hesabı kilitleyen ardışık hatalı giriş sayısı                          | `3`                         |
+| `AUTH_LOCK_MINUTES`        | Kilit süresi (dakika)                                                  | `15`                        |
+| `SMTP_HOST`                | E-posta sunucusu (geliştirmede Mailpit)                                | `localhost`                 |
+| `SMTP_PORT`                | E-posta sunucusu portu                                                 | `1025`                      |
+| `SMTP_USER`                | E-posta kullanıcı adı (Mailpit için boş)                               |                             |
+| `SMTP_PASSWORD`            | E-posta parolası (Mailpit için boş)                                    |                             |
+| `SMTP_FROM`                | Gönderen adresi                                                        | `no-reply@stets.local`      |
+| `FRONTEND_BASE_URL`        | Arayüzün adresi (e-posta bağlantıları için ayrılmıştır)                | `http://localhost:5173`     |
+| `VITE_API_BASE_URL`        | Arayüzün API adresi; asla gizli bilgi içermemelidir                    | `/api/v1`                   |
+
+### 3. MySQL ve Mailpit'i başlatma
 
 ```bash
 docker compose up -d
-docker compose ps             # mysql should become "healthy"
+docker compose ps
 ```
 
-- MySQL listens on `127.0.0.1:3306` (databases `stets` and `stets_test`).
-- Mailpit catches development e-mail: SMTP `127.0.0.1:1025`, web UI http://localhost:8025.
+`docker compose ps` çıktısında `mysql` servisi **healthy** olana kadar bekleyin (genellikle birkaç saniye).
 
-### 3. Backend (first terminal)
+- MySQL: `127.0.0.1:3306` (`stets` ve `stets_test` veritabanları).
+- Mailpit: SMTP `127.0.0.1:1025`, web arayüzü http://localhost:8025.
+
+### 4. Sunucu (backend)
+
+İlk terminalde:
 
 ```bash
 cd backend
-python -m venv .venv          # Windows without "python" on PATH: py -3.12 -m venv .venv
-# Activate the virtual environment — again in every new terminal before backend commands:
-#   Windows PowerShell:  .\.venv\Scripts\Activate.ps1
-#   macOS / Linux:       source .venv/bin/activate
+python -m venv .venv
+```
+
+Windows'ta `python` komutu yoksa: `py -3.12 -m venv .venv`.
+
+Sanal ortamı etkinleştirin. Bu adımı her yeni terminalde, sunucu komutlarından önce tekrarlayın:
+
+| Ortam              | Komut                          |
+| ------------------ | ------------------------------ |
+| Windows PowerShell | `.\.venv\Scripts\Activate.ps1` |
+| Windows cmd        | `.venv\Scripts\activate.bat`   |
+| Linux / macOS      | `source .venv/bin/activate`    |
+
+PowerShell betik çalıştırmayı reddederse ("running scripts is disabled"), kendi kullanıcınız için bir kez izin verin: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+Bağımlılıkları kurun, şemayı oluşturun, verileri yükleyin ve sunucuyu başlatın:
+
+```bash
 pip install -r requirements-dev.txt
-alembic upgrade head          # create / update the database schema
-python -m app.seed            # demo users and categories (safe to run again)
+alembic upgrade head
+python -m app.seed
+python -m app.demo
 uvicorn app.main:app --reload --port 8000
 ```
 
-If PowerShell refuses to run `Activate.ps1` ("running scripts is disabled"), allow scripts for your user once and try again: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+| Komut                                       | Ne yapar                                                                                                                  |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `alembic upgrade head`                      | Veritabanı şemasını oluşturur veya günceller                                                                              |
+| `python -m app.seed`                        | Rolleri, üç demo kullanıcısını ve kategorileri ekler; tekrar çalıştırılabilir                                             |
+| `python -m app.demo`                        | Sunum için demo verisini yükler (yalnızca ürün olmayan bir veritabanında); `python -m app.demo --check` adımları listeler |
+| `uvicorn app.main:app --reload --port 8000` | API'yi 8000 portunda başlatır; terminal açık kalır                                                                        |
 
-The server keeps this terminal busy. Check: http://localhost:8000/api/v1/health returns `{"status":"ok"}`; Swagger UI at http://localhost:8000/api/docs.
+`alembic` veya `uvicorn` komutu bulunamazsa aynı komutları Python üzerinden çalıştırın:
 
-Demo accounts (fictional, development only; password = your `APP_DEMO_PASSWORD`):
+```bash
+python -m alembic upgrade head
+python -m uvicorn app.main:app --reload --port 8000
+```
 
-| Role | E-mail |
-|---|---|
-| Yönetici | `yonetici@stets.local` |
-| Depo Sorumlusu | `depo@stets.local` |
-| Teknik Personel | `teknik@stets.local` |
+Denetim: http://localhost:8000/api/v1/health adresi `{"status":"ok"}` döndürmelidir. Swagger arayüzü: http://localhost:8000/api/docs.
 
-### 4. Frontend (second terminal, from the repository root)
+### 5. Arayüz (frontend)
+
+İkinci terminalde, depo kökünden:
 
 ```bash
 cd frontend
@@ -130,107 +712,410 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173 and log in with a demo account. Requests to `/api` are proxied to the backend on port 8000, so the backend from step 3 must be running.
+Tarayıcıda http://localhost:5173 adresini açın ve bir [demo hesabıyla](#demo) giriş yapın. Arayüzün çalışması için 4. adımdaki sunucunun açık olması gerekir.
 
-### Troubleshooting
+### 6. Demo verisini temiz sıfırlama
 
-| Problem | Fix |
-|---|---|
-| `Access denied for user 'stets_app'` after changing `DB_PASSWORD` | MySQL kept the password from its first start. Reset the local database (this deletes its data): `docker compose down -v`, then `docker compose up -d`, `alembic upgrade head`, `python -m app.seed`. |
-| `docker compose up` fails: port 3306 (or 1025/8025) already in use | Another MySQL or Mailpit is running. Stop it, or set another `DB_PORT` in `.env` (the backend reads the same value). |
-| Backend tests fail to connect | Docker must be running (`docker compose ps` shows mysql "healthy"). |
-| `npm run dev` page shows errors for `/api` | Start the backend first (step 3). |
+Aşağıdaki komutlar **yerel veritabanındaki tüm veriyi siler** (test veritabanı dahil) ve demo verisini baştan yükler. Sunucuyu (uvicorn) önce durdurun.
 
-### Running checks
+Depo kökünde:
 
-| | Backend (`backend/`, venv active) | Frontend (`frontend/`) |
-|---|---|---|
-| Lint | `ruff check .` | `npm run lint` |
-| Format | `ruff format .` | `npm run format` |
-| Type check | — | `npm run typecheck` |
-| Tests | `pytest` | `npm test` |
-| Build | — | `npm run build` |
-
-Backend tests use a real MySQL test database (`DB_TEST_NAME`, default `stets_test`), so MySQL must be running (`docker compose up -d`). The test run drops and recreates that database; it never touches `DB_NAME`.
-
-CI runs all of these on every Pull Request.
-
-### Writing tests
-
-Backend — every test runs in a transaction that is rolled back afterwards:
-
-```python
-from tests.clients import ApiClient
-from tests.factories import make_equipment
-
-
-def test_warehouse_manager_sees_the_product(depo_client: ApiClient, db_session):
-    ball = make_equipment(db_session, name="Futbol Topu", stock_qty=8)
-
-    response = depo_client.get(f"/api/v1/equipment/{ball.equipment_id}")
-
-    assert response.status_code == 200
+```bash
+docker compose down -v
+docker compose up -d
+docker compose ps
 ```
 
-| Fixture | Gives you |
-|---|---|
-| `db_session` | Database session on the test database |
-| `client` | API client without a session (401 tests) |
-| `yonetici_client`, `depo_client`, `teknik_client` | API client logged in as a new user of that role (`.user` is the user) |
-| `role_client` | Runs the test once for each role |
-| `client_as(role, user=None, **fields)` | Extra logged-in clients in one test |
+`mysql` **healthy** olduktan sonra `backend` klasöründe, sanal ortam etkin iken:
 
-`tests/factories.py` has one `make_<table>(db_session, **overrides)` function per table. Factories only insert rows; they do not apply business rules (test those through services or the API). Two checks run with every test run: `tests/core/test_import_graph.py` (module boundaries) and `tests/core/test_no_delete.py` (no DELETE routes or delete code).
-
-Frontend building blocks (use these; ask the repository owner before adding variants):
-
-| Need | Use |
-|---|---|
-| Page layout (breadcrumb, title, action, content) | `<Page>` from `src/shared/ui/Page.tsx` — content is centered, max 1280 px; `<Page wide>` uses the full width |
-| Buttons, fields, table, tabs, modal, toast, badges, empty/error/loading states | `src/shared/ui/` — all of them are shown at http://localhost:5173/tasarim (development only) |
-| Turkish labels and badge colors for enum codes | `src/shared/labels/tr.ts` |
-| API calls | `api.get / post / patch` from `src/shared/api/client.ts` (errors arrive as `ApiError`) |
-| Current user and role checks | `useAuth()`, `usePermission()` from `src/shared/hooks/useAuth.ts` |
-| Numbers and dates | `formatNumber`, `formatDate`, `formatDateTime` from `src/shared/format.ts` |
-
-List and table pages with many columns (stock, assignments, reports) can use `wide`; all other pages use the default.
-
-Frontend — `mockApi` from `src/test/api-mock.ts` replaces `fetch` for one test:
-
-```ts
-mockApi({
-  'GET /api/v1/auth/me': { user_id: 1, full_name: 'Ayşe Yılmaz' },
-  'POST /api/v1/auth/login': apiError(401, 'INVALID_CREDENTIALS', 'E-posta adresi veya parola hatalı.'),
-})
+```bash
+python -m alembic upgrade head
+python -m app.seed
+python -m app.demo
+python -m uvicorn app.main:app --reload --port 8000
 ```
 
-## Contributing (team members)
+---
 
-- Each member works only on their own feature branch:
+<a id="demo"></a>
 
-  | Member | Branch |
-  |---|---|
-  | Kusai | `feature/sodiablo-core` |
-  | Lina | `feature/linassar-inventory` |
-  | Hussam | `feature/hussam-alsharif-assignments` |
-  | Hilana | `feature/hilananassar-facilities` |
+## Demo hesapları ve demo verisi
 
-  Create it once from the latest `main`: `git switch main`, `git pull`, `git switch -c <your-branch>`, `git push -u origin <your-branch>`. Later, bring in new work from `main` with `git pull --no-rebase origin main`.
+Hesaplar kurgusaldır ve yalnızca geliştirme ve sunum içindir. Üç hesabın parolası, `.env` dosyanızdaki **`APP_DEMO_PASSWORD`** değeridir.
 
-- Each module already exists as an empty skeleton that is registered in the app. Work only in your own folders:
+| Rol             | E-posta                | Ad Soyad      |
+| --------------- | ---------------------- | ------------- |
+| Yönetici        | `yonetici@stets.local` | Ayşe Yılmaz   |
+| Depo Sorumlusu  | `depo@stets.local`     | Ahmet Demir   |
+| Teknik Personel | `teknik@stets.local`   | Zeynep Arslan |
 
-  | Member | Backend | Frontend |
-  |---|---|---|
-  | Lina | `backend/app/modules/inventory/`, `backend/tests/inventory/` | `frontend/src/features/inventory/` |
-  | Hussam | `backend/app/modules/assignments/`, `backend/tests/assignments/` | `frontend/src/features/assignments/` |
-  | Hilana | `backend/app/modules/facilities/`, `backend/tests/facilities/` | `frontend/src/features/facilities/`, `maintenance/`, `faults/` |
+`python -m app.demo` tüm kayıtları uygulamanın kendi service fonksiyonlarıyla oluşturur; stok rakamları, hareketler, uyarılar ve denetim kayıtları bir kullanıcının yapacağı işlemlerle aynıdır. İkinci kez çalıştırıldığında yeni kayıt eklemez.
 
-  Endpoints go in your `router.py`, rules in `service.py`, queries in `repository.py`, request/response models in `schemas.py`, scheduled jobs in `jobs.py`. Pages and sub-pages go in your feature folder's `routes.ts`. Shared files (`backend/app/main.py`, `backend/app/core/`, `backend/app/models/`, `backend/migrations/`, `backend/tests/conftest.py`, `frontend/src/app/`, `frontend/src/shared/`, dependency and config files) change only through the repository owner.
+| Kayıt       | Adet | Ayrıntı                                                                                               |
+| ----------- | ---- | ----------------------------------------------------------------------------------------------------- |
+| Kullanıcı   | 3    | Her rol için bir hesap                                                                                |
+| Kategori    | 6    | Krampon, Top, Forma, Antrenman Malzemesi, Aksesuar, Tekstil                                           |
+| Ürün        | 8    | Biri minimum stokta (Voleybol Topu), biri seri numaralı (Kaleci Eldiveni), biri stoksuz (Maç Forması) |
+| Kişi        | 5    | 3 sporcu, 2 personel                                                                                  |
+| Saha        | 3    |                                                                                                       |
+| Bakım planı | 3    | Biri 2 gün içinde, biri gecikmiş                                                                      |
+| Bakım kaydı | 2    |                                                                                                       |
+| Zimmet      | 6    | 3 açık (1'i gecikmiş), 3 kapalı (Sağlam, Hasarlı, Kayıp iade)                                         |
+| Arıza       | 3    | Depoda 2 arıza (Onarımda, Çözüldü) ve hasarlı iadenin açtığı 1 arıza (Açık)                           |
 
-- Open a Pull Request to `main`. CI must pass; the repository owner reviews and merges (merge commits, so every member's commits stay attributed).
-- No direct pushes to `main` and no force pushes.
-- Never commit `.env` files, credentials or local planning folders. `.gitignore` already excludes them.
+Temiz bir sıfırlamadan sonra dashboard şu değerleri gösterir (15.12.2026'da test veritabanında doğrulandı):
 
-## License
+| Gösterge       | Değer          |
+| -------------- | -------------- |
+| Toplam Ürün    | 8              |
+| Düşük Stok     | 2              |
+| Aktif Zimmet   | 3              |
+| Gecikmiş İade  | 1              |
+| Açık Arıza     | 2              |
+| Yaklaşan Bakım | 2 (1 gecikmiş) |
 
-University course project. All rights reserved by the team members unless stated otherwise.
+Demo tarihleri yükleme gününe göre hesaplanır; demo verisi yüklendikten sonraki günlerde gecikme ve bakım sayıları değişebilir.
+
+<!-- TODO: screenshot -->
+
+![Giriş ekranı](docs/images/screenshots/01-giris.png)
+
+---
+
+<a id="kullanim"></a>
+
+## Kullanım kılavuzu
+
+Adımlar, sağ sütundaki rolle giriş yapıldığını varsayar.
+
+### Stok girişi (Depo Sorumlusu)
+
+1. **Stok Yönetimi** menüsünü açın; **Ürünler** sekmesinde ürünü bulun (arama ve kategori filtresi kullanılabilir).
+2. Ürünün satırına tıklayarak detay sayfasını açın.
+3. **Stok Girişi** düğmesine basın, miktarı ve açıklamayı yazıp kaydedin.
+4. Yeni miktar detay sayfasında, hareket **Stok Hareketleri** sekmesinde görünür. Stok minimumun üstüne çıktıysa düşük stok uyarısı kapanır.
+
+### Zimmet verme (Depo Sorumlusu)
+
+1. **Zimmet / İade** menüsünü açın.
+2. **Zimmet Ver** kartında kişiyi, ekipmanı, miktarı ve teslim (planlanan iade) tarihini seçin.
+3. **Zimmet Ver** düğmesine basın. Stok aynı anda düşer.
+4. Kişinin gecikmiş zimmeti varsa işlem reddedilir; bu durumda Yönetici aynı ekranda gerekçe yazarak tek seferlik istisna tanıyabilir.
+
+### İade alma (Depo Sorumlusu)
+
+1. **Zimmet / İade** ekranında **Aktif Zimmetler** sekmesini açın ("Yalnız gecikmiş zimmetler" ile gecikmişler süzülebilir).
+2. İade edilecek zimmeti seçin.
+3. **İade miktarı** ve **İade durumu** (Sağlam, Hasarlı, Kayıp) girin; hasarlı iadede **Hasar açıklaması** yazın.
+4. **İadeyi Kaydet** düğmesine basın. Sağlam miktar stoğa döner, hasarlı miktar için arıza kaydı açılır.
+
+### Arızadan onarıma (Teknik Personel)
+
+1. **Arıza Takibi** ekranında arıza bildirin veya hasarlı iadeyle açılan arızayı listede bulun.
+2. Arızanın detayını açın.
+3. Sırasıyla **İncelemeye Al**, **Onarıma Al** ve **Çözüldü Olarak Kapat** adımlarını uygulayın.
+4. Arıza kapanınca ekipman kullanılabilir stoğa döner ve **Kullanılamaz Ekipmanlar** listesinden çıkar.
+
+### Hurda talebi ve onayı (Teknik Personel, Yönetici)
+
+1. Teknik Personel arıza detayında **Hurda Talebi Gönder** düğmesine basar, hurda miktarını ve gerekçesini yazar.
+2. Yönetici **Arıza Takibi** ekranındaki **Hurda Talepleri** kartında talebi görür.
+3. Yönetici **Onayla** veya **Reddet** düğmesine basar. Onaylanan miktar stoktan düşülür; hurdaya ayrılan arıza yeniden açılamaz.
+
+### Bakım planından bakım kaydına (Teknik Personel)
+
+1. **Bakım & Onarım** ekranında **Bakım Planı Ekle** ile saha, bakım türü ve periyodu girin. Sistem sonraki bakım tarihini hesaplar.
+2. Bakım yapıldığında **Bakım Planları** sekmesinde planın satırındaki **Kaydet** düğmesine ya da **Bakım Kaydı Ekle** düğmesine basın.
+3. Tarihi, işlemi, kullanılan malzemeyi, süreyi ve notları girip kaydedin. Planın sonraki tarihi ilerler ve bakım uyarısı kapanır.
+4. Kayıtlar **Bakım Kayıtları** sekmesinde ve saha detayındaki **Bakım Geçmişi** sekmesinde görünür.
+
+### Rapor alma ve dışa aktarma (Yönetici, Depo Sorumlusu, Teknik Personel)
+
+1. **Raporlar** ekranını açın ve rapor türünü seçin (Stok Durumu, Stok Hareketleri, Zimmetler, Bakım).
+2. Filtreleri seçin (tarih aralığı, kategori, kişi, saha vb.).
+3. **PDF indir** veya **Excel indir** ile filtrelere uyan tüm satırları indirin; **Yazdır** ile raporu yazdırın.
+
+### Parola değiştirme (tüm roller)
+
+1. **Ayarlar** ekranını açın.
+2. Mevcut parolanızı ve yeni parolanızı (iki kez) girin.
+3. **Parolayı Değiştir** düğmesine basın. Mevcut parolanın yanlış girilmesi hesabı kilitlemeye sayılmaz.
+
+---
+
+<a id="api"></a>
+
+## API
+
+- Swagger arayüzü: http://localhost:8000/api/docs (OpenAPI JSON: http://localhost:8000/api/openapi.json)
+- Temel yol: `/api/v1`
+- Kimlik doğrulama: `POST /api/v1/auth/login` başarılı olunca `stets_session` httpOnly çerezi gelir; sonraki istekler bu çerezle yapılır. Swagger'dan denemek için önce aynı tarayıcıda giriş yapın.
+- Silme (`DELETE`) uç noktası yoktur; kayıtlar pasife alınır.
+- Toplam 45 yol (path) vardır.
+
+| Grup             | Yol                                                                          | Başlıca işlemler                                                                 |
+| ---------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Kimlik doğrulama | `/auth`                                                                      | `login`, `logout`, `me`, `password/change`                                       |
+| Kullanıcılar     | `/roles`, `/users`                                                           | Rol listesi, kullanıcı ekleme, düzenleme, durum (pasife alma)                    |
+| Kategoriler      | `/categories`                                                                | Liste, ekleme, ad değiştirme                                                     |
+| Ürünler          | `/equipment`                                                                 | Liste, ekleme, düzenleme, durum, ürünün hareketleri                              |
+| Stok hareketleri | `/stock-movements`                                                           | Hareket listesi, giriş / çıkış / düzeltme                                        |
+| Kişiler          | `/persons`                                                                   | Liste, ekleme, düzenleme, durum, kişinin zimmetleri, yönetici istisnası          |
+| Zimmetler        | `/assignments`                                                               | Liste, detay, zimmet verme, iade (`/returns`)                                    |
+| Sahalar          | `/facilities`                                                                | Liste, detay, ekleme, düzenleme, durum değiştirme, durum geçmişi                 |
+| Bakım planları   | `/maintenance-plans`                                                         | Liste, ekleme, düzenleme                                                         |
+| Bakım kayıtları  | `/maintenance-records`                                                       | Liste, ekleme                                                                    |
+| Arızalar         | `/faults`                                                                    | Liste, bildirme, durum geçişi, kullanılamaz ekipmanlar, hurda talebi, onay / ret |
+| Dashboard        | `/dashboard/summary`                                                         | Altı gösterge ve açık uyarılar                                                   |
+| Raporlar         | `/reports/{stock-status,stock-movements,equipment-usage,maintenance}/export` | PDF veya Excel dosyası                                                           |
+| Denetim          | `/audit-logs`                                                                | Denetim kayıtları (yalnızca Yönetici)                                            |
+| Sağlık           | `/health`                                                                    | Sunucunun çalıştığını gösterir (oturum gerekmez)                                 |
+
+---
+
+<a id="testler"></a>
+
+## Testler
+
+### Çalıştırma
+
+Sunucu testleri gerçek bir MySQL test veritabanında (`DB_TEST_NAME`, varsayılan `stets_test`) çalışır; bu yüzden MySQL açık olmalıdır (`docker compose up -d`). Test çalıştırması bu veritabanını silip yeniden oluşturur, `DB_NAME` veritabanına dokunmaz. Aynı test veritabanını kullandıkları için **aynı anda yalnızca bir pytest süreci** çalıştırın.
+
+|                | Sunucu (`backend/`, sanal ortam etkin) | Arayüz (`frontend/`)   |
+| -------------- | -------------------------------------- | ---------------------- |
+| Testler        | `pytest`                               | `npm test`             |
+| Lint           | `ruff check .`                         | `npm run lint`         |
+| Biçim denetimi | `ruff format --check .`                | `npm run format:check` |
+| Biçimlendirme  | `ruff format .`                        | `npm run format`       |
+| Tür denetimi   | -                                      | `npm run typecheck`    |
+| Derleme        | -                                      | `npm run build`        |
+
+### Sonuçlar (15.12.2026)
+
+| Kısım           | Sonuç                             |
+| --------------- | --------------------------------- |
+| Sunucu (pytest) | 951 test, 951 başarılı            |
+| Arayüz (Vitest) | 28 dosyada 292 test, 292 başarılı |
+
+Her test çalıştırmasıyla iki yapı denetimi de çalışır: `backend/tests/core/test_import_graph.py` (modül sınırları) ve `backend/tests/core/test_no_delete.py` (silme uç noktası veya silme kodu olmaması).
+
+### Uçtan uca akış testleri
+
+`backend/tests/integration/test_flows.py`, modülleri birlikte çalıştıran senaryoları API üzerinden test eder. Örnekler: zimmetin stoğu düşmesi, stoktan fazla zimmetin reddedilmesi, yönetici istisnasının tek kullanımlık olması, sağlam / hasarlı / kayıp iade, kısmi iade, gecikme ve kapanış, depoda arıza ve onarım, bakım kaydının uyarıyı kapatması ve saha durum kuralları.
+
+### Elle test senaryoları (T1)
+
+Ana akışları kapsayan TC-01–TC-08 senaryoları, modül sahibi olmayan bir ekip üyesi tarafından çalıştırıldı. 14.12.2026'daki son çalıştırmada **8/8 senaryo başarılı** oldu. Senaryo tablosu ve kanıtlar: [issue #31](https://github.com/SoDiablo/Stets/issues/31).
+
+---
+
+<a id="ci"></a>
+
+## CI (Sürekli entegrasyon)
+
+GitHub Actions iş akışı (`.github/workflows/ci.yml`) her pull request'te, `main` dalına her push'ta ve elle tetiklendiğinde çalışır. Üç iş vardır:
+
+| İş                    | Ortam                     | Çalıştırdıkları                                                                                    |
+| --------------------- | ------------------------- | -------------------------------------------------------------------------------------------------- |
+| Backend (Python 3.12) | Ubuntu, MySQL 8.4 servisi | `pip install -r requirements-dev.txt`, `ruff check .`, `ruff format --check .`, `pytest`           |
+| Backend (Python 3.14) | Ubuntu, MySQL 8.4 servisi | Yukarıdakinin aynısı                                                                               |
+| Frontend              | Ubuntu, Node 24           | `npm ci`, `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` |
+
+CI'daki veritabanı parolası ve JWT anahtarı yalnızca CI için yer tutuculardır; gerçek gizli bilgi değildir.
+
+<!-- TODO: screenshot -->
+
+![CI başarılı](docs/images/screenshots/32-ci-green.png)
+
+<!-- TODO: diagram -->
+
+![Şekil 12 - CI hattı](docs/images/diagrams/d12-ci-pipeline.png)
+
+_Şekil 12 - CI hattı_
+
+---
+
+<a id="gelistirme"></a>
+
+## Geliştirme süreci
+
+1. **Issue.** Her iş bir GitHub issue'su olarak açılır ve GitHub Projects panosuna eklenir.
+2. **Dal (branch).** İş için `main` dalından bir dal açılır. Adlandırma: `<tür>/<github-adı>-<konu>`. Örnekler:
+   - `feature/linassar-inventory`, `feature/hussam-alsharif-assignments`, `feature/hilananassar-facilities` (modül dalları)
+   - `feat/hussam-cr1-manager-exception`, `feat/sodiablo-settings`
+   - `fix/hilananassar-facility-capacity-51`, `fix/sodiablo-audit-ui`
+   - `docs/sodiablo-readme`
+3. **Pull request.** PR açıklamasında `Closes #n` ile issue bağlanır ve hangi testlerin çalıştırıldığı yazılır.
+4. **İnceleme.** PR'ı başka bir ekip üyesi inceler.
+5. **CI.** Üç CI işinin de başarılı olması gerekir.
+6. **Birleştirme.** PR merge commit ile `main` dalına birleştirilir; böylece her üyenin commit'leri kendi adıyla kalır.
+
+Kurallar:
+
+- `main` dalına doğrudan push yapılmaz; force push yapılmaz.
+- `.env` dosyaları, parolalar ve yerel planlama klasörleri commit edilmez.
+
+**Commit mesajları** [Conventional Commits](https://www.conventionalcommits.org/) biçimindedir. Depodan gerçek örnekler:
+
+```text
+feat(assignments): add one-use manager exception for BR-09 (#84)
+feat(faults): add scrap request and manager approval (#87)
+fix(facilities): reject a facility capacity that does not fit the INT column ([F1])
+test(integration): end-to-end tests for all MVP processes ([K2])
+style(assignments): space the persons filter row from the table (#93)
+docs: README checked on a clean clone — missing steps and first-day problems (M1-KUS-07)
+```
+
+**İnceleme eşleşmeleri** (PR kayıtlarından):
+
+| PR sahibi       | İnceleyen                                   |
+| --------------- | ------------------------------------------- |
+| Lina Nassar     | Hussam Alsharif, Kusai Aksoy                |
+| Hussam Alsharif | Lina Nassar, Kusai Aksoy                    |
+| Hilana Nassar   | Lina Nassar, Kusai Aksoy                    |
+| Kusai Aksoy     | Hussam Alsharif, Lina Nassar, Hilana Nassar |
+
+<!-- TODO: diagram -->
+
+![Şekil 13 - Git akışı](docs/images/diagrams/d13-git-akisi.png)
+
+_Şekil 13 - Git akışı_
+
+---
+
+<a id="proje-yonetimi"></a>
+
+## Proje yönetimi
+
+| Araç                              | Kullanım                                                                     | Bağlantı                                           |
+| --------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------- |
+| GitHub Projects ("STETS - Board") | Kod işleri: issue'lar, PR'lar ve durumları (Todo, In Progress, Review, Done) | https://github.com/users/SoDiablo/projects/1       |
+| Trello                            | Toplantılar, test senaryoları ve rapor işleri                                | https://trello.com/b/K6Uq5bXa/stets-proje-yonetimi |
+
+<!-- TODO: screenshot -->
+
+![GitHub Projects panosu](docs/images/screenshots/30-github-projects.png)
+
+<!-- TODO: screenshot -->
+
+![Trello panosu](docs/images/screenshots/31-trello.png)
+
+---
+
+<a id="toplantilar"></a>
+
+## Müşteri toplantıları ve değişiklik talepleri
+
+### Toplantılar
+
+| No  | Toplantı                                          | Tarih ve saat                                                                           | Yöntem      |
+| --- | ------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------- |
+| 1   | Başlangıç (kickoff): kapsam, S1–S4 süreçleri, MVP | 14.12.2026, 13:45                                                                       | Google Meet |
+| 2   | Ara demo                                          | 14.12.2026, 20:30                                                                       | Google Meet |
+| 3   | Son kabul                                         | 15.12.2026, <!-- TODO: saat müşteriden gelecek --> saat müşteri tarafından bildirilecek | Google Meet |
+
+### Değişiklik talepleri (CR)
+
+İlk toplantıda MATRİS, Kapsam Onay Dokümanında ertelenen dört maddenin ertelenmesini kabul etmedi. Dört madde değişiklik talebi olarak MVP'ye alındı.
+
+| CR   | Gereksinim    | Konu                                    | Issue                                              | PR                                               | Durum                   |
+| ---- | ------------- | --------------------------------------- | -------------------------------------------------- | ------------------------------------------------ | ----------------------- |
+| CR-1 | BR-09         | Gecikmiş zimmet için yönetici istisnası | [#84](https://github.com/SoDiablo/Stets/issues/84) | [#88](https://github.com/SoDiablo/Stets/pull/88) | Tamamlandı (14.12.2026) |
+| CR-2 | FR-37         | Kullanılamaz ekipman listesi            | [#85](https://github.com/SoDiablo/Stets/issues/85) | [#89](https://github.com/SoDiablo/Stets/pull/89) | Tamamlandı (14.12.2026) |
+| CR-3 | FR-42         | Denetim kayıtları ekranı                | [#86](https://github.com/SoDiablo/Stets/issues/86) | [#90](https://github.com/SoDiablo/Stets/pull/90) | Tamamlandı (14.12.2026) |
+| CR-4 | FR-36 + BR-14 | Hurda talebi ve yönetici onayı          | [#87](https://github.com/SoDiablo/Stets/issues/87) | [#91](https://github.com/SoDiablo/Stets/pull/91) | Tamamlandı (14.12.2026) |
+
+---
+
+<a id="guvenlik"></a>
+
+## Güvenlik notları
+
+- **Parolalar** bcrypt ile özetlenerek saklanır (maliyet 12); düz metin parola veritabanında, günlüklerde veya yanıtlarda yer almaz.
+- **Oturum** JWT ile, JavaScript'in okuyamadığı httpOnly bir çerezde (`stets_session`, `Secure`, `SameSite=Strict`) tutulur.
+- **Oturum süresi** 30 dakikalık hareketsizlikten sonra sona erer; her istek süreyi yeniler.
+- **Hesap kilitleme:** 3 ardışık hatalı girişten sonra hesap 15 dakika kilitlenir.
+- **Rol denetimi** her uç noktada sunucu tarafında yapılır; arayüzdeki gizleme yalnızca kolaylık içindir.
+- **Parametrik sorgular:** tüm sorgular SQLAlchemy ORM ile yapılır; girdiler Pydantic ile doğrulanır.
+- **Silme yok:** kullanıcı, ürün ve kişi kayıtları silinmez, pasife alınır; stok hareketi, zimmet ve bakım kayıtları silinemez.
+- **Gizli bilgiler** depoda tutulmaz: `.env` dosyası `.gitignore` içindedir ve `.env.example` yalnızca yer tutucu değerler içerir.
+
+---
+
+<a id="sinirlamalar"></a>
+
+## Bilinen sınırlamalar
+
+- **E-posta ile parola sıfırlama (FR-05, 2. kısım) ertelendi.** Giriş ekranındaki parola sıfırlama sayfası, kullanıcıyı yöneticisine yönlendirir.
+- **E-posta ve SMS bildirimi yoktur.** Bildirimler yalnızca sistem içindedir (dashboard ve "Son Bildirimler" kartı).
+- **Üst çubuktaki zil simgesi ve genel arama kutusu henüz çalışmaz;** tıklandığında "henüz kullanılamıyor" mesajı gösterilir. Açık uyarılar dashboard'da görülür.
+- **Dashboard grafikleri** MVP dışında bırakıldı; dashboard altı gösterge ve uyarı listesinden oluşur.
+- **Tek tesis kompleksi** desteklenir; birden çok kompleks yoktur.
+- **Yerel kurulum:** sistem geliştirme ortamında yerel olarak çalışır. HTTPS, sunucu kurulumu ve otomatik veritabanı yedeği bu sürümde yapılandırılmamıştır.
+- **Tek API süreci:** zamanlayıcı API süreci içinde çalıştığı için API birden çok worker ile çalıştırılmamalıdır.
+- GitHub'daki issue #24 ve #25 hâlâ açık görünür; ilgili işler PR #38 ve PR #39 ile birleştirilmiştir.
+
+---
+
+<a id="sorun-giderme"></a>
+
+## Sorun giderme
+
+| Sorun                                                                                          | Neden                                                                     | Çözüm                                                                                                                               |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Girişte "Beklenmeyen bir hata oluştu" mesajı                                                   | Sunucu MySQL'e ulaşamıyor (Docker kapalı veya `mysql` servisi çalışmıyor) | `docker compose up -d` çalıştırın, `docker compose ps` ile `mysql` servisinin **healthy** olduğunu görün, sonra yeniden deneyin     |
+| `'alembic' is not recognized` / `'uvicorn' is not recognized`                                  | Sanal ortam etkin değil veya betik klasörü PATH'te değil                  | Sanal ortamı etkinleştirin ya da `python -m alembic upgrade head` ve `python -m uvicorn app.main:app --reload --port 8000` kullanın |
+| cmd'de `Activate.ps1` hiçbir şey yapmıyor                                                      | `Activate.ps1` PowerShell betiğidir                                       | cmd'de `.venv\Scripts\activate.bat` kullanın                                                                                        |
+| PowerShell'de "running scripts is disabled"                                                    | Betik çalıştırma kapalı                                                   | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`                                                                               |
+| `docker compose up` portun kullanımda olduğunu söylüyor (3306, 1025 veya 8025)                 | Başka bir MySQL veya Mailpit çalışıyor                                    | O servisi durdurun ya da `.env` içinde başka bir `DB_PORT` verin (sunucu aynı değeri okur)                                          |
+| `uvicorn` veya `npm run dev` portun kullanımda olduğunu söylüyor (8000 / 5173)                 | Sunucu veya arayüz zaten başka bir terminalde açık                        | Eski terminali kapatın ya da o portu kullanan süreci durdurun                                                                       |
+| `docker` komutları "Cannot connect to the Docker daemon" / "pipe ... not found" hatası veriyor | Docker Desktop çalışmıyor                                                 | Docker Desktop'ı başlatın, açılmasını bekleyin, komutu tekrarlayın                                                                  |
+| `DB_PASSWORD` değiştirildikten sonra `Access denied for user 'stets_app'`                      | MySQL ilk açılıştaki parolayı saklar                                      | [Demo verisini temiz sıfırlama](#kurulum) adımlarını uygulayın (`docker compose down -v` tüm veriyi siler)                          |
+| `python -m app.demo` reddediyor                                                                | Veritabanında demo dışı ürünler var veya `APP_ENV=production`             | Temiz sıfırlama yapın; `APP_ENV` değerini `development` yapın                                                                       |
+| Arayüzde `/api` istekleri hata veriyor                                                         | Sunucu çalışmıyor                                                         | 4. adımdaki sunucuyu başlatın; http://localhost:8000/api/v1/health adresini kontrol edin                                            |
+| Sunucu testleri veritabanına bağlanamıyor                                                      | MySQL kapalı                                                              | `docker compose up -d`                                                                                                              |
+
+---
+
+<a id="ekran-goruntuleri"></a>
+
+## Ekran görüntüleri
+
+<!-- TODO: screenshot - tüm dosyalar docs/images/screenshots/ klasörüne eklenecek -->
+
+|                                                                                                        |                                                                                                   |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| ![Giriş ekranı](docs/images/screenshots/01-giris.png)                                                  | ![Dashboard - Yönetici](docs/images/screenshots/02-dashboard-yonetici.png)                        |
+| ![Dashboard - Depo Sorumlusu](docs/images/screenshots/03-dashboard-depo.png)                           | ![Dashboard - Teknik Personel](docs/images/screenshots/04-dashboard-teknik.png)                   |
+| ![Ürün listesi](docs/images/screenshots/05-urunler.png)                                                | ![Ürün detayı ve stok girişi](docs/images/screenshots/06-urun-detay-stok-girisi.png)              |
+| ![Stok hareketleri](docs/images/screenshots/07-stok-hareketleri.png)                                   | ![Kategoriler](docs/images/screenshots/08-kategoriler.png)                                        |
+| ![Zimmet / İade - kişiler](docs/images/screenshots/09-zimmet-kisiler.png)                              | ![Kişi ekleme penceresi](docs/images/screenshots/10-kisi-ekle-modal.png)                          |
+| ![Zimmet verme](docs/images/screenshots/11-zimmet-ver.png)                                             | ![Aktif zimmetler ve gecikmiş zimmetler](docs/images/screenshots/12-aktif-zimmetler-gecikmis.png) |
+| ![İade alma](docs/images/screenshots/13-iade-al.png)                                                   | ![Yönetici istisnası](docs/images/screenshots/14-yonetici-istisnasi.png)                          |
+| ![Saha yönetimi](docs/images/screenshots/15-saha-yonetimi.png)                                         | ![Saha detayı](docs/images/screenshots/16-saha-detay.png)                                         |
+| ![Saha durumunu değiştirme ve BR-12 kontrolü](docs/images/screenshots/17-saha-durum-degistir-br12.png) | ![Bakım planları](docs/images/screenshots/18-bakim-planlari.png)                                  |
+| ![Bakım kaydı ekleme](docs/images/screenshots/19-bakim-kaydi-ekle.png)                                 | ![Arıza takibi](docs/images/screenshots/20-ariza-takibi.png)                                      |
+| ![Arıza detayı](docs/images/screenshots/21-ariza-detay.png)                                            | ![Kullanılamaz ekipmanlar](docs/images/screenshots/22-kullanilamaz-ekipmanlar.png)                |
+| ![Hurda talepleri](docs/images/screenshots/23-hurda-talepleri.png)                                     | ![Raporlar - stok durumu](docs/images/screenshots/24-raporlar-stok.png)                           |
+| ![Raporlar - PDF ve Excel](docs/images/screenshots/25-raporlar-pdf-excel.png)                          | ![Denetim kayıtları](docs/images/screenshots/26-denetim-kayitlari.png)                            |
+| ![Kullanıcı yönetimi](docs/images/screenshots/27-kullanici-yonetimi.png)                               | ![Ayarlar](docs/images/screenshots/28-ayarlar.png)                                                |
+| ![Yetkisiz erişim ekranı](docs/images/screenshots/29-yetkisiz-erisim-403.png)                          | ![GitHub Projects panosu](docs/images/screenshots/30-github-projects.png)                         |
+| ![Trello panosu](docs/images/screenshots/31-trello.png)                                                | ![CI başarılı](docs/images/screenshots/32-ci-green.png)                                           |
+
+---
+
+<a id="yapay-zeka"></a>
+
+## Yapay zekâ kullanım beyanı
+
+<!-- TODO: Kusai dolduracak - hangi araçlar, hangi işlerde ve nasıl kullanıldı; çıktıların nasıl denetlendiği. -->
+
+_Bu bölüm doldurulacaktır._
+
+---
+
+<a id="lisans"></a>
+
+## Lisans
+
+Bu proje Yazılım Laboratuvarı I dersi kapsamında geliştirilmiştir.
