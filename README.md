@@ -78,6 +78,9 @@ cd Stets
 
 You are now on `main`. Team members create their own branch from it (see [Contributing](#contributing-team-members)).
 
+> **Online demo:** a temporary public demo can be deployed on Railway with the `Dockerfile` in the
+> repository root. The exact dashboard steps are in [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ### 1. Configure the environment
 
 ```bash

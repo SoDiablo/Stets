@@ -47,6 +47,12 @@ class Settings(BaseSettings):
 
     frontend_base_url: str = "http://localhost:5173"
 
+    # Serve the built React app from the API (one container, one URL). Off by default: in local
+    # development the frontend runs on the Vite dev server (port 5173) and talks to the API on
+    # port 8000. The online demo turns it on so the session cookie is same-origin.
+    app_serve_frontend: bool = False
+    app_frontend_dist: str = "/app/static"
+
     # Password for the fictional demo users created by `python -m app.seed` (development only).
     app_demo_password: SecretStr | None = None
 
