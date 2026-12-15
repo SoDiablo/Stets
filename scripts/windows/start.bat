@@ -23,41 +23,46 @@ echo.
 REM ---------------------------------------------------------------- [1/6] Docker
 echo [1/6] Checking Docker...
 docker info >nul 2>&1
-if errorlevel 1 (
-    echo     Docker is not running. Starting Docker Desktop...
-    if exist "%ProgramFiles%\Docker\Docker\Docker Desktop.exe" (
-        start "" "%ProgramFiles%\Docker\Docker\Docker Desktop.exe"
-    ) else if exist "%LOCALAPPDATA%\Docker\Docker\Docker Desktop.exe" (
-        start "" "%LOCALAPPDATA%\Docker\Docker\Docker Desktop.exe"
-    ) else if exist "%LOCALAPPDATA%\Programs\Docker\Docker\Docker Desktop.exe" (
-        start "" "%LOCALAPPDATA%\Programs\Docker\Docker\Docker Desktop.exe"
-    ) else (
-        echo.
-        echo ERROR: Docker Desktop was not found.
-        echo        Install Docker Desktop, start it, then run this script again.
-        echo.
-        pause
-        exit /b 1
-    )
-    set /a WAITED=0
-    :WAIT_DOCKER
-    set /a WAITED+=5
-    timeout /t 5 /nobreak >nul
-    docker info >nul 2>&1
-    if errorlevel 1 (
-        if !WAITED! lss 120 (
-            echo     Still waiting for Docker... !WAITED!s
-            goto WAIT_DOCKER
-        )
-        echo.
-        echo ERROR: Docker did not start within 120 seconds.
-        echo        Start Docker Desktop manually and run this script again.
-        echo.
-        pause
-        exit /b 1
-    )
-)
+if errorlevel 1 goto START_DOCKER
 echo     Docker is running.
+goto DOCKER_READY
+
+:START_DOCKER
+echo     Docker is not running. Starting Docker Desktop...
+if exist "%ProgramFiles%\Docker\Docker\Docker Desktop.exe" (
+    start "" "%ProgramFiles%\Docker\Docker\Docker Desktop.exe"
+) else if exist "%LOCALAPPDATA%\Docker\Docker\Docker Desktop.exe" (
+    start "" "%LOCALAPPDATA%\Docker\Docker\Docker Desktop.exe"
+) else if exist "%LOCALAPPDATA%\Programs\Docker\Docker\Docker Desktop.exe" (
+    start "" "%LOCALAPPDATA%\Programs\Docker\Docker\Docker Desktop.exe"
+) else (
+    echo.
+    echo ERROR: Docker Desktop was not found.
+    echo        Install Docker Desktop, start it, then run this script again.
+    echo.
+    pause
+    exit /b 1
+)
+set /a WAITED=0
+:WAIT_DOCKER
+set /a WAITED+=5
+ping -n 6 127.0.0.1 >nul
+docker info >nul 2>&1
+if not errorlevel 1 goto DOCKER_STARTED
+if !WAITED! lss 120 (
+    echo     Still waiting for Docker... !WAITED!s
+    goto WAIT_DOCKER
+)
+echo.
+echo ERROR: Docker did not start within 120 seconds.
+echo        Start Docker Desktop manually and run this script again.
+echo.
+pause
+exit /b 1
+:DOCKER_STARTED
+echo     Docker is running.
+
+:DOCKER_READY
 
 REM ---------------------------------------------------------------- [2/6] Database up
 echo [2/6] Starting MySQL and Mailpit...
@@ -77,20 +82,27 @@ set "HEALTHFILE=%TEMP%\stets_mysql_health.txt"
 set /a WAITED=0
 :WAIT_HEALTH
 if exist "%HEALTHFILE%" del /q "%HEALTHFILE%" >nul 2>&1
-docker inspect --format="{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}" stets-mysql-1 > "%HEALTHFILE%" 2>nul
+set "MYSQL_ID="
+for /f "delims=" %%i in ('docker compose ps -q mysql') do set "MYSQL_ID=%%i"
+if "!MYSQL_ID!"=="" (
+    set "HEALTH=container-not-found"
+    goto HEALTH_RETRY
+)
+docker inspect --format="{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}" !MYSQL_ID! > "%HEALTHFILE%" 2>nul
 set "HEALTH="
 if exist "%HEALTHFILE%" set /p HEALTH=<"%HEALTHFILE%"
-if /i "%HEALTH%"=="healthy" goto HEALTH_OK
-if /i "%HEALTH%"=="running" goto HEALTH_OK
+if /i "!HEALTH!"=="healthy" goto HEALTH_OK
+if /i "!HEALTH!"=="running" goto HEALTH_OK
+:HEALTH_RETRY
 set /a WAITED+=3
-timeout /t 3 /nobreak >nul
+ping -n 4 127.0.0.1 >nul
 if !WAITED! lss 120 (
-    echo     Still waiting... !WAITED!s (state: %HEALTH%)
+    echo     Still waiting... !WAITED!s ^(state: !HEALTH!^)
     goto WAIT_HEALTH
 )
 echo.
 echo ERROR: MySQL did not become healthy within 120 seconds.
-echo        Current state: %HEALTH%
+echo        Current state: !HEALTH!
 echo        Check: docker compose ps
 echo.
 pause
@@ -154,7 +166,7 @@ set /a WAITED=0
 powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri '%HEALTH_URL%' -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
 if not errorlevel 1 goto BACKEND_READY
 set /a WAITED+=2
-timeout /t 2 /nobreak >nul
+ping -n 3 127.0.0.1 >nul
 if !WAITED! lss 90 (
     echo     Waiting for backend... !WAITED!s
     goto WAIT_BACKEND
@@ -170,10 +182,10 @@ echo     Backend is ready.
 :WAIT_FRONTEND
 set /a WAITED=0
 :WAIT_FRONTEND_LOOP
-powershell -NoProfile -Command "try { $c = New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1',5173); $c.Close(); exit 0 } catch { exit 1 }" >nul 2>&1
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://localhost:5173' -TimeoutSec 2; if ($r.StatusCode -ge 200) { exit 0 } else { exit 1 } } catch { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5173' -TimeoutSec 2; if ($r.StatusCode -ge 200) { exit 0 } else { exit 1 } } catch { exit 1 } }" >nul 2>&1
 if not errorlevel 1 goto FRONTEND_READY
 set /a WAITED+=2
-timeout /t 2 /nobreak >nul
+ping -n 3 127.0.0.1 >nul
 if !WAITED! lss 90 (
     echo     Waiting for frontend... !WAITED!s
     goto WAIT_FRONTEND_LOOP
@@ -195,7 +207,7 @@ echo ========================================================================
 echo   STETS is ready
 echo   URL: %FRONTEND_URL%
 echo.
-echo   Demo accounts (password = APP_DEMO_PASSWORD in .env):
+echo   Demo accounts ^(password = APP_DEMO_PASSWORD in .env^):
 echo     Yonetici        yonetici@stets.local
 echo     Depo Sorumlusu  depo@stets.local
 echo     Teknik Personel teknik@stets.local

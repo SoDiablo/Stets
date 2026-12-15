@@ -14,7 +14,7 @@ echo.
 echo ========================================================================
 echo   STETS - reset demo data
 echo   WARNING: This deletes ALL local data in Docker volumes.
-echo   (stets database, stets_test database, and local MySQL data)
+echo   ^(stets database, stets_test database, and local MySQL data^)
 echo ========================================================================
 echo.
 
@@ -74,20 +74,27 @@ set "HEALTHFILE=%TEMP%\stets_mysql_health.txt"
 set /a WAITED=0
 :WAIT_HEALTH
 if exist "%HEALTHFILE%" del /q "%HEALTHFILE%" >nul 2>&1
-docker inspect --format="{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}" stets-mysql-1 > "%HEALTHFILE%" 2>nul
+set "MYSQL_ID="
+for /f "delims=" %%i in ('docker compose ps -q mysql') do set "MYSQL_ID=%%i"
+if "!MYSQL_ID!"=="" (
+    set "HEALTH=container-not-found"
+    goto HEALTH_RETRY
+)
+docker inspect --format="{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}" !MYSQL_ID! > "%HEALTHFILE%" 2>nul
 set "HEALTH="
 if exist "%HEALTHFILE%" set /p HEALTH=<"%HEALTHFILE%"
-if /i "%HEALTH%"=="healthy" goto HEALTH_OK
-if /i "%HEALTH%"=="running" goto HEALTH_OK
+if /i "!HEALTH!"=="healthy" goto HEALTH_OK
+if /i "!HEALTH!"=="running" goto HEALTH_OK
+:HEALTH_RETRY
 set /a WAITED+=3
-timeout /t 3 /nobreak >nul
+ping -n 4 127.0.0.1 >nul
 if !WAITED! lss 120 (
-    echo     Still waiting... !WAITED!s (state: %HEALTH%)
+    echo     Still waiting... !WAITED!s ^(state: !HEALTH!^)
     goto WAIT_HEALTH
 )
 echo.
 echo ERROR: MySQL did not become healthy within 120 seconds.
-echo        Current state: %HEALTH%
+echo        Current state: !HEALTH!
 echo.
 pause
 exit /b 1
