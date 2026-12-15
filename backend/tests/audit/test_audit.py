@@ -85,3 +85,59 @@ def test_audit_filters_combine_user_action_and_date_range(
     assert len(items) == 1
     assert items[0]["action"] == "STOCK_MOVEMENT_CREATED"
     assert items[0]["user_id"] == user.user_id
+
+
+def test_audit_rows_name_the_user_they_are_about(yonetici_client: ApiClient, db_session: Session):
+    """UI-2: a row about a user carries the user's name, so the screen never shows "user #1"."""
+    actor = make_user(db_session, full_name="Ayse Yilmaz")
+    target = make_user(db_session, full_name="Ahmet Demir")
+    make_audit_log(
+        db_session,
+        user=actor,
+        action="USER_STATUS_CHANGED",
+        entity_type="user",
+        entity_id=target.user_id,
+        details={"is_active": False},
+        created_at=datetime(2026, 12, 1, 9, tzinfo=UTC),
+    )
+    make_audit_log(
+        db_session,
+        user=actor,
+        action="STOCK_MOVEMENT_CREATED",
+        entity_type="stock_movement",
+        entity_id=target.user_id,  # same number, other kind of record: no user name
+        details={"equipment_id": 3, "quantity": 1},
+        created_at=datetime(2026, 12, 2, 9, tzinfo=UTC),
+    )
+
+    response = yonetici_client.get(URL, params={"user_id": actor.user_id})
+
+    assert response.status_code == 200, response.text
+    rows = {row["action"]: row for row in response.json()["items"]}
+    assert rows["USER_STATUS_CHANGED"]["entity_label"] == "Ahmet Demir"
+    assert rows["USER_STATUS_CHANGED"]["user_name"] == "Ayse Yilmaz"
+    assert rows["STOCK_MOVEMENT_CREATED"]["entity_label"] is None
+    assert rows["STOCK_MOVEMENT_CREATED"]["details"] == {"equipment_id": 3, "quantity": 1}
+
+
+def test_audit_entity_label_is_empty_for_an_unknown_user(
+    yonetici_client: ApiClient, db_session: Session
+):
+    db_session.add(
+        AuditLog(
+            user_id=None,
+            action="LOGIN_FAILED",
+            entity_type="user",
+            entity_id=None,
+            details={"email": "x@stets.local", "reason": "UNKNOWN_EMAIL"},
+            created_at=datetime(2026, 12, 3, 9, tzinfo=UTC),
+        )
+    )
+    db_session.flush()
+
+    response = yonetici_client.get(URL, params={"action": "LOGIN_FAILED"})
+
+    assert response.status_code == 200, response.text
+    (row,) = response.json()["items"]
+    assert row["entity_label"] is None
+    assert row["user_name"] is None

@@ -1,0 +1,103 @@
+/* Denetim Kayıtları (UI-2). Tokens where the design system has them. */
+
+/* Zebra rows make the long log easier to follow. */
+.results tbody tr:nth-child(even) td {
+  background: var(--c-canvas);
+}
+
+.results td {
+  vertical-align: top;
+}
+
+/* Tarih, Kullanıcı, İşlem and Varlık stay on one line; only Detay wraps. */
+.results td:not(:last-child) {
+  white-space: nowrap;
+}
+
+.nowrap {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--c-muted);
+}
+
+.link {
+  color: var(--c-navy-900);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* "Miktar: 1 · Ekipman: Futbol Topu": parts on one line, wrapping between parts. */
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--c-ink);
+}
+
+.details li + li::before {
+  content: '·';
+  margin-right: var(--s-2);
+  color: var(--c-muted);
+}
+
+.detailKey {
+  color: var(--c-muted);
+}
+
+/* Date filters: a short visible label in front of the date input. */
+.dateField {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+  color: var(--c-muted);
+}
+
+.dateField input {
+  width: auto;
+}
+
+/* Action badge families the shared Badge has no tone for (contrast >= 4.5:1). The wrapper
+   class + element beats the Badge's own tone class. */
+.neutral,
+.danger,
+.stock {
+  display: inline-flex;
+}
+
+.assignment,
+.scrap,
+.status {
+  display: inline-flex;
+}
+
+.assignment > span {
+  color: #6a3d9a;
+  background: #efe7f8;
+}
+
+.scrap > span {
+  color: #a34700;
+  background: #fde9d9;
+}
+
+.status > span {
+  color: #0b6b6b;
+  background: #dcf1f0;
+}
