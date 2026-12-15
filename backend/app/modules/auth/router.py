@@ -1,4 +1,4 @@
-"""/auth endpoints: login, logout, me (api-contracts §3). Owner: Kusai."""
+"""/auth endpoints: login, logout, password change, me (api-contracts §3). Owner: Kusai."""
 
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
@@ -12,7 +12,7 @@ from app.core.security import (
     set_session_cookie,
 )
 from app.modules.auth import service
-from app.modules.auth.schemas import LoginRequest, MeOut, UserOut
+from app.modules.auth.schemas import LoginRequest, MeOut, PasswordChangeRequest, UserOut
 
 router = APIRouter(prefix="/auth", tags=["Kimlik Doğrulama"])
 
@@ -45,6 +45,26 @@ def logout(user: User = Depends(current_user), session: Session = Depends(get_db
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     clear_session_cookie(response)
     return response
+
+
+@router.post(
+    "/password/change",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Parola değiştir",
+    description=(
+        "Giriş yapmış kullanıcı kendi parolasını değiştirir (FR-05). Yeni parola en az 8 karakter "
+        "olmalı, harf ve rakam içermelidir. Mevcut parola hatalıysa 400, yeni parola eskisiyle "
+        "aynıysa 409. Oturum açık kalır."
+    ),
+    responses={400: {}, 401: {}, 409: {}},
+)
+def change_password(
+    body: PasswordChangeRequest,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_db),
+) -> Response:
+    service.change_password(session, user, body.current_password, body.new_password)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get(

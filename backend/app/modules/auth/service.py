@@ -1,4 +1,4 @@
-"""Login, lock-out and logout (FR-01, FR-02, BR-16, FR-42). Owner: Kusai.
+"""Login, lock-out, logout and password change (FR-01, FR-02, FR-05, BR-16, FR-42). Owner: Kusai.
 
 Order of checks in `login` (system-architecture §4.4):
 1. unknown e-mail           → 401 INVALID_CREDENTIALS (same message as a wrong password)
@@ -21,15 +21,28 @@ from sqlalchemy.orm import Session
 from app.core import audit
 from app.core.audit import AuditAction
 from app.core.config import get_settings
-from app.core.errors import AccountInactiveError, AccountLockedError, InvalidCredentialsError
+from app.core.errors import (
+    AccountInactiveError,
+    AccountLockedError,
+    ConflictError,
+    InvalidCredentialsError,
+    ValidationFailedError,
+)
 from app.core.models import User
-from app.core.security import dummy_password_hash, normalize_email, verify_password
+from app.core.security import (
+    dummy_password_hash,
+    hash_password,
+    normalize_email,
+    verify_password,
+)
 from app.core.time import to_iso_utc, utc_now
 from app.modules.auth.repository import get_user_by_email_for_update
 
 logger = logging.getLogger(__name__)
 
 ENTITY = "user"
+WRONG_CURRENT_MESSAGE = "Mevcut parola hatalı."
+SAME_AS_OLD_MESSAGE = "Yeni parola eskisiyle aynı olamaz."
 
 
 def _locked_error(locked_until: datetime, now: datetime) -> AccountLockedError:
@@ -121,6 +134,25 @@ def login(session: Session, email: str, password: str) -> User:
     session.commit()
     logger.info("Login: user_id=%s", user.user_id)
     return user
+
+
+def change_password(session: Session, user: User, current_password: str, new_password: str) -> None:
+    """FR-05 (first half): the user sets a new password; the current session stays valid.
+
+    The new password's format is checked by the schema (≥ 8 characters, a letter and a digit).
+    Neither password is logged, audited or returned.
+    """
+    if not verify_password(current_password, user.password_hash):
+        raise ValidationFailedError(
+            {"current_password": WRONG_CURRENT_MESSAGE}, message=WRONG_CURRENT_MESSAGE
+        )
+    if new_password == current_password:
+        raise ConflictError(SAME_AS_OLD_MESSAGE)
+
+    user.password_hash = hash_password(new_password)
+    audit.log(session, user.user_id, AuditAction.PASSWORD_CHANGED, ENTITY, user.user_id)
+    session.commit()
+    logger.info("Password changed: user_id=%s", user.user_id)
 
 
 def logout(session: Session, user: User) -> None:
