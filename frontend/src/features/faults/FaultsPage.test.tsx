@@ -403,17 +403,172 @@ describe('Arıza Takibi (9.6) — status flow (FR-34)', () => {
   })
 
   it('Yonetici sees approve and reject for a pending request', async () => {
-    const pending = [{ request_id: 9, fault_id: 8, equipment_id: 9, quantity: 1, reason: 'Hurda' }]
-    openFaults('YONETICI', { 'GET /api/v1/faults/scrap-requests': pending })
+    openFaults('YONETICI', SCRAP_ROUTES)
     await faultTable()
-    expect(screen.getByRole('button', { name: 'Onayla' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Reddet' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /hurda talebini onayla/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /hurda talebini reddet/ })).toBeInTheDocument()
   })
 
   it('Depo does not see scrap approval buttons', async () => {
-    openFaults('DEPO_SORUMLUSU')
+    openFaults('DEPO_SORUMLUSU', SCRAP_ROUTES)
     await faultTable()
-    expect(screen.queryByRole('button', { name: 'Onayla' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Reddet' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Hurda Talepleri' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Onayla/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Reddet/ })).not.toBeInTheDocument()
+  })
+})
+
+const PENDING = {
+  request_id: 9,
+  fault_id: 8,
+  equipment_id: 9,
+  quantity: 2,
+  reason: 'Dikişleri açıldı',
+  requested_by: 3,
+  requested_at: '2026-12-14T10:00:00Z',
+  status: 'BEKLIYOR',
+  decided_by: null,
+  decided_at: null,
+  decision_note: null,
+}
+const SCRAP_ROUTES = {
+  'GET /api/v1/faults/scrap-requests': [PENDING],
+  'GET /api/v1/users': {
+    items: [{ user_id: 3, full_name: 'Zeynep Arslan' }],
+    total: 1,
+    page: 1,
+    page_size: 100,
+  },
+}
+
+describe('Arıza Takibi — Kullanılamaz Ekipmanlar and Hurda Talepleri (UI-3)', () => {
+  it('lists the unusable equipment with Miktar, a Neden badge and a fault link', async () => {
+    openFaults('DEPO_SORUMLUSU')
+    const table = await screen.findByRole('table', { name: 'Kullanılamaz ekipman listesi' })
+
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent)
+    expect(headers).toEqual(['Ürün', 'Kategori', 'Miktar', 'Neden', 'İlgili arıza'])
+    const row = within(table).getAllByRole('row')[1]
+    expect(row).toHaveTextContent('Futbol Topu')
+    expect(row).toHaveTextContent('Toplar')
+    expect(row).toHaveTextContent('3 adet')
+    expect(within(row).getByText('Arızalı')).toBeInTheDocument()
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Arıza #8' }))
+    expect(await screen.findByRole('dialog', { name: 'Arıza 8' })).toBeInTheDocument()
+  })
+
+  it('shows a serial-numbered unit by its serial no and scrapped units as Hurda', async () => {
+    openFaults('DEPO_SORUMLUSU', {
+      'GET /api/v1/faults/unusable-equipment': {
+        items: [
+          {
+            equipment_id: 4,
+            name: 'Kale Filesi',
+            category: { category_id: 2, category_name: 'Saha' },
+            serial_no: 'SN-000004',
+            track_type: 'SERINO',
+            status: 'HURDA',
+            stock_qty: 0,
+            faulty_qty: 0,
+            open_fault_count: 0,
+            reason: 'hurdaya_ayrilmis',
+            fault_ids: [],
+            reported_at: null,
+          },
+        ],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      },
+    })
+    const table = await screen.findByRole('table', { name: 'Kullanılamaz ekipman listesi' })
+    const row = within(table).getAllByRole('row')[1]
+    expect(row).toHaveTextContent('SN-000004')
+    expect(within(row).getByText('Hurda')).toBeInTheDocument()
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('filters the unusable list with the shared search and reason select', async () => {
+    const api = openFaults('DEPO_SORUMLUSU')
+    await screen.findByRole('table', { name: 'Kullanılamaz ekipman listesi' })
+    const user = userEvent.setup()
+    const lastQuery = () =>
+      api.calls.filter((call) => call.path.endsWith('/unusable-equipment')).at(-1)?.query
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Kullanılamaz ekipman nedeni' }),
+      'Hurda',
+    )
+    await waitFor(() => expect(lastQuery()?.get('reason')).toBe('hurdaya_ayrilmis'))
+    await user.type(screen.getByRole('searchbox', { name: 'Kullanılamaz ekipman ara' }), 'Top')
+    await waitFor(() => expect(lastQuery()?.get('q')).toBe('Top'))
+  })
+
+  it('lists waiting scrap requests as a table with names', async () => {
+    openFaults('YONETICI', SCRAP_ROUTES)
+    const table = await screen.findByRole('table', { name: 'Bekleyen hurda talepleri' })
+
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent)
+    expect(headers).toEqual(['Arıza', 'Ürün', 'Miktar', 'Gerekçe', 'Talep eden', 'Tarih', 'İşlem'])
+    const row = within(table).getAllByRole('row')[1]
+    await waitFor(() => expect(row).toHaveTextContent('Futbol Topu'))
+    await waitFor(() => expect(row).toHaveTextContent('Zeynep Arslan'))
+    expect(row).toHaveTextContent('2 adet')
+    expect(row).toHaveTextContent('Dikişleri açıldı')
+    expect(row).toHaveTextContent('14.12.2026')
+    expect(within(row).getByRole('button', { name: 'Arıza #8' })).toBeInTheDocument()
+  })
+
+  it('Onayla approves the request at once', async () => {
+    const api = openFaults('YONETICI', {
+      ...SCRAP_ROUTES,
+      'POST /api/v1/faults/scrap-requests/:id/approve': { ...PENDING, status: 'ONAYLANDI' },
+    })
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Arıza #8: hurda talebini onayla' }),
+    )
+
+    await waitFor(() =>
+      expect(api.calls.some((call) => call.path.endsWith('/scrap-requests/9/approve'))).toBe(true),
+    )
+    expect(await screen.findByText('Arıza #8: hurda talebi onaylandı.')).toBeInTheDocument()
+  })
+
+  it('Reddet asks for the reason and sends it', async () => {
+    const api = openFaults('YONETICI', {
+      ...SCRAP_ROUTES,
+      'POST /api/v1/faults/scrap-requests/:id/reject': { ...PENDING, status: 'REDDEDILDI' },
+    })
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Arıza #8: hurda talebini reddet' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Arıza #8: hurda talebini reddet',
+    })
+    const confirm = within(dialog).getByRole('button', { name: 'Reddet' })
+    expect(confirm).toBeDisabled()
+    expect(api.calls.some((call) => call.path.endsWith('/reject'))).toBe(false)
+
+    await userEvent.type(within(dialog).getByLabelText(/Ret gerekçesi/), 'Onarılabilir')
+    await userEvent.click(confirm)
+
+    await waitFor(() =>
+      expect(
+        api.calls.find((call) => call.path.endsWith('/scrap-requests/9/reject'))?.body,
+      ).toEqual({ note: 'Onarılabilir' }),
+    )
+    expect(await screen.findByText('Arıza #8: hurda talebi reddedildi.')).toBeInTheDocument()
+  })
+
+  it('shows an empty state when no scrap request is waiting', async () => {
+    openFaults('YONETICI')
+    expect(
+      await screen.findByRole('heading', { name: 'Bekleyen hurda talebi yok' }, PAGE_LOAD),
+    ).toBeInTheDocument()
   })
 })
