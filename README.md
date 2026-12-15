@@ -1121,9 +1121,40 @@ _Şekil 13 - Git akışı_
 
 <a id="yapay-zeka"></a>
 
+
 ## Yapay zekâ kullanım beyanı
 
-<!-- TODO: Kusai dolduracak - hangi araçlar, hangi işlerde ve nasıl kullanıldı; çıktıların nasıl denetlendiği. -->
+Bu projede yapay zekâ araçları, ekip üyelerinin denetimi ve sorumluluğu altında yardımcı araç olarak kullanılmıştır.
+
+### Kullanılan araçlar
+
+| Araç | Kullanan | Kullanım amacı |
+| --- | --- | --- |
+| Claude (Anthropic) | Kusai Aksoy | Planlama, görev dağılımı, kodlama ajanlarına verilecek görev tanımlarının yazılması, pull request incelemeleri, toplantı hazırlıkları ve tutanak taslakları, README ve rapor taslakları |
+| Yapay zekâ kodlama ajanı: Claude & OpenCode & Chatgpt | Kusai Aksoy | Çekirdek modül, entegrasyon, demo verisi, raporlar, ayarlar ve arayüz düzeltmelerinin kodlanması ve testlerinin yazılması |
+| Yapay zekâ kodlama ajanı: Claude | Lina Nassar | Stok yönetimi modülünün kodlanması ve testleri |
+| Yapay zekâ kodlama ajanı: Chatgpt | Hussam Alsharif | Kişiler, zimmet / iade modülü, CR-1–CR-4 ve test senaryolarının hazırlanması |
+| Yapay zekâ kodlama ajanı: Claude | Hilana Nassar | Saha, bakım ve arıza modüllerinin kodlanması ve testleri |
+
+### Yapay zekânın kullanılmadığı / insan kararı olan işler
+
+- Müşteri (MATRİS) ile yapılan toplantılar, kapsam kararları ve değişiklik taleplerinin kabulü ekip tarafından yürütülmüştür.
+- Görev dağılımı, modül sınırları, iş kurallarının yorumlanması ve teslim kapsamı ekip kararıdır.
+- Her pull request birleştirilmeden önce başka bir ekip üyesi tarafından incelenmiştir.
+
+### Doğrulama
+
+Yapay zekâ ile üretilen her çıktı birleştirilmeden önce şu yollarla denetlenmiştir:
+
+- Otomatik testler: 951 sunucu testi ve 292 arayüz testi (15.12.2026), uçtan uca akış testleri dahil.
+- Sürekli entegrasyon: her pull request'te üç CI işi (Python 3.12, Python 3.14, Frontend) başarılı olmadan birleştirme yapılmamıştır.
+- Kod incelemesi: her PR en az bir ekip üyesi tarafından incelenmiştir.
+- Elle test: TC-01–TC-08 senaryoları modül sahibi olmayan bir üye tarafından çalıştırılmış, 8/8 başarılı olmuştur.
+- Gizli bilgi kuralı: parola, anahtar ve kişisel veriler yapay zekâ araçlarıyla paylaşılmamış ve depoya eklenmemiştir.
+
+### Sorumluluk
+
+Teslim edilen kodun, belgelerin ve kararların sorumluluğu ekip üyelerine aittir. Her üye kendi modülünün işleyişini ve kodunu açıklayabilecek durumdadır.
 
 _Bu bölüm doldurulacaktır._
 
@@ -1133,4 +1164,4 @@ _Bu bölüm doldurulacaktır._
 
 ## Lisans
 
-Bu proje Yazılım Laboratuvarı I dersi kapsamında geliştirilmiştir.
+Bu proje Yazılım Laboratuvarı I dersi kapsamında geliştirilmiştir ( DiamondCode ).
