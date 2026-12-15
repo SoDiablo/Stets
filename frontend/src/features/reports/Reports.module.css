@@ -1,0 +1,106 @@
+/* Raporlar (screen 9.7, UI-4). Tokens only — design reference §2. */
+
+.dateRange {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+/* The toolbar stretches inputs; a date needs only its own width. */
+.dateInput {
+  width: auto;
+}
+
+.dateDash {
+  color: var(--c-muted);
+}
+
+.notice {
+  padding: var(--s-4) var(--s-5);
+}
+
+/* While the next page or filter loads, the old rows stay visible but dimmed. */
+.results[aria-busy='true'] {
+  opacity: 0.6;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.muted {
+  color: var(--c-muted);
+}
+
+.nowrap {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.plainCell {
+  display: flex;
+  flex-direction: column;
+}
+
+.cellSub {
+  font-size: var(--fs-xs);
+  color: var(--c-muted);
+}
+
+.note {
+  color: var(--c-ink);
+  font-weight: 400;
+}
+
+.plus {
+  color: var(--c-success);
+  font-weight: 600;
+}
+
+.minus {
+  color: var(--c-danger);
+  font-weight: 600;
+}
+
+/* Shown on paper only: which report and when it was printed. */
+.printTitle {
+  display: none;
+}
+
+/*
+ * "Yazdır" (window.print()): the open report only. The menu, the top bar, the tabs, the note
+ * and the buttons are hidden; the report uses the full page width. The shell (app/) is not
+ * edited, so its parts are reached with :global.
+ */
+@media print {
+  :global(aside),
+  :global(header),
+  :global(a[href='#icerik']),
+  .noPrint,
+  .pagination button {
+    display: none !important;
+  }
+
+  :global(div:has(> aside)) {
+    display: block !important;
+    background: none !important;
+  }
+
+  :global(#icerik) {
+    max-width: none;
+    padding: 0;
+  }
+
+  .printTitle {
+    display: block;
+    margin: 0;
+    padding: var(--s-3) var(--s-5);
+    font-weight: 600;
+    border-bottom: 1px solid var(--c-border);
+  }
+
+  .results {
+    opacity: 1 !important;
+  }
+
+  :global(tr) {
+    break-inside: avoid;
+  }
+}
