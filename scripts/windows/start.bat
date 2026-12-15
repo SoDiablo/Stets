@@ -1,0 +1,206 @@
+@echo off
+REM STETS - daily start (Windows)
+REM Usage: scripts\windows\start.bat
+REM Starts Docker/MySQL, applies migrations, opens backend+frontend, opens browser.
+
+cd /d "%~dp0..\.."
+
+setlocal EnableDelayedExpansion
+
+REM Make Python output UTF-8 on Windows consoles.
+set "PYTHONUTF8=1"
+
+set "BACKEND_URL=http://127.0.0.1:8000"
+set "HEALTH_URL=%BACKEND_URL%/api/v1/health"
+set "FRONTEND_URL=http://localhost:5173"
+
+echo.
+echo ========================================================================
+echo   STETS - daily start
+echo ========================================================================
+echo.
+
+REM ---------------------------------------------------------------- [1/6] Docker
+echo [1/6] Checking Docker...
+docker info >nul 2>&1
+if errorlevel 1 (
+    echo     Docker is not running. Starting Docker Desktop...
+    if exist "%ProgramFiles%\Docker\Docker\Docker Desktop.exe" (
+        start "" "%ProgramFiles%\Docker\Docker\Docker Desktop.exe"
+    ) else if exist "%LOCALAPPDATA%\Docker\Docker\Docker Desktop.exe" (
+        start "" "%LOCALAPPDATA%\Docker\Docker\Docker Desktop.exe"
+    ) else if exist "%LOCALAPPDATA%\Programs\Docker\Docker\Docker Desktop.exe" (
+        start "" "%LOCALAPPDATA%\Programs\Docker\Docker\Docker Desktop.exe"
+    ) else (
+        echo.
+        echo ERROR: Docker Desktop was not found.
+        echo        Install Docker Desktop, start it, then run this script again.
+        echo.
+        pause
+        exit /b 1
+    )
+    set /a WAITED=0
+    :WAIT_DOCKER
+    set /a WAITED+=5
+    timeout /t 5 /nobreak >nul
+    docker info >nul 2>&1
+    if errorlevel 1 (
+        if !WAITED! lss 120 (
+            echo     Still waiting for Docker... !WAITED!s
+            goto WAIT_DOCKER
+        )
+        echo.
+        echo ERROR: Docker did not start within 120 seconds.
+        echo        Start Docker Desktop manually and run this script again.
+        echo.
+        pause
+        exit /b 1
+    )
+)
+echo     Docker is running.
+
+REM ---------------------------------------------------------------- [2/6] Database up
+echo [2/6] Starting MySQL and Mailpit...
+docker compose up -d
+if errorlevel 1 (
+    echo.
+    echo ERROR: "docker compose up -d" failed.
+    echo        Make sure Docker Desktop is running and try again.
+    echo.
+    pause
+    exit /b 1
+)
+
+REM ---------------------------------------------------------------- [3/6] Wait healthy
+echo [3/6] Waiting for MySQL to become healthy...
+set "HEALTHFILE=%TEMP%\stets_mysql_health.txt"
+set /a WAITED=0
+:WAIT_HEALTH
+if exist "%HEALTHFILE%" del /q "%HEALTHFILE%" >nul 2>&1
+docker inspect --format="{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}" stets-mysql-1 > "%HEALTHFILE%" 2>nul
+set "HEALTH="
+if exist "%HEALTHFILE%" set /p HEALTH=<"%HEALTHFILE%"
+if /i "%HEALTH%"=="healthy" goto HEALTH_OK
+if /i "%HEALTH%"=="running" goto HEALTH_OK
+set /a WAITED+=3
+timeout /t 3 /nobreak >nul
+if !WAITED! lss 120 (
+    echo     Still waiting... !WAITED!s (state: %HEALTH%)
+    goto WAIT_HEALTH
+)
+echo.
+echo ERROR: MySQL did not become healthy within 120 seconds.
+echo        Current state: %HEALTH%
+echo        Check: docker compose ps
+echo.
+pause
+exit /b 1
+:HEALTH_OK
+echo     MySQL is healthy.
+
+REM ---------------------------------------------------------------- [4/6] Migrations
+echo [4/6] Applying database migrations...
+if not exist "backend\.venv\Scripts\python.exe" (
+    echo.
+    echo ERROR: backend\.venv was not found.
+    echo        Run scripts\windows\setup.bat once for first-time setup.
+    echo.
+    pause
+    exit /b 1
+)
+cd /d "%~dp0..\..\backend"
+call .venv\Scripts\activate.bat
+if errorlevel 1 (
+    echo.
+    echo ERROR: Could not activate backend\.venv.
+    echo.
+    pause
+    exit /b 1
+)
+python -m alembic upgrade head
+if errorlevel 1 (
+    echo.
+    echo ERROR: "python -m alembic upgrade head" failed.
+    echo        Check that .env is configured and MySQL is healthy.
+    echo.
+    pause
+    exit /b 1
+)
+cd /d "%~dp0..\.."
+
+REM ---------------------------------------------------------------- [5/6] Start servers
+echo [5/6] Opening backend and frontend windows...
+start "STETS Backend" /d "%~dp0..\..\backend" cmd /k "call .venv\Scripts\activate.bat && python -m uvicorn app.main:app --reload --port 8000"
+if errorlevel 1 (
+    echo.
+    echo ERROR: Could not open the backend window.
+    echo.
+    pause
+    exit /b 1
+)
+start "STETS Frontend" /d "%~dp0..\..\frontend" cmd /k "npm run dev"
+if errorlevel 1 (
+    echo.
+    echo ERROR: Could not open the frontend window.
+    echo.
+    pause
+    exit /b 1
+)
+
+REM ---------------------------------------------------------------- [6/6] Wait and open browser
+echo [6/6] Waiting for servers...
+set /a WAITED=0
+:WAIT_BACKEND
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri '%HEALTH_URL%' -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
+if not errorlevel 1 goto BACKEND_READY
+set /a WAITED+=2
+timeout /t 2 /nobreak >nul
+if !WAITED! lss 90 (
+    echo     Waiting for backend... !WAITED!s
+    goto WAIT_BACKEND
+)
+echo.
+echo WARNING: Backend did not answer within 90 seconds: %HEALTH_URL%
+echo          Check the "STETS Backend" window for the error.
+echo.
+goto WAIT_FRONTEND
+:BACKEND_READY
+echo     Backend is ready.
+
+:WAIT_FRONTEND
+set /a WAITED=0
+:WAIT_FRONTEND_LOOP
+powershell -NoProfile -Command "try { $c = New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1',5173); $c.Close(); exit 0 } catch { exit 1 }" >nul 2>&1
+if not errorlevel 1 goto FRONTEND_READY
+set /a WAITED+=2
+timeout /t 2 /nobreak >nul
+if !WAITED! lss 90 (
+    echo     Waiting for frontend... !WAITED!s
+    goto WAIT_FRONTEND_LOOP
+)
+echo.
+echo WARNING: Frontend did not answer within 90 seconds: %FRONTEND_URL%
+echo          Check the "STETS Frontend" window for the error.
+echo.
+goto OPEN_BROWSER
+:FRONTEND_READY
+echo     Frontend is ready.
+
+:OPEN_BROWSER
+echo     Opening browser...
+start "" "%FRONTEND_URL%"
+
+echo.
+echo ========================================================================
+echo   STETS is ready
+echo   URL: %FRONTEND_URL%
+echo.
+echo   Demo accounts (password = APP_DEMO_PASSWORD in .env):
+echo     Yonetici        yonetici@stets.local
+echo     Depo Sorumlusu  depo@stets.local
+echo     Teknik Personel teknik@stets.local
+echo ========================================================================
+echo.
+
+endlocal
+exit /b 0
