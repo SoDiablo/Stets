@@ -1,0 +1,275 @@
+/**
+ * Readable audit rows (UI-2): Turkish action names, a colour family per action, Turkish entity
+ * names and "Miktar: 1 · Ekipman: Futbol Topu" details. Never shows raw JSON; the English
+ * action code is only in the badge tooltip.
+ */
+import { formatDate, formatDateTime, formatNumber } from '../../shared/format'
+import {
+  equipmentStatusLabel,
+  facilityStatusLabel,
+  faultSeverityLabel,
+  faultStatusLabel,
+  maintenanceTypeLabel,
+  movementTypeLabel,
+  personTypeLabel,
+  returnConditionLabel,
+  roleLabel,
+  trackTypeLabel,
+} from '../../shared/labels/tr'
+import { EMPTY_NAMES, type AuditLog, type NameBook } from './api'
+
+/** Every action the backend writes (backend app/core/audit.py AuditAction), in menu order. */
+export const ACTION_LABELS: Record<string, string> = {
+  LOGIN_SUCCESS: 'Giriş başarılı',
+  LOGIN_FAILED: 'Giriş başarısız',
+  ACCOUNT_LOCKED: 'Hesap kilitlendi',
+  LOGOUT: 'Çıkış yapıldı',
+  PASSWORD_CHANGED: 'Parola değiştirildi',
+  PASSWORD_RESET: 'Parola sıfırlandı',
+  USER_CREATED: 'Kullanıcı oluşturuldu',
+  USER_UPDATED: 'Kullanıcı güncellendi',
+  USER_ROLE_CHANGED: 'Kullanıcı rolü değişti',
+  USER_STATUS_CHANGED: 'Kullanıcı durumu değişti',
+  EQUIPMENT_CREATED: 'Ürün oluşturuldu',
+  EQUIPMENT_UPDATED: 'Ürün güncellendi',
+  EQUIPMENT_STATUS_CHANGED: 'Ürün durumu değişti',
+  STOCK_MOVEMENT_CREATED: 'Stok hareketi oluşturuldu',
+  PERSON_CREATED: 'Kişi eklendi',
+  PERSON_UPDATED: 'Kişi güncellendi',
+  ASSIGNMENT_CREATED: 'Zimmet oluşturuldu',
+  ASSIGNMENT_RETURNED: 'Zimmet iade edildi',
+  ASSIGNMENT_LOST: 'Zimmet kayıp bildirildi',
+  ASSIGNMENT_EXCEPTION_GRANTED: 'Zimmet istisnası verildi',
+  FACILITY_CREATED: 'Saha oluşturuldu',
+  FACILITY_UPDATED: 'Saha güncellendi',
+  FACILITY_STATUS_CHANGED: 'Saha durumu değişti',
+  MAINTENANCE_PLAN_CREATED: 'Bakım planı oluşturuldu',
+  MAINTENANCE_RECORDED: 'Bakım kaydedildi',
+  FAULT_REPORTED: 'Arıza bildirildi',
+  FAULT_STATUS_CHANGED: 'Arıza durumu değişti',
+  FAULT_SCRAP_REQUESTED: 'Hurda talep edildi',
+  FAULT_SCRAPPED: 'Hurdaya ayrıldı',
+}
+
+export function actionLabel(action: string): string {
+  return ACTION_LABELS[action] ?? 'Diğer işlem'
+}
+
+/**
+ * Colour family of an action badge: login neutral, failed login red, stock blue, assignment
+ * purple, scrap orange, status change teal (UI-2).
+ */
+export type ActionKind = 'neutral' | 'danger' | 'stock' | 'assignment' | 'scrap' | 'status'
+
+export function actionKind(log: Pick<AuditLog, 'action' | 'details'>): ActionKind {
+  const { action, details } = log
+  if (action === 'LOGIN_FAILED' || action === 'ACCOUNT_LOCKED') return 'danger'
+  if (action.startsWith('FAULT_SCRAP') || details?.movement_type === 'HURDA') return 'scrap'
+  if (action === 'EQUIPMENT_STATUS_CHANGED' && details?.new === 'HURDA') return 'scrap'
+  if (action.endsWith('_STATUS_CHANGED') || action === 'USER_ROLE_CHANGED') return 'status'
+  if (action === 'STOCK_MOVEMENT_CREATED' || action.startsWith('EQUIPMENT_')) return 'stock'
+  if (action.startsWith('ASSIGNMENT_') || action.startsWith('PERSON_')) return 'assignment'
+  return 'neutral'
+}
+
+/** Turkish name of a kind of record, for "Zimmet #7". */
+const ENTITY_NOUN: Record<string, string> = {
+  user: 'Kullanıcı',
+  person: 'Kişi',
+  equipment: 'Ürün',
+  stock_movement: 'Stok hareketi',
+  assignment: 'Zimmet',
+  facility: 'Saha',
+  fault_report: 'Arıza',
+  maintenance_plan: 'Bakım planı',
+  maintenance_record: 'Bakım kaydı',
+}
+
+/** Page of a record, where the app has one. */
+const ENTITY_PATH: Record<string, (id: number) => string> = {
+  person: (id) => `/zimmet/kisiler/${id}`,
+  equipment: (id) => `/stok/urunler/${id}`,
+  facility: (id) => `/sahalar/${id}`,
+}
+
+export interface EntityText {
+  text: string
+  to?: string
+}
+
+/** Which name list an entity type or a details key reads. */
+const ENTITY_BOOK: Record<string, keyof NameBook> = {
+  user: 'user',
+  person: 'person',
+  equipment: 'equipment',
+  facility: 'facility',
+}
+const DETAIL_BOOK: Record<string, keyof NameBook> = {
+  person_id: 'person',
+  equipment_id: 'equipment',
+  facility_id: 'facility',
+  category_id: 'category',
+}
+
+/** "Ayşe Yılmaz", "Futbol Topu" (linked), "Stok hareketi #20", "Arıza #2". */
+export function entityText(log: AuditLog, names: NameBook = EMPTY_NAMES): EntityText {
+  const noun = ENTITY_NOUN[log.entity_type] ?? 'Kayıt'
+  if (log.entity_id === null) return { text: noun }
+  const book = ENTITY_BOOK[log.entity_type]
+  const name = log.entity_label || (book ? names[book][log.entity_id] : undefined)
+  const text = name || `${noun} #${log.entity_id}`
+  const path = ENTITY_PATH[log.entity_type]
+  return path ? { text, to: path(log.entity_id) } : { text }
+}
+
+const KEY_LABELS: Record<string, string> = {
+  quantity: 'Miktar',
+  equipment_id: 'Ekipman',
+  movement_type: 'Hareket',
+  direction: 'Yön',
+  reason: 'Neden',
+  email: 'E-posta',
+  fault_id: 'Arıza',
+  assignment_id: 'Zimmet',
+  person_id: 'Kişi',
+  facility_id: 'Saha',
+  category_id: 'Kategori',
+  plan_id: 'Bakım planı',
+  request_id: 'Hurda talebi',
+  failed_attempts: 'Hatalı deneme',
+  locked_until: 'Kilit bitişi',
+  full_name: 'Ad soyad',
+  person_type: 'Kişi türü',
+  team_unit: 'Birim / Takım',
+  phone: 'Telefon',
+  is_active: 'Durum',
+  return_condition: 'İade durumu',
+  name: 'Ad',
+  facility_type: 'Saha türü',
+  surface_type: 'Zemin',
+  capacity: 'Kapasite',
+  location: 'Konum',
+  severity: 'Önem',
+  affected_qty: 'Etkilenen miktar',
+  source: 'Kaynak',
+  note: 'Not',
+  description: 'Açıklama',
+  maintenance_type: 'Bakım türü',
+  period_days: 'Periyot (gün)',
+  last_date: 'Son bakım',
+  next_date: 'Sonraki bakım',
+  maintenance_date: 'Bakım tarihi',
+  track_type: 'Takip türü',
+  serial_no: 'Seri no',
+  min_stock: 'Minimum stok',
+  stock_qty: 'Stok',
+  unit: 'Birim',
+  role: 'Rol',
+  status: 'Durum',
+}
+
+const REASON_LABELS: Record<string, string> = {
+  UNKNOWN_EMAIL: 'Kayıtlı olmayan e-posta',
+  WRONG_PASSWORD: 'Hatalı parola',
+  ACCOUNT_LOCKED: 'Hesap kilitli',
+  ACCOUNT_INACTIVE: 'Hesap pasif',
+}
+
+const DIRECTION_LABELS: Record<string, string> = { ARTI: 'Artış', EKSI: 'Azalış' }
+const SOURCE_LABELS: Record<string, string> = { DEPO: 'Depo', SAHA: 'Saha' }
+
+/** Enum values per key; the label map is tried first, the raw text is the fallback. */
+const VALUE_LABELS: Record<string, Record<string, string>> = {
+  movement_type: movementTypeLabel,
+  direction: DIRECTION_LABELS,
+  reason: REASON_LABELS,
+  person_type: personTypeLabel,
+  return_condition: returnConditionLabel,
+  severity: faultSeverityLabel,
+  maintenance_type: maintenanceTypeLabel,
+  track_type: trackTypeLabel,
+  role: roleLabel,
+  source: SOURCE_LABELS,
+}
+
+/** Labels for "old/new" by action: "Durum: Açık → Bakımda". */
+const CHANGE_LABELS: Record<string, { label: string; values: Record<string, string> }> = {
+  FACILITY_STATUS_CHANGED: { label: 'Durum', values: facilityStatusLabel },
+  FAULT_STATUS_CHANGED: { label: 'Durum', values: faultStatusLabel },
+  EQUIPMENT_STATUS_CHANGED: { label: 'Durum', values: equipmentStatusLabel },
+  USER_ROLE_CHANGED: { label: 'Rol', values: roleLabel },
+}
+
+const ID_KEYS = new Set(['fault_id', 'assignment_id', 'plan_id', 'request_id', 'category_id'])
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T/
+
+function plain(key: string, value: unknown, labels: Record<string, string>): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (typeof value === 'boolean') {
+    if (key === 'is_active') return value ? 'Aktif' : 'Pasif'
+    return value ? 'Evet' : 'Hayır'
+  }
+  if (typeof value === 'number') {
+    if (labels[key]) return labels[key]
+    return ID_KEYS.has(key) || key.endsWith('_id') ? `#${value}` : formatNumber(value)
+  }
+  if (typeof value === 'string') {
+    const mapped = VALUE_LABELS[key]?.[value]
+    if (mapped) return mapped
+    if (ISO_DATE.test(value)) return formatDate(value)
+    if (ISO_TIMESTAMP.test(value)) return formatDateTime(value)
+    return value
+  }
+  if (Array.isArray(value)) return value.map((item) => plain(key, item, labels)).join(', ')
+  if (typeof value === 'object') {
+    const object = value as Record<string, unknown>
+    // An update writes {"field": {"old": x, "new": y}}.
+    if ('old' in object || 'new' in object) {
+      return `${plain(key, object.old, {})} → ${plain(key, object.new, {})}`
+    }
+    return Object.entries(object)
+      .map(
+        ([inner, innerValue]) => `${KEY_LABELS[inner] ?? inner}: ${plain(inner, innerValue, {})}`,
+      )
+      .join(', ')
+  }
+  return String(value)
+}
+
+export interface DetailPart {
+  key: string
+  label: string
+  value: string
+}
+
+/** Key/value parts of `details` with Turkish labels, in the order the backend wrote them. */
+export function detailParts(log: AuditLog, names: NameBook = EMPTY_NAMES): DetailPart[] {
+  const details = log.details
+  if (!details) return []
+  // Names for the ids in this row's details, by details key ("equipment_id" -> "Futbol Topu").
+  const labels: Record<string, string> = {}
+  for (const [key, book] of Object.entries(DETAIL_BOOK)) {
+    const id = details[key]
+    const name = typeof id === 'number' ? names[book][id] : undefined
+    if (name) labels[key] = name
+  }
+  const parts: DetailPart[] = []
+  const change = CHANGE_LABELS[log.action]
+  const hasChange = 'old' in details && 'new' in details
+  if (hasChange) {
+    const values = change?.values ?? {}
+    const show = (value: unknown) =>
+      typeof value === 'string' && values[value] ? values[value] : plain('', value, {})
+    parts.push({
+      key: 'change',
+      label: change?.label ?? 'Değişiklik',
+      value: `${show(details.old)} → ${show(details.new)}`,
+    })
+  }
+  for (const [key, value] of Object.entries(details)) {
+    if (hasChange && (key === 'old' || key === 'new')) continue
+    parts.push({ key, label: KEY_LABELS[key] ?? key, value: plain(key, value, labels) })
+  }
+  return parts
+}
