@@ -106,6 +106,36 @@ describe('api client', () => {
     mockApi({ 'POST /api/v1/auth/logout': jsonResponse(null, 204) })
 
     await expect(api.post('/auth/logout')).resolves.toBeUndefined()
-    expect(Object.keys(api)).toEqual(['get', 'post', 'patch'])
+    expect(Object.keys(api)).toEqual(['get', 'post', 'patch', 'download'])
+  })
+
+  it('download returns the file and its name from Content-Disposition (FR-41)', async () => {
+    const mock = mockApi({
+      'GET /api/v1/reports/stock-status/export': new Response('%PDF-1.4', {
+        headers: { 'Content-Disposition': 'attachment; filename="stok-durumu-2026-12-15.pdf"' },
+      }),
+    })
+
+    const file = await api.download(
+      '/reports/stock-status/export',
+      { format: 'pdf', q: '' },
+      'x.pdf',
+    )
+
+    expect(file.fileName).toBe('stok-durumu-2026-12-15.pdf')
+    expect(await file.blob.text()).toBe('%PDF-1.4')
+    expect(mock.calls[0].method).toBe('GET')
+    expect(mock.calls[0].query.toString()).toBe('format=pdf')
+  })
+
+  it('a failed download throws the ApiError of the response', async () => {
+    mockApi({
+      'GET /api/v1/reports/maintenance/export': apiError(403, 'FORBIDDEN', 'Yetkiniz yok.'),
+    })
+
+    await expect(api.download('/reports/maintenance/export', {}, 'x.pdf')).rejects.toMatchObject({
+      status: 403,
+      code: 'FORBIDDEN',
+    })
   })
 })

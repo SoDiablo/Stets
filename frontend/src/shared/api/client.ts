@@ -85,49 +85,74 @@ function isErrorEnvelope(value: unknown): value is { error: ApiErrorBody } {
   return Boolean(error && typeof error === 'object' && 'code' in error && 'message' in error)
 }
 
+async function send(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, { credentials: 'same-origin', ...init })
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
+    throw new ApiError(0, { code: 'NETWORK_ERROR', message: NETWORK_ERROR_MESSAGE })
+  }
+}
+
+/** The ApiError of a failed response; a 401 UNAUTHENTICATED also ends the session. */
+function failure(response: Response, payload: unknown, options: RequestOptions): ApiError {
+  const error = new ApiError(
+    response.status,
+    isErrorEnvelope(payload) ? payload.error : { code: 'HTTP_ERROR', message: UNEXPECTED_MESSAGE },
+  )
+  if (
+    response.status === 401 &&
+    error.code === 'UNAUTHENTICATED' &&
+    !options.allowUnauthenticated
+  ) {
+    sessionExpiredHandler?.()
+  }
+  return error
+}
+
 async function request<T>(
   method: 'GET' | 'POST' | 'PATCH',
   path: string,
   { body, query, ...options }: RequestOptions & { body?: unknown; query?: Query } = {},
 ): Promise<T> {
-  let response: Response
-  try {
-    response = await fetch(buildUrl(path, query), {
-      method,
-      credentials: 'same-origin',
-      headers:
-        body === undefined
-          ? { Accept: 'application/json' }
-          : { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: options.signal,
-    })
-  } catch (cause) {
-    if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
-    throw new ApiError(0, { code: 'NETWORK_ERROR', message: NETWORK_ERROR_MESSAGE })
-  }
+  const response = await send(buildUrl(path, query), {
+    method,
+    headers:
+      body === undefined
+        ? { Accept: 'application/json' }
+        : { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: options.signal,
+  })
 
   if (response.status === 204) return undefined as T
 
   const payload: unknown = await response.json().catch(() => null)
 
-  if (!response.ok) {
-    const error = new ApiError(
-      response.status,
-      isErrorEnvelope(payload)
-        ? payload.error
-        : { code: 'HTTP_ERROR', message: UNEXPECTED_MESSAGE },
-    )
-    if (
-      response.status === 401 &&
-      error.code === 'UNAUTHENTICATED' &&
-      !options.allowUnauthenticated
-    ) {
-      sessionExpiredHandler?.()
-    }
-    throw error
-  }
+  if (!response.ok) throw failure(response, payload, options)
   return payload as T
+}
+
+export interface DownloadedFile {
+  blob: Blob
+  /** From Content-Disposition (`stok-durumu-2026-12-15.pdf`), else `fallbackName`. */
+  fileName: string
+}
+
+/** GET a file (PDF, Excel). Errors arrive as ApiError, like every other request. */
+async function download(
+  path: string,
+  query: Query | undefined,
+  fallbackName: string,
+  options: RequestOptions = {},
+): Promise<DownloadedFile> {
+  const response = await send(buildUrl(path, query), { method: 'GET', signal: options.signal })
+  if (!response.ok) {
+    throw failure(response, await response.json().catch(() => null), options)
+  }
+  const disposition = response.headers.get('Content-Disposition') ?? ''
+  const fileName = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName
+  return { blob: await response.blob(), fileName }
 }
 
 export const api = {
@@ -137,4 +162,10 @@ export const api = {
     request<T>('POST', path, { body, ...options }),
   patch: <T>(path: string, body?: unknown, options?: RequestOptions) =>
     request<T>('PATCH', path, { body, ...options }),
+  download: (
+    path: string,
+    query: Query | undefined,
+    fallbackName: string,
+    options?: RequestOptions,
+  ) => download(path, query, fallbackName, options),
 }
