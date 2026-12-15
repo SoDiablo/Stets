@@ -404,49 +404,33 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 
 **S4 - Yönetim ve izleme.** Yönetici kullanıcıları oluşturur ve rollerini belirler. Her kullanıcı giriş yaptığında rolüne uygun dashboard'u ve açık uyarıları görür. Yönetici raporları ve denetim kayıtlarını inceler.
 
-<!-- TODO: diagram -->
-
 ![Şekil 11 - S1-S4 iş akışı](docs/images/diagrams/d11-is-akisi-s1-s4.png)
 
 _Şekil 11 - S1-S4 iş akışı_
-
-<!-- TODO: diagram -->
 
 ![Şekil 4 - Kullanım senaryosu (use case) diyagramı](docs/images/diagrams/d04-use-case.png)
 
 _Şekil 4 - Kullanım senaryosu (use case) diyagramı_
 
-<!-- TODO: diagram -->
-
 ![Şekil 5 - Zimmet verme sıralama diyagramı](docs/images/diagrams/d05-sequence-zimmet.png)
 
 _Şekil 5 - Zimmet verme sıralama diyagramı_
-
-<!-- TODO: diagram -->
 
 ![Şekil 6 - İade, arıza ve onarım sıralama diyagramı](docs/images/diagrams/d06-sequence-iade-ariza-onarim.png)
 
 _Şekil 6 - İade, arıza ve onarım sıralama diyagramı_
 
-<!-- TODO: diagram -->
-
 ![Şekil 7 - Bakım kaydı sıralama diyagramı](docs/images/diagrams/d07-sequence-bakim-kaydi.png)
 
 _Şekil 7 - Bakım kaydı sıralama diyagramı_
-
-<!-- TODO: diagram -->
 
 ![Şekil 8 - Hurda onayı sıralama diyagramı](docs/images/diagrams/d08-sequence-hurda-onayi.png)
 
 _Şekil 8 - Hurda onayı sıralama diyagramı_
 
-<!-- TODO: diagram -->
-
 ![Şekil 9 - Arıza kaydı durum diyagramı](docs/images/diagrams/d09-durum-ariza.png)
 
 _Şekil 9 - Arıza kaydı durum diyagramı_
-
-<!-- TODO: diagram -->
 
 ![Şekil 10 - Saha durum diyagramı](docs/images/diagrams/d10-durum-saha.png)
 
@@ -500,19 +484,13 @@ Sürümler `backend/requirements*.txt` ve `frontend/package.json` dosyalarından
 - **Oturum.** Giriş başarılı olunca JWT, `stets_session` adlı httpOnly çerezde saklanır. Her istek oturumu 30 dakika uzatır.
 - **Geliştirme proxy'si.** Vite geliştirme sunucusu (5173) `/api` isteklerini `http://127.0.0.1:8000` adresine yönlendirir; tarayıcı yalnızca tek bir adresle konuşur.
 
-<!-- TODO: diagram -->
-
 ![Şekil 1 - Sistem mimarisi](docs/images/diagrams/d01-mimari.png)
 
 _Şekil 1 - Sistem mimarisi_
 
-<!-- TODO: diagram -->
-
 ![Şekil 2 - Modüller ve bağımlılıkları](docs/images/diagrams/d02-moduller.png)
 
 _Şekil 2 - Modüller ve bağımlılıkları_
-
-<!-- TODO: diagram -->
 
 ![Şekil 3 - ER diyagramı](docs/images/diagrams/d03-er-diyagrami.png)
 
@@ -918,8 +896,6 @@ CI'daki veritabanı parolası ve JWT anahtarı yalnızca CI için yer tutuculard
 
 ![CI başarılı](docs/images/screenshots/32-ci-green.png)
 
-<!-- TODO: diagram -->
-
 ![Şekil 12 - CI hattı](docs/images/diagrams/d12-ci-pipeline.png)
 
 _Şekil 12 - CI hattı_
@@ -966,8 +942,6 @@ feat(reports): add PDF and Excel export to the report screen for UI-4 (#96)
 | Hilana Nassar   | Lina Nassar, Kusai Aksoy                    |
 | Kusai Aksoy     | Hussam Alsharif, Lina Nassar, Hilana Nassar |
 
-<!-- TODO: diagram -->
-
 ![Şekil 13 - Git akışı](docs/images/diagrams/d13-git-akisi.png)
 
 _Şekil 13 - Git akışı_
@@ -995,11 +969,11 @@ _Şekil 13 - Git akışı_
 
 ### Toplantılar
 
-| No  | Toplantı                                          | Tarih ve saat                                                                           | Yöntem      |
-| --- | ------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------- |
-| 1   | Başlangıç (kickoff): kapsam, S1–S4 süreçleri, MVP | 14.12.2026, 13:45                                                                       | Google Meet |
-| 2   | Ara demo                                          | 14.12.2026, 20:30                                                                       | Google Meet |
-| 3   | Son kabul                                         | 15.12.2026, <!-- TODO: saat müşteriden gelecek --> saat müşteri tarafından bildirilecek | Google Meet |
+| No  | Toplantı                                                               | Tarih ve saat     | Yöntem      |
+| --- | ---------------------------------------------------------------------- | ----------------- | ----------- |
+| 1   | Başlangıç (kickoff): kapsam, S1–S4 süreçleri, MVP                      | 14.12.2026, 13:45 | Google Meet |
+| 2   | Ara demo                                                               | 14.12.2026, 20:30 | Google Meet |
+| 3   | Son kabul: kabul formu (39 madde) birlikte dolduruldu, MATRİS onayladı | 15.12.2026, 20:05 | Google Meet |
 
 ### Değişiklik talepleri (CR)
 
