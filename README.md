@@ -5,7 +5,36 @@ Tek bir spor tesisi kompleksinin ekipman, stok, zimmet, saha, bakım ve arıza i
 [![CI](https://github.com/SoDiablo/Stets/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SoDiablo/Stets/actions/workflows/ci.yml)
 
 <a id="icindekiler"></a>
+## Çevrim içi demo
 
+Sistemin çalışan bir sürümü, demo verisiyle birlikte çevrim içi olarak denenebilir:
+
+**Adres:** https://stets.up.railway.app
+
+| Rol             | E-posta                | Ne görülebilir                                                        |
+| --------------- | ---------------------- | --------------------------------------------------------------------- |
+| Yönetici        | `yonetici@stets.local` | Tüm ekranlar, kullanıcı yönetimi, hurda onayı, denetim kayıtları      |
+| Depo Sorumlusu  | `depo@stets.local`     | Ürünler, stok hareketleri, kişiler, zimmet ve iade                    |
+| Teknik Personel | `teknik@stets.local`   | Sahalar, bakım planları ve kayıtları, arıza takibi, hurda talebi      |
+
+**Parola:** Üç hesap aynı parolayı kullanır. Parola güvenlik nedeniyle depoda paylaşılmaz; ders sorumlularına ve müşteri grubuna ayrıca iletilmiştir.
+
+**Önerilen kısa tur (5 dakika):**
+
+1. **Yönetici** ile giriş yapın: dashboard'daki altı göstergeyi ve uyarıları görün.
+2. **Depo Sorumlusu** ile: Stok Yönetimi → bir ürüne stok girişi yapın; Zimmet / İade → bir kişiye zimmet verin ve sağlam iade alın.
+3. **Teknik Personel** ile: Arıza Takibi → onarımdaki arızayı "Çözüldü" yapın; Bakım & Onarım → gecikmiş plana bakım kaydı girin.
+4. **Yönetici** ile: Raporlar → bir raporu PDF veya Excel olarak indirin; Denetim Kayıtları → yaptığınız işlemleri görün.
+
+**Bilinmesi gerekenler:**
+
+- Tüm veriler **kurgusaldır**; gerçek kişi veya kurum bilgisi içermez.
+- Demo herkese açık bir test ortamıdır; yapılan değişiklikler kalıcıdır ve demo verisi zaman zaman sıfırlanabilir.
+- Demo verisindeki tarihler yüklendiği güne göre oluşturulur (ör. "yarın teslim" olan zimmet ertesi gün gecikmiş görünür).
+- API belgeleri: https://stets.up.railway.app/api/docs
+- Barındırma: Railway (tek servis: API + arayüz, MySQL veritabanı). Kurulum adımları: [docs/DEPLOY.md](docs/DEPLOY.md).
+- Bu ortam geçicidir ve ders değerlendirmesinden sonra kapatılabilir.
+  
 ## İçindekiler
 
 1. [Proje hakkında](#proje-hakkinda)
