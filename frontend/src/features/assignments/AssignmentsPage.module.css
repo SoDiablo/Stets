@@ -30,6 +30,7 @@
   flex-wrap: wrap;
   gap: var(--s-3);
   align-items: center;
+  margin-bottom: var(--s-4);
 }
 
 .toolbarRow > :first-child {
