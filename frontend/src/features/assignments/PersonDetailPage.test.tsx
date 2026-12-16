@@ -158,6 +158,10 @@ describe('UI-6 F5 Kisi Detayi', () => {
     expect(screen.getByText('Kadin A Takimi')).toBeInTheDocument()
     expect(screen.getByText('0532 000 00 02')).toBeInTheDocument()
     expect(screen.getByText('Aktif')).toBeInTheDocument()
+    // The avatar shows the initials and the details carry their labels.
+    expect(screen.getByText('ES')).toBeInTheDocument()
+    expect(screen.getByText('Takım / Birim')).toBeInTheDocument()
+    expect(screen.getByText('Telefon')).toBeInTheDocument()
 
     // The three stat boxes.
     expect(screen.getByText('Açık')).toBeInTheDocument()

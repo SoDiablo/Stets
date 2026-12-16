@@ -31,6 +31,13 @@ function statusTone(assignment: Assignment): 'danger' | 'success' | 'neutral' {
   return 'success'
 }
 
+/** UI-6 / F5: the initials in the avatar of the header card ("Can Kaya" -> "CK"). */
+function initials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean)
+  const letters = parts.length > 1 ? [parts[0], parts[parts.length - 1]] : parts
+  return letters.map((part) => part.charAt(0).toLocaleUpperCase('tr-TR')).join('') || '?'
+}
+
 /** UI-6 / F5: the state of a return in the expandable row. */
 const RETURN_CONDITION_LABELS: Record<string, string> = {
   SAGLAM: 'Sağlam',
@@ -143,25 +150,36 @@ export function PersonDetailPage() {
       breadcrumb={[{ label: 'Zimmet / İade' }, { label: 'Kişiler' }, { label: person.full_name }]}
       wide
     >
-      <p>
-        <Link to="/zimmet">← Geri</Link>
-      </p>
+      <Link to="/zimmet" className={styles.backLink}>
+        ← Geri
+      </Link>
 
-      {/* UI-6 / F5: the header card. */}
-      <Card>
+      {/* UI-6 / F5: the header card (avatar, name, badges, labelled details). */}
+      <Card padded>
         <div className={styles.personHeader}>
-          <div>
-            <h2 className={styles.personName}>{person.full_name}</h2>
-            <div className={styles.personMeta}>
+          <span className={styles.avatar} aria-hidden="true">
+            {initials(person.full_name)}
+          </span>
+          <div className={styles.personMain}>
+            <div className={styles.personTitleRow}>
+              <h2 className={styles.personName}>{person.full_name}</h2>
               <Badge tone={person.person_type === 'SPORCU' ? 'info' : 'neutral'}>
                 {person.person_type === 'SPORCU' ? 'Sporcu' : 'Personel'}
               </Badge>
-              <span>{person.team_unit ?? 'Birim belirtilmemiş'}</span>
-              <span>{person.phone ?? 'Telefon belirtilmemiş'}</span>
               <Badge tone={person.is_active ? 'success' : 'neutral'}>
                 {person.is_active ? 'Aktif' : 'Pasif'}
               </Badge>
             </div>
+            <dl className={styles.personDetails}>
+              <div className={styles.personDetail}>
+                <dt>Takım / Birim</dt>
+                <dd>{person.team_unit ?? 'Belirtilmemiş'}</dd>
+              </div>
+              <div className={styles.personDetail}>
+                <dt>Telefon</dt>
+                <dd>{person.phone ?? 'Belirtilmemiş'}</dd>
+              </div>
+            </dl>
           </div>
         </div>
       </Card>
