@@ -878,6 +878,25 @@ Her test çalıştırmasıyla iki yapı denetimi de çalışır: `backend/tests/
 
 Ana akışları kapsayan TC-01–TC-08 senaryoları, modül sahibi olmayan bir ekip üyesi tarafından çalıştırıldı. 14.12.2026'daki son çalıştırmada **8/8 senaryo başarılı** oldu. Senaryo tablosu ve kanıtlar: [issue #31](https://github.com/SoDiablo/Stets/issues/31).
 
+### Hata kayıtları ve tekrar test
+
+Bulunan hatalar GitHub Issues'ta açıldı, ayrı dalda düzeltildi, hatayı yakalayan test eklendi ve PR birleştirilmeden önce CI'da tekrar çalıştırıldı.
+
+| Issue | Hata                                                                   | Düzelten        | PR   | Tarih      |
+| ----- | ---------------------------------------------------------------------- | --------------- | ---- | ---------- |
+| #42   | Ekipman tablo modeli yüklenmediği için zimmet ve iade kaydedilemiyordu | Kusai Aksoy     | #53  | 12.12.2026 |
+| #43   | Zimmet / İade ekranında hatalar kullanıcıya gösterilmiyordu            | Hussam Alsharif | #57  | 12.12.2026 |
+| #44   | Yönetici yetkisi olmayan düğmeleri görüyordu                           | Hussam Alsharif | #58  | 12.12.2026 |
+| #45   | Kişiler listesinde yalnızca ilk 20 kişi görünüyordu                    | Hussam Alsharif | #60  | 12.12.2026 |
+| #46   | Kişi araması "Zimmet Ver"de seçilen kişiyi siliyordu                   | Hussam Alsharif | #59  | 12.12.2026 |
+| #47   | Zimmet API'si sözleşmeye uymuyordu                                     | Hussam Alsharif | #56  | 12.12.2026 |
+| #48   | İade gelecek bir tarihle veya zimmetten önceye tarihlenebiliyordu      | Hussam Alsharif | #61  | 12.12.2026 |
+| #49   | API yalnızca boşluktan oluşan kişi adını kabul ediyordu                | Hussam Alsharif | #62  | 12.12.2026 |
+| #67   | Kişi Ekle boş Ad Soyad girişinde hata göstermiyordu                    | Hussam Alsharif | #68  | 12.12.2026 |
+| #50   | Bakımdaki saha bakım kaydı olmadan yeniden açılabiliyordu (BR-12)      | Hilana Nassar   | #77  | 14.12.2026 |
+| #51   | Çok büyük saha kapasitesi sunucu hatası veriyordu                      | Hilana Nassar   | #80  | 14.12.2026 |
+| #110  | Aynı arıza için birden fazla hurda talebi ve stoktan fazla miktar      | Kusai Aksoy     | #111 | 16.12.2026 |
+
 ---
 
 <a id="ci"></a>
@@ -972,7 +991,7 @@ _Şekil 13 - Git akışı_
 | No  | Toplantı                                                               | Tarih ve saat     | Yöntem      | Sonuç                                                                        |
 | --- | ---------------------------------------------------------------------- | ----------------- | ----------- | ---------------------------------------------------------------------------- |
 | 1   | Başlangıç (kickoff): kapsam, S1–S4 süreçleri, MVP                      | 14.12.2026, 13:45 | Google Meet | CR-1–CR-4 MVP'ye alındı (PR #88–#91)                                         |
-| 2   | Ara demo                                                               | 14.12.2026, akşam | Google Meet | Arayüz notları: UI-1 Zimmet, UI-2 Denetim Kayıtları, UI-3 Arıza (PR #97–#99) |
+| 2   | Ara demo                                                               | 14.12.2026, 20:15 | Google Meet | Arayüz notları: UI-1 Zimmet, UI-2 Denetim Kayıtları, UI-3 Arıza (PR #97–#99) |
 | 3   | Son kabul: kabul formu (39 madde) birlikte dolduruldu, MATRİS onayladı | 15.12.2026, 20:05 | Google Meet | MATRİS onayladı; son arayüz notları UI-6 (Issue #110, PR #111)               |
 
 ### Değişiklik talepleri (CR)
