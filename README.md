@@ -861,12 +861,12 @@ Sunucu testleri gerçek bir MySQL test veritabanında (`DB_TEST_NAME`, varsayıl
 | Tür denetimi   | -                                      | `npm run typecheck`    |
 | Derleme        | -                                      | `npm run build`        |
 
-### Sonuçlar (15.12.2026)
+### Sonuçlar (16.12.2026)
 
 | Kısım           | Sonuç                             |
 | --------------- | --------------------------------- |
-| Sunucu (pytest) | 960 test, 960 başarılı            |
-| Arayüz (Vitest) | 28 dosyada 292 test, 292 başarılı |
+| Sunucu (pytest) | 965 test, 965 başarılı            |
+| Arayüz (Vitest) | 29 dosyada 308 test, 308 başarılı |
 
 Her test çalıştırmasıyla iki yapı denetimi de çalışır: `backend/tests/core/test_import_graph.py` (modül sınırları) ve `backend/tests/core/test_no_delete.py` (silme uç noktası veya silme kodu olmaması).
 
@@ -877,6 +877,25 @@ Her test çalıştırmasıyla iki yapı denetimi de çalışır: `backend/tests/
 ### Elle test senaryoları (T1)
 
 Ana akışları kapsayan TC-01–TC-08 senaryoları, modül sahibi olmayan bir ekip üyesi tarafından çalıştırıldı. 14.12.2026'daki son çalıştırmada **8/8 senaryo başarılı** oldu. Senaryo tablosu ve kanıtlar: [issue #31](https://github.com/SoDiablo/Stets/issues/31).
+
+### Hata kayıtları ve tekrar test
+
+Bulunan hatalar GitHub Issues'ta açıldı, ayrı dalda düzeltildi, hatayı yakalayan test eklendi ve PR birleştirilmeden önce CI'da tekrar çalıştırıldı.
+
+| Issue | Hata                                                                   | Düzelten        | PR   | Tarih      |
+| ----- | ---------------------------------------------------------------------- | --------------- | ---- | ---------- |
+| #42   | Ekipman tablo modeli yüklenmediği için zimmet ve iade kaydedilemiyordu | Kusai Aksoy     | #53  | 12.12.2026 |
+| #43   | Zimmet / İade ekranında hatalar kullanıcıya gösterilmiyordu            | Hussam Alsharif | #57  | 12.12.2026 |
+| #44   | Yönetici yetkisi olmayan düğmeleri görüyordu                           | Hussam Alsharif | #58  | 12.12.2026 |
+| #45   | Kişiler listesinde yalnızca ilk 20 kişi görünüyordu                    | Hussam Alsharif | #60  | 12.12.2026 |
+| #46   | Kişi araması "Zimmet Ver"de seçilen kişiyi siliyordu                   | Hussam Alsharif | #59  | 12.12.2026 |
+| #47   | Zimmet API'si sözleşmeye uymuyordu                                     | Hussam Alsharif | #56  | 12.12.2026 |
+| #48   | İade gelecek bir tarihle veya zimmetten önceye tarihlenebiliyordu      | Hussam Alsharif | #61  | 12.12.2026 |
+| #49   | API yalnızca boşluktan oluşan kişi adını kabul ediyordu                | Hussam Alsharif | #62  | 12.12.2026 |
+| #67   | Kişi Ekle boş Ad Soyad girişinde hata göstermiyordu                    | Hussam Alsharif | #68  | 12.12.2026 |
+| #50   | Bakımdaki saha bakım kaydı olmadan yeniden açılabiliyordu (BR-12)      | Hilana Nassar   | #77  | 14.12.2026 |
+| #51   | Çok büyük saha kapasitesi sunucu hatası veriyordu                      | Hilana Nassar   | #80  | 14.12.2026 |
+| #110  | Aynı arıza için birden fazla hurda talebi ve stoktan fazla miktar      | Kusai Aksoy     | #111 | 16.12.2026 |
 
 ---
 
@@ -969,11 +988,11 @@ _Şekil 13 - Git akışı_
 
 ### Toplantılar
 
-| No  | Toplantı                                                               | Tarih ve saat     | Yöntem      |
-| --- | ---------------------------------------------------------------------- | ----------------- | ----------- |
-| 1   | Başlangıç (kickoff): kapsam, S1–S4 süreçleri, MVP                      | 14.12.2026, 13:45 | Google Meet |
-| 2   | Ara demo                                                               | 14.12.2026, 20:30 | Google Meet |
-| 3   | Son kabul: kabul formu (39 madde) birlikte dolduruldu, MATRİS onayladı | 15.12.2026, 20:05 | Google Meet |
+| No  | Toplantı                                                               | Tarih ve saat     | Yöntem      | Sonuç                                                                        |
+| --- | ---------------------------------------------------------------------- | ----------------- | ----------- | ---------------------------------------------------------------------------- |
+| 1   | Başlangıç (kickoff): kapsam, S1–S4 süreçleri, MVP                      | 14.12.2026, 13:45 | Google Meet | CR-1–CR-4 MVP'ye alındı (PR #88–#91)                                         |
+| 2   | Ara demo                                                               | 14.12.2026, 20:15 | Google Meet | Arayüz notları: UI-1 Zimmet, UI-2 Denetim Kayıtları, UI-3 Arıza (PR #97–#99) |
+| 3   | Son kabul: kabul formu (39 madde) birlikte dolduruldu, MATRİS onayladı | 15.12.2026, 20:05 | Google Meet | MATRİS onayladı; son arayüz notları UI-6 (Issue #110, PR #111)               |
 
 ### Değişiklik talepleri (CR)
 
@@ -985,6 +1004,17 @@ _Şekil 13 - Git akışı_
 | CR-2 | FR-37         | Kullanılamaz ekipman listesi            | [#85](https://github.com/SoDiablo/Stets/issues/85) | [#89](https://github.com/SoDiablo/Stets/pull/89) | Tamamlandı (14.12.2026) |
 | CR-3 | FR-42         | Denetim kayıtları ekranı                | [#86](https://github.com/SoDiablo/Stets/issues/86) | [#90](https://github.com/SoDiablo/Stets/pull/90) | Tamamlandı (14.12.2026) |
 | CR-4 | FR-36 + BR-14 | Hurda talebi ve yönetici onayı          | [#87](https://github.com/SoDiablo/Stets/issues/87) | [#91](https://github.com/SoDiablo/Stets/pull/91) | Tamamlandı (14.12.2026) |
+
+### Arayüz düzeltmeleri
+
+| Kod  | Kaynak      | Ekran                                                                                                     | PR   |
+| ---- | ----------- | --------------------------------------------------------------------------------------------------------- | ---- |
+| UI-1 | Toplantı 2  | Zimmet / İade                                                                                             | #97  |
+| UI-2 | Toplantı 2  | Denetim Kayıtları                                                                                         | #98  |
+| UI-3 | Toplantı 2  | Arıza Takibi                                                                                              | #99  |
+| UI-4 | Ekip kararı | Raporlar (FR-39–FR-41)                                                                                    | #100 |
+| UI-5 | Ekip kararı | Ayarlar (FR-05 1. kısmı)                                                                                  | #102 |
+| UI-6 | Toplantı 3  | Sayı alanları, hurda talepleri, Zimmet Ver, Aktif Zimmetler, Kişi Detayı, arıza durum sırası, bakım planı | #111 |
 
 ---
 
@@ -1012,7 +1042,7 @@ _Şekil 13 - Git akışı_
 - **Üst çubuktaki zil simgesi ve genel arama kutusu henüz çalışmaz;** tıklandığında "henüz kullanılamıyor" mesajı gösterilir. Açık uyarılar dashboard'da görülür.
 - **Dashboard grafikleri** MVP dışında bırakıldı; dashboard altı gösterge ve uyarı listesinden oluşur.
 - **Tek tesis kompleksi** desteklenir; birden çok kompleks yoktur.
-- **Yerel kurulum:** sistem geliştirme ortamında yerel olarak çalışır. HTTPS, sunucu kurulumu ve otomatik veritabanı yedeği bu sürümde yapılandırılmamıştır.
+- **Yerel kurulum:** sistem geliştirme ortamında yerel olarak çalışır; HTTPS ve otomatik yedek yapılandırılmamıştır. Çevrimiçi demo, HTTPS sağlayan Railway üzerinde çalışır; orada da otomatik yedek yoktur.
 - **Tek API süreci:** zamanlayıcı API süreci içinde çalıştığı için API birden çok worker ile çalıştırılmamalıdır.
 
 ---
@@ -1070,13 +1100,14 @@ Bu projede yapay zekâ araçları, ekip üyelerinin denetimi ve sorumluluğu alt
 
 ### Kullanılan araçlar
 
-| Araç                                                  | Kullanan        | Kullanım amacı                                                                                                                                                                          |
-| ----------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Claude (Anthropic)                                    | Kusai Aksoy     | Planlama, görev dağılımı, kodlama ajanlarına verilecek görev tanımlarının yazılması, pull request incelemeleri, toplantı hazırlıkları ve tutanak taslakları, README ve rapor taslakları |
-| Yapay zekâ kodlama ajanı: Claude & OpenCode & ChatGPT | Kusai Aksoy     | Çekirdek modül, entegrasyon, demo verisi, raporlar, ayarlar ve arayüz düzeltmelerinin kodlanması ve testlerinin yazılması                                                               |
-| Yapay zekâ kodlama ajanı: Claude                      | Lina Nassar     | Stok yönetimi modülünün kodlanması ve testleri                                                                                                                                          |
-| Yapay zekâ kodlama ajanı: ChatGPT                     | Hussam Alsharif | Kişiler, zimmet / iade modülü, CR-1–CR-4 ve test senaryolarının hazırlanması                                                                                                            |
-| Yapay zekâ kodlama ajanı: Claude                      | Hilana Nassar   | Saha, bakım ve arıza modüllerinin kodlanması ve testleri                                                                                                                                |
+| Araç                                                           | Kullanan        | Kullanım amacı                                                                                                                                                                          |
+| -------------------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude (Anthropic)                                             | Kusai Aksoy     | Planlama, görev dağılımı, kodlama ajanlarına verilecek görev tanımlarının yazılması, pull request incelemeleri, toplantı hazırlıkları ve tutanak taslakları, README ve rapor taslakları |
+| OpenCode kodlama ajanı (Claude, MiniMax M3, ChatGPT modelleri) | Kusai Aksoy     | Çekirdek modül, entegrasyon, demo verisi, raporlar, ayarlar ve arayüz düzeltmelerinin kodlanması ve testlerinin yazılması                                                               |
+| ChatGPT                                                        | Kusai Aksoy     | Trello panosunun güncellenmesi, toplantı videolarından not çıkarılması                                                                                                                  |
+| OpenCode kodlama ajanı (Claude)                                | Lina Nassar     | Stok yönetimi modülünün kodlanması ve testleri                                                                                                                                          |
+| OpenCode kodlama ajanı (ChatGPT)                               | Hussam Alsharif | Kişiler, zimmet / iade modülü, CR-1–CR-4 ve test senaryolarının hazırlanması                                                                                                            |
+| OpenCode kodlama ajanı (Claude)                                | Hilana Nassar   | Saha, bakım ve arıza modüllerinin kodlanması ve testleri                                                                                                                                |
 
 ### Yapay zekânın kullanılmadığı / insan kararı olan işler
 
@@ -1088,7 +1119,7 @@ Bu projede yapay zekâ araçları, ekip üyelerinin denetimi ve sorumluluğu alt
 
 Yapay zekâ ile üretilen her çıktı birleştirilmeden önce şu yollarla denetlenmiştir:
 
-- Otomatik testler: 960 sunucu testi ve 292 arayüz testi (15.12.2026), uçtan uca akış testleri dahil.
+- Otomatik testler: 965 sunucu testi ve 308 arayüz testi (29 dosya, 16.12.2026), uçtan uca akış testleri dahil.
 - Sürekli entegrasyon: her pull request'te üç CI işi (Python 3.12, Python 3.14, Frontend) başarılı olmadan birleştirme yapılmamıştır.
 - Kod incelemesi: her PR en az bir ekip üyesi tarafından incelenmiştir.
 - Elle test: TC-01–TC-08 senaryoları modül sahibi olmayan bir üye tarafından çalıştırılmış, 8/8 başarılı olmuştur.
@@ -1097,8 +1128,6 @@ Yapay zekâ ile üretilen her çıktı birleştirilmeden önce şu yollarla dene
 ### Sorumluluk
 
 Teslim edilen kodun, belgelerin ve kararların sorumluluğu ekip üyelerine aittir. Her üye kendi modülünün işleyişini ve kodunu açıklayabilecek durumdadır.
-
-_Bu bölüm doldurulacaktır._
 
 ---
 
