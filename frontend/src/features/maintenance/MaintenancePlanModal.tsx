@@ -9,12 +9,13 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useForm, useWatch, Controller } from 'react-hook-form'
 import { ApiError } from '../../shared/api/client'
 import { formatDate } from '../../shared/format'
 import { maintenanceTypeLabel } from '../../shared/labels/tr'
 import { Button } from '../../shared/ui/Button'
-import { DateInput, Field, Input, Select } from '../../shared/ui/Field'
+import { DateInput, Field, Select } from '../../shared/ui/Field'
+import { NumberField } from '../../shared/ui/NumberField'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
 import { useToast } from '../../shared/ui/toast-context'
@@ -176,13 +177,24 @@ export function MaintenancePlanModal({ facility, onClose }: MaintenancePlanModal
           </Select>
         </Field>
 
-        <Field
-          label="Periyot (gün)"
-          error={errors.period_days?.message}
-          hint="1 ile 365 gün arasında."
-        >
-          <Input inputMode="numeric" autoComplete="off" {...register('period_days')} />
-        </Field>
+        {/* UI-6 / F1: the shared quantity input. */}
+        <Controller
+          control={control}
+          name="period_days"
+          render={({ field }) => (
+            <NumberField
+              label="Periyot (gün)"
+              ariaLabel="Periyot (gün)"
+              value={field.value}
+              onChange={field.onChange}
+              error={errors.period_days?.message}
+              hint="1 ile 365 gün arasında."
+              min={1}
+              max={365}
+              clampOnBlur={false}
+            />
+          )}
+        />
 
         <Field
           label="Son bakım tarihi"

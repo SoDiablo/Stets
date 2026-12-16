@@ -97,3 +97,166 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* UI-6 / F3: the info line above the Zimmet Ver form (Yönetici). */
+.info {
+  margin: 0 0 var(--s-4);
+  padding: var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--c-canvas);
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}
+
+/* UI-6 / F4: the two filters of the Aktif Zimmetler card. */
+.toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+
+/* UI-6 / F5: the Kişi Detayı header, the stat boxes and the returns. */
+.backLink {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  background: var(--c-surface);
+  color: var(--c-navy-900);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.backLink:hover {
+  border-color: var(--c-border-hover);
+  background: var(--c-navy-100);
+}
+
+.backLink:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+}
+
+.personHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+}
+
+.avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--c-navy-900);
+  color: var(--c-on-navy);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.personMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.personTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.personName {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  color: var(--c-ink);
+}
+
+.personDetails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-8);
+  margin: 0;
+}
+
+.personDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.personDetail dt {
+  font-size: var(--fs-xs);
+  color: var(--c-muted);
+}
+
+.personDetail dd {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--c-ink);
+}
+
+.statRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-4);
+}
+
+.muted {
+  color: var(--c-muted);
+}
+
+.returns summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--c-navy-900);
+}
+
+.returnsList {
+  list-style: none;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.returnsItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  background: var(--c-canvas);
+  font-size: var(--fs-sm);
+}
+
+.returnsDate {
+  color: var(--c-ink);
+}
+
+.returnsQty {
+  color: var(--c-muted);
+}
+
+/* UI-6 / F5: the stat boxes stack on narrow screens. */
+@media (max-width: 720px) {
+  .statRow {
+    grid-template-columns: 1fr;
+  }
+}

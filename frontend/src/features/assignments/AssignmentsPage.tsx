@@ -18,6 +18,7 @@ import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { Field, Input, Select } from '../../shared/ui/Field'
+import { NumberField } from '../../shared/ui/NumberField'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
 import { Page } from '../../shared/ui/Page'
@@ -63,21 +64,28 @@ export function AssignmentsPage() {
   const [assignmentsPage, setAssignmentsPage] = useState(1)
   const [assignmentsTotal, setAssignmentsTotal] = useState(0)
   const [overdueOnly, setOverdueOnly] = useState(false)
+  // UI-6 / F4: closed assignments are hidden by default.
+  const [showClosed, setShowClosed] = useState(false)
   const [equipment, setEquipment] = useState<
     Awaited<ReturnType<typeof assignmentsApi.equipment>>['items']
   >([])
   const [personId, setPersonId] = useState('')
   const [equipmentId, setEquipmentId] = useState('')
-  const [quantity, setQuantity] = useState(1)
+  // UI-6 / F1: the quantity is a string while typing.
+  const [quantity, setQuantity] = useState('1')
   const [dueDate, setDueDate] = useState(() =>
     new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
   )
   const [returnId, setReturnId] = useState<number | null>(null)
-  const [returnQty, setReturnQty] = useState(1)
+  const [returnQty, setReturnQty] = useState('1')
   const [returnCondition, setReturnCondition] = useState<'SAGLAM' | 'HASARLI' | 'KAYIP'>('SAGLAM')
   const [faultDescription, setFaultDescription] = useState('')
   const [returnError, setReturnError] = useState<ApiError | null>(null)
+  // UI-6 / F3: the assignment error is shown once, next to the Zimmet Ver form.
+  const [assignmentError, setAssignmentError] = useState<ApiError | null>(null)
   const [exceptionPersonId, setExceptionPersonId] = useState<number | null>(null)
+  // UI-6 / F3: the people with an overdue assignment; only they can get a BR-09 exception.
+  const [overduePersonIds, setOverduePersonIds] = useState<number[]>([])
   const [exceptionReason, setExceptionReason] = useState('')
   const [exceptionError, setExceptionError] = useState<string | null>(null)
 
@@ -116,6 +124,10 @@ export function AssignmentsPage() {
     void assignmentsApi
       .equipment()
       .then((r) => setEquipment(r.items))
+      .catch(() => undefined)
+    void assignmentsApi
+      .overduePersonIds()
+      .then(setOverduePersonIds)
       .catch(() => undefined)
   }, [assignmentsPage, overdueOnly])
 
@@ -197,13 +209,23 @@ export function AssignmentsPage() {
 
   const createAssignment = async () => {
     if (!personId || !equipmentId) return
-    setReturnError(null)
+    setAssignmentError(null)
     setExceptionError(null)
+    const quantityNumber = Number.parseInt(quantity, 10)
+    if (!Number.isFinite(quantityNumber) || quantityNumber < 1) {
+      setAssignmentError(
+        new ApiError(400, {
+          code: 'VALIDATION_ERROR',
+          message: 'Miktar en az 1 olmalıdır.',
+        }),
+      )
+      return
+    }
     try {
       await assignmentsApi.create({
         person_id: Number(personId),
         equipment_id: Number(equipmentId),
-        quantity,
+        quantity: quantityNumber,
         due_date: dueDate,
       })
       const refreshed = await assignmentsApi.list({
@@ -216,22 +238,27 @@ export function AssignmentsPage() {
       toast.show('Zimmet verildi.')
     } catch (error) {
       if (error instanceof ApiError) {
-        setReturnError(error)
+        setAssignmentError(error)
         if (isManager && error.rule === 'BR-09') setExceptionPersonId(Number(personId))
       } else toast.show('Zimmet verilemedi.', 'error')
     }
   }
 
   const grantException = async () => {
-    if (exceptionPersonId === null || exceptionReason.trim().length < 5) {
+    const personForException = exceptionPersonId ?? (personId ? Number(personId) : null)
+    if (personForException === null || exceptionReason.trim().length < 5) {
       setExceptionError('Gerekçe en az 5 karakter olmalıdır.')
       return
     }
     try {
-      await personsApi.grantAssignmentException(exceptionPersonId, exceptionReason.trim())
+      await personsApi.grantAssignmentException(personForException, exceptionReason.trim())
       setExceptionReason('')
       setExceptionPersonId(null)
       await personsApi.list({ page: 1, page_size: 100 }).then((r) => setAllPeople(r.items))
+      await assignmentsApi
+        .overduePersonIds()
+        .then(setOverduePersonIds)
+        .catch(() => undefined)
       toast.show('Yönetici istisnası tanındı.')
     } catch (error) {
       if (error instanceof ApiError) setExceptionError(error.message)
@@ -242,9 +269,19 @@ export function AssignmentsPage() {
   const receiveReturn = async () => {
     if (returnId === null) return
     setReturnError(null)
+    const quantityNumber = Number.parseInt(returnQty, 10)
+    if (!Number.isFinite(quantityNumber) || quantityNumber < 1) {
+      setReturnError(
+        new ApiError(400, {
+          code: 'VALIDATION_ERROR',
+          message: 'İade miktarı en az 1 olmalıdır.',
+        }),
+      )
+      return
+    }
     try {
       await assignmentsApi.return(returnId, {
-        quantity: returnQty,
+        quantity: quantityNumber,
         return_condition: returnCondition,
         fault_description: returnCondition === 'HASARLI' ? faultDescription : undefined,
       })
@@ -349,6 +386,7 @@ export function AssignmentsPage() {
     {
       key: 'status',
       header: 'Durum',
+      // UI-6 / F4: only the two badges the client asked for (Gecikmiş / Kısmi iade).
       render: (assignment) =>
         assignment.is_overdue ? (
           <Badge tone="danger">
@@ -361,8 +399,8 @@ export function AssignmentsPage() {
             )}{' '}
             gün
           </Badge>
-        ) : assignment.status === 'KAPANDI' ? (
-          <Badge tone="neutral">Kapandı</Badge>
+        ) : assignment.open_qty < assignment.quantity ? (
+          <Badge tone="warning">Kısmi iade</Badge>
         ) : (
           <Badge tone="success">Açık</Badge>
         ),
@@ -381,7 +419,7 @@ export function AssignmentsPage() {
                   variant="ghost"
                   onClick={() => {
                     setReturnId(assignment.assignment_id)
-                    setReturnQty(assignment.open_qty)
+                    setReturnQty(String(assignment.open_qty))
                   }}
                 >
                   İade Al
@@ -393,6 +431,18 @@ export function AssignmentsPage() {
   ]
 
   const selectedEquipment = equipment.find((item) => String(item.equipment_id) === equipmentId)
+  // UI-6 / F3: the exception block belongs to the selected person, and only to a person with an
+  // overdue assignment.
+  const selectedPersonIsOverdue = personId !== '' && overduePersonIds.includes(Number(personId))
+  // UI-6 / F4: only the open assignments (Açık / Gecikmiş) are listed by default.
+  const visibleAssignments = showClosed
+    ? assignments
+    : assignments.filter((assignment) => assignment.status !== 'KAPANDI')
+  const visibleAssignmentsTotal = showClosed
+    ? assignmentsTotal
+    : assignments.filter((assignment) => assignment.status !== 'KAPANDI').length
+  // The assignment the return form is working on (UI-6 / F1: the upper bound of the quantity).
+  const returnAssignment = assignments.find((assignment) => assignment.assignment_id === returnId)
 
   return (
     <Page
@@ -477,9 +527,11 @@ export function AssignmentsPage() {
       {tab === 'assignments' ? (
         <TabPanel idPrefix="assignments" tabKey="assignments">
           <Card title="Zimmet Ver" padded>
-            {returnError ? (
-              <InlineAlert tone="danger" title="İşlem başarısız" rule={returnError.rule}>
-                {returnError.message}
+            {/* UI-6 / F3: the Yönetici sees one error next to the form and the exception
+                block only when the selected person is overdue. */}
+            {assignmentError ? (
+              <InlineAlert tone="danger" title="İşlem başarısız" rule={assignmentError.rule}>
+                {assignmentError.message}
               </InlineAlert>
             ) : null}
             {exceptionError ? (
@@ -487,12 +539,24 @@ export function AssignmentsPage() {
                 {exceptionError}
               </InlineAlert>
             ) : null}
+            {isManager ? (
+              <p className={styles.info}>
+                Yönetici yalnızca gecikmiş zimmeti olan kişiler için BR-09 istisnası ile zimmet
+                verebilir. Normal zimmet işlemleri Depo Sorumlusu tarafından yapılır.
+              </p>
+            ) : null}
             <div className={styles.formGrid}>
               <Field label="Kişi">
                 <Select
                   aria-label="Kişi seçin"
                   value={personId}
-                  onChange={(e) => setPersonId(e.target.value)}
+                  onChange={(e) => {
+                    setPersonId(e.target.value)
+                    // A new person: the old exception does not belong to them.
+                    setExceptionPersonId(null)
+                    setExceptionError(null)
+                    setAssignmentError(null)
+                  }}
                 >
                   <option value="">Kişi seçin</option>
                   {allPeople
@@ -523,15 +587,14 @@ export function AssignmentsPage() {
                   ))}
                 </Select>
               </Field>
-              <Field label="Miktar">
-                <Input
-                  aria-label="Miktar"
-                  type="number"
-                  min={1}
-                  value={quantity}
-                  onChange={(e) => setQuantity(Number(e.target.value))}
-                />
-              </Field>
+              {/* UI-6 / F1 + F3: the quantity cannot exceed the available stock. */}
+              <NumberField
+                label="Miktar"
+                value={quantity}
+                onChange={setQuantity}
+                min={1}
+                max={selectedEquipment ? selectedEquipment.stock_qty : undefined}
+              />
               <Field label="Teslim tarihi">
                 <Input
                   aria-label="Teslim tarihi"
@@ -546,7 +609,7 @@ export function AssignmentsPage() {
                 <Button onClick={() => void createAssignment()}>Zimmet Ver</Button>
               </div>
             ) : null}
-            {isManager && (exceptionPersonId !== null || returnError?.rule === 'BR-09') ? (
+            {isManager && selectedPersonIsOverdue ? (
               <div className={styles.exception} aria-label="Yönetici istisnası formu">
                 <InlineAlert tone="warning" title="Yönetici onayı gerekli" rule="BR-09">
                   Bu kişinin gecikmiş zimmeti var. Yeni zimmet için Yönetici istisnası tanımanız
@@ -570,18 +633,33 @@ export function AssignmentsPage() {
             title="Aktif Zimmetler"
             padded
             action={
-              <label className={styles.toggle}>
-                <input
-                  type="checkbox"
-                  aria-label="Yalnız gecikmiş zimmetler"
-                  checked={overdueOnly}
-                  onChange={(event) => {
-                    setOverdueOnly(event.target.checked)
-                    setAssignmentsPage(1)
-                  }}
-                />
-                Yalnız gecikmiş zimmetler
-              </label>
+              <span className={styles.toggles}>
+                <label className={styles.toggle}>
+                  <input
+                    type="checkbox"
+                    aria-label="Yalnız gecikmiş zimmetler"
+                    checked={overdueOnly}
+                    onChange={(event) => {
+                      setOverdueOnly(event.target.checked)
+                      setAssignmentsPage(1)
+                    }}
+                  />
+                  Yalnız gecikmiş zimmetler
+                </label>
+                {/* UI-6 / F4: closed assignments are hidden by default. */}
+                <label className={styles.toggle}>
+                  <input
+                    type="checkbox"
+                    aria-label="Kapanan zimmetleri de göster"
+                    checked={showClosed}
+                    onChange={(event) => {
+                      setShowClosed(event.target.checked)
+                      setAssignmentsPage(1)
+                    }}
+                  />
+                  Kapanan zimmetleri de göster
+                </label>
+              </span>
             }
           >
             {returnError ? (
@@ -591,12 +669,12 @@ export function AssignmentsPage() {
             ) : null}
             <Table
               columns={assignmentColumns}
-              rows={assignments}
+              rows={visibleAssignments}
               rowKey={(assignment) => assignment.assignment_id}
               caption="Zimmet listesi"
             />
             <Pagination
-              total={assignmentsTotal}
+              total={visibleAssignmentsTotal}
               page={assignmentsPage}
               pageSize={PAGE_SIZE}
               onPageChange={setAssignmentsPage}
@@ -604,15 +682,14 @@ export function AssignmentsPage() {
             />
             {returnId !== null ? (
               <div className={styles.returnBox} aria-label="İade formu">
-                <Field label="İade miktarı">
-                  <Input
-                    aria-label="İade miktarı"
-                    type="number"
-                    min={1}
-                    value={returnQty}
-                    onChange={(e) => setReturnQty(Number(e.target.value))}
-                  />
-                </Field>
+                {/* UI-6 / F1: the return quantity uses the shared NumberField. */}
+                <NumberField
+                  label="İade miktarı"
+                  value={returnQty}
+                  onChange={setReturnQty}
+                  min={1}
+                  max={returnAssignment ? returnAssignment.open_qty : undefined}
+                />
                 <Field label="İade durumu">
                   <Select
                     aria-label="İade durumu"

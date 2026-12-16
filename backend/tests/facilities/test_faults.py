@@ -576,6 +576,91 @@ def test_teknik_creates_scrap_request_and_reason_is_required(
     assert response.json()["status"] == "BEKLIYOR"
 
 
+# --- UI-6 / F2: the scrap request rules ---------------------------------------
+
+
+def test_scrap_request_cannot_exceed_the_faulty_quantity(
+    teknik_client: ApiClient, db_session: Session
+):
+    """UI-6 / F2: the request cannot be bigger than the faulty quantity of the fault."""
+    equipment = make_equipment(db_session, stock_qty=0, faulty_qty=2)
+    fault = make_fault_report(
+        db_session, equipment=equipment, status=FaultStatus.ONARIMDA, affected_qty=2
+    )
+    too_much = teknik_client.post(
+        f"{URL}/{fault.fault_id}/scrap-requests",
+        json={"quantity": 3, "reason": "Onarılamıyor"},
+    )
+    assert too_much.status_code == 409, too_much.text
+    body = too_much.json()["error"]
+    assert body["message"] == "Hurda miktarı arızanın kapsadığı miktardan fazla olamaz."
+    assert body["details"] == {"remaining": 2, "requested": 3}
+
+    # The quantity the fault covers is accepted.
+    allowed = teknik_client.post(
+        f"{URL}/{fault.fault_id}/scrap-requests",
+        json={"quantity": 2, "reason": "Onarılamıyor"},
+    )
+    assert allowed.status_code == 201, allowed.text
+
+
+def test_only_one_pending_scrap_request_per_fault(teknik_client: ApiClient, db_session: Session):
+    """UI-6 / F2: a second waiting request for the same fault is refused."""
+    fault = make_fault_report(db_session, status=FaultStatus.ONARIMDA, affected_qty=2)
+    first = teknik_client.post(
+        f"{URL}/{fault.fault_id}/scrap-requests",
+        json={"quantity": 1, "reason": "Onarılamıyor"},
+    )
+    assert first.status_code == 201, first.text
+
+    second = teknik_client.post(
+        f"{URL}/{fault.fault_id}/scrap-requests",
+        json={"quantity": 1, "reason": "Onarılamıyor"},
+    )
+    assert second.status_code == 409, second.text
+    assert second.json()["error"]["message"] == "Bu arıza için bekleyen bir hurda talebi var."
+
+
+def test_a_rejected_request_frees_the_quantity_again(
+    teknik_client: ApiClient, yonetici_client: ApiClient, db_session: Session
+):
+    """UI-6 / F2: a rejected request takes nothing, so the units can be requested again."""
+    fault = make_fault_report(db_session, status=FaultStatus.ONARIMDA, affected_qty=1)
+    request = teknik_client.post(
+        f"{URL}/{fault.fault_id}/scrap-requests",
+        json={"quantity": 1, "reason": "Onarılamıyor"},
+    ).json()
+    rejected = yonetici_client.post(
+        f"/api/v1/faults/scrap-requests/{request['request_id']}/reject",
+        json={"note": "Onarım mümkün"},
+    )
+    assert rejected.status_code == 200, rejected.text
+
+    again = teknik_client.post(
+        f"{URL}/{fault.fault_id}/scrap-requests",
+        json={"quantity": 1, "reason": "Yine de onarılamıyor"},
+    )
+    assert again.status_code == 201, again.text
+
+
+def test_the_fault_detail_shows_the_scrap_request_history(
+    teknik_client: ApiClient, db_session: Session
+):
+    """UI-6 / F2: every role sees the scrap requests of the fault with their state."""
+    fault = make_fault_report(db_session, status=FaultStatus.ONARIMDA, affected_qty=1)
+    teknik_client.post(
+        f"{URL}/{fault.fault_id}/scrap-requests",
+        json={"quantity": 1, "reason": "Onarılamıyor"},
+    )
+    detail = teknik_client.get(f"{URL}/{fault.fault_id}").json()
+    assert len(detail["scrap_requests"]) == 1
+    request = detail["scrap_requests"][0]
+    assert request["quantity"] == 1
+    assert request["reason"] == "Onarılamıyor"
+    assert request["status"] == "BEKLIYOR"
+    assert request["requested_by_name"]
+
+
 def test_yonetici_approves_scrap_and_writes_movement(
     teknik_client: ApiClient, yonetici_client: ApiClient, db_session: Session
 ):

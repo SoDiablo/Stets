@@ -8,12 +8,13 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useForm, useWatch, Controller } from 'react-hook-form'
 import { ApiError } from '../../shared/api/client'
 import { faultSeverityLabel } from '../../shared/labels/tr'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
-import { Field, Input, Select, Textarea } from '../../shared/ui/Field'
+import { Field, Select, Textarea } from '../../shared/ui/Field'
+import { NumberField } from '../../shared/ui/NumberField'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { useToast } from '../../shared/ui/toast-context'
 import { facilitiesApi, facilityKeys } from '../facilities/api'
@@ -150,22 +151,28 @@ export function FaultReportForm() {
           </Select>
         </Field>
 
-        <Field
-          label="Etkilenen miktar"
-          error={errors.affected_qty?.message}
-          hint={
-            forEquipment
-              ? 'Ekipman seçildiğinde zorunludur; arızalı stoğa ayrılır.'
-              : 'Saha seçildiğinde gerekmez.'
-          }
-        >
-          <Input
-            inputMode="numeric"
-            autoComplete="off"
-            disabled={!forEquipment}
-            {...register('affected_qty')}
-          />
-        </Field>
+        {/* UI-6 / F1: the shared quantity input. */}
+        <Controller
+          control={control}
+          name="affected_qty"
+          render={({ field }) => (
+            <NumberField
+              label="Etkilenen miktar"
+              ariaLabel="Etkilenen miktar"
+              value={field.value}
+              onChange={field.onChange}
+              error={errors.affected_qty?.message}
+              hint={
+                forEquipment
+                  ? 'Ekipman seçildiğinde zorunludur; arızalı stoğa ayrılır.'
+                  : 'Saha seçildiğinde gerekmez.'
+              }
+              disabled={!forEquipment}
+              min={1}
+              clampOnBlur={false}
+            />
+          )}
+        />
 
         <Button type="submit" busy={save.isPending} busyText="Gönderiliyor…" block>
           Arıza Bildir

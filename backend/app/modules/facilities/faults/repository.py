@@ -18,11 +18,49 @@ from app.modules.facilities.faults.models import (
     FaultSeverity,
     FaultStatus,
     ScrapRequest,
+    ScrapRequestStatus,
 )
 
 
 def scrap_request(session: Session, request_id: int) -> ScrapRequest | None:
     return session.get(ScrapRequest, request_id)
+
+
+def pending_scrap_request(session: Session, fault_id: int) -> ScrapRequest | None:
+    """The waiting request of a fault, if there is one (UI-6 / F2)."""
+    statement = (
+        select(ScrapRequest)
+        .where(
+            ScrapRequest.fault_id == fault_id,
+            ScrapRequest.status == ScrapRequestStatus.BEKLIYOR,
+        )
+        .order_by(ScrapRequest.requested_at.desc(), ScrapRequest.request_id.desc())
+        .limit(1)
+    )
+    return session.scalars(statement).first()
+
+
+def requested_scrap_qty(session: Session, fault_id: int) -> int:
+    """The quantity the waiting and approved requests of a fault already take (UI-6 / F2).
+
+    A rejected request does not take anything: the units can be requested again.
+    """
+    statement = select(func.coalesce(func.sum(ScrapRequest.quantity), 0)).where(
+        ScrapRequest.fault_id == fault_id,
+        ScrapRequest.status.in_([ScrapRequestStatus.BEKLIYOR, ScrapRequestStatus.ONAYLANDI]),
+    )
+    return int(session.scalar(statement) or 0)
+
+
+def fault_scrap_requests(session: Session, fault_id: int) -> list[tuple[ScrapRequest, str]]:
+    """The scrap requests of a fault with the name of the requester (UI-6 / F2)."""
+    statement = (
+        select(ScrapRequest, User.full_name)
+        .join(User, User.user_id == ScrapRequest.requested_by)
+        .where(ScrapRequest.fault_id == fault_id)
+        .order_by(ScrapRequest.requested_at.desc(), ScrapRequest.request_id.desc())
+    )
+    return [(request, name) for request, name in session.execute(statement).all()]
 
 
 SORT_FIELDS: dict[str, Any] = {

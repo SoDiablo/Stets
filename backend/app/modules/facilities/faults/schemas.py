@@ -56,6 +56,23 @@ class FaultTransition(BaseModel):
     note: Note = None
 
 
+class ScrapRequestOut(BaseModel):
+    request_id: int
+    fault_id: int
+    equipment_id: int
+    quantity: int
+    reason: str
+    requested_by: int
+    requested_at: UtcDateTime
+    status: str
+    decided_by: int | None
+    decided_at: UtcDateTime | None
+    decision_note: str | None
+    # UI-6 / F2: the name of the requester and of the person who decided.
+    requested_by_name: str | None = None
+    decided_by_name: str | None = None
+
+
 class FaultOut(BaseModel):
     fault_id: int
     target: FaultTarget
@@ -75,6 +92,8 @@ class FaultOut(BaseModel):
     resolution_note: str | None
     # D-08: a scrap request waits for the Yönetici ("Hurda Onayı Bekliyor").
     scrap_requested_at: UtcDateTime | None
+    # UI-6 / F2: the scrap requests of this fault (every role sees the history).
+    scrap_requests: list["ScrapRequestOut"] = []
 
 
 class ScrapRequestCreate(BaseModel):
@@ -88,20 +107,6 @@ class ScrapRequestDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     note: Note = None
-
-
-class ScrapRequestOut(BaseModel):
-    request_id: int
-    fault_id: int
-    equipment_id: int
-    quantity: int
-    reason: str
-    requested_by: int
-    requested_at: UtcDateTime
-    status: str
-    decided_by: int | None
-    decided_at: UtcDateTime | None
-    decision_note: str | None
 
 
 class UnusableEquipmentOut(BaseModel):

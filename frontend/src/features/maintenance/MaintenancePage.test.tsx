@@ -100,9 +100,16 @@ describe('Bakım & Onarım → Bakım Planları (FR-27, FR-28)', () => {
     expect(within(rows[0]).getByText('21 gün')).toBeInTheDocument()
     expect(within(rows[0]).getByText('25.10.2026')).toBeInTheDocument()
     expect(within(rows[0]).getByText('15.11.2026')).toBeInTheDocument()
+    expect(within(rows[0]).getByText(/gün gecikti/)).toBeInTheDocument()
     expect(within(rows[0]).getByText('Bakım Gecikti')).toBeInTheDocument()
     expect(within(rows[1]).getByText('—')).toBeInTheDocument() // no last date yet
     expect(within(rows[1]).getByText('Planlandı')).toBeInTheDocument()
+    expect(
+      await screen.findByText(/Kalan gün, planlanan sonraki bakım tarihine göre hesaplanır/),
+    ).toBeInTheDocument()
+    expect(
+      within(rows[0]).getByRole('button', { name: 'Saha 1 Gübreleme: bakım kaydet' }),
+    ).toHaveTextContent('Bakım Kaydı Ekle')
     // Active plans by default.
     const first = api.calls.find((call) => call.path === '/api/v1/maintenance-plans')
     expect(first?.query.get('is_active')).toBe('true')

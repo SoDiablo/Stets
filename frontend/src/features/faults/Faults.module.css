@@ -132,3 +132,89 @@
     transition: none;
   }
 }
+
+/* UI-6 / F6: the status order line in the fault detail. */
+.statusOrder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+  margin: 0;
+  padding: var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--c-canvas);
+  font-size: var(--fs-sm);
+  color: var(--c-muted);
+}
+
+.statusOrderLabel {
+  font-weight: 600;
+  color: var(--c-ink);
+  margin-right: var(--s-1);
+}
+
+.statusOrderStep {
+  white-space: nowrap;
+}
+
+.statusOrderDone {
+  color: var(--c-success);
+}
+
+.statusOrderCurrent {
+  font-weight: 700;
+  color: var(--c-navy-900);
+  padding: 0 4px;
+  border-radius: var(--r-sm);
+  background: var(--c-navy-100);
+}
+
+/* UI-6 / F2: the scrap request history in the fault detail. */
+.scrapHistory {
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--c-border);
+}
+
+.scrapHistoryTitle {
+  margin: 0 0 var(--s-3);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--c-ink);
+}
+
+.scrapHistoryList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.scrapHistoryItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  background: #fff;
+}
+
+.scrapHistoryQty {
+  font-weight: 600;
+  color: var(--c-ink);
+}
+
+.scrapHistoryReason {
+  flex: 1 1 200px;
+  font-size: var(--fs-sm);
+  color: var(--c-ink);
+}
+
+.scrapHistoryMeta {
+  flex: 1 1 100%;
+  font-size: var(--fs-xs);
+  color: var(--c-muted);
+}

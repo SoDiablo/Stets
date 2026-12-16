@@ -8,10 +8,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, Controller } from 'react-hook-form'
 import { ApiError } from '../../shared/api/client'
 import { Button } from '../../shared/ui/Button'
 import { Field, Input } from '../../shared/ui/Field'
+import { NumberField } from '../../shared/ui/NumberField'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
 import { useToast } from '../../shared/ui/toast-context'
@@ -40,6 +41,7 @@ export function FacilityFormModal({ facility, onClose }: FacilityFormModalProps)
 
   const {
     register,
+    control,
     handleSubmit,
     setError,
     setFocus,
@@ -136,13 +138,23 @@ export function FacilityFormModal({ facility, onClose }: FacilityFormModalProps)
           <Input autoComplete="off" {...register('location')} />
         </Field>
 
-        <Field
-          label="Kapasite (kişi)"
-          error={errors.capacity?.message}
-          hint="İsteğe bağlı; girilirse 0'dan büyük olmalıdır."
-        >
-          <Input inputMode="numeric" autoComplete="off" {...register('capacity')} />
-        </Field>
+        {/* UI-6 / F1: the shared quantity input. */}
+        <Controller
+          control={control}
+          name="capacity"
+          render={({ field }) => (
+            <NumberField
+              label="Kapasite (kişi)"
+              ariaLabel="Kapasite (kişi)"
+              value={field.value}
+              onChange={field.onChange}
+              error={errors.capacity?.message}
+              hint="İsteğe bağlı; girilirse 0'dan büyük olmalıdır."
+              min={0}
+              clampOnBlur={false}
+            />
+          )}
+        />
       </form>
     </Modal>
   )
