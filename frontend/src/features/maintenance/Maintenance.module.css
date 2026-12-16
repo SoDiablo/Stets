@@ -12,6 +12,12 @@
   gap: var(--s-1);
 }
 
+.planInfo {
+  margin: 0 0 var(--s-3);
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}
+
 .form {
   display: flex;
   flex-direction: column;

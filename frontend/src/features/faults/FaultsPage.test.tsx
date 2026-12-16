@@ -263,6 +263,12 @@ describe('Arıza Takibi (9.6) — status flow (FR-34)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Arıza 7' })
     expect(await within(dialog).findByText('Çimlerde yıpranma var.')).toBeInTheDocument()
     expect(within(dialog).getByText('Ali Veli')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Durum sırası')).toHaveTextContent(
+      /Durum sırası:.*Açık.*İncelemede.*Onarımda.*Çözüldü/,
+    )
+    expect(
+      within(dialog).getByLabelText('Durum sırası').querySelector('[aria-current="step"]'),
+    ).toHaveTextContent('Açık')
     await userEvent.type(within(dialog).getByLabelText('Not'), 'Saha kontrol edildi')
     await userEvent.click(within(dialog).getByRole('button', { name: 'İncelemeye Al' }))
 
@@ -271,6 +277,9 @@ describe('Arıza Takibi (9.6) — status flow (FR-34)', () => {
     expect(call?.body).toEqual({ to_status: 'INCELEMEDE', note: 'Saha kontrol edildi' })
     // The next step is offered right away.
     expect(within(dialog).getByRole('button', { name: 'Onarıma Al' })).toBeInTheDocument()
+    expect(
+      within(dialog).getByLabelText('Durum sırası').querySelector('[aria-current="step"]'),
+    ).toHaveTextContent('İncelemede')
   })
 
   it('an Onarımda fault offers "Çözüldü Olarak Kapat"', async () => {

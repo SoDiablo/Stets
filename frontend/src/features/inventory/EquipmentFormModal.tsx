@@ -10,12 +10,20 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type ReactNode } from 'react'
-import { useForm, useWatch, type FieldValues, type Path, type UseFormReturn } from 'react-hook-form'
+import {
+  useForm,
+  useWatch,
+  Controller,
+  type FieldValues,
+  type Path,
+  type UseFormReturn,
+} from 'react-hook-form'
 import { ApiError } from '../../shared/api/client'
 import { formatNumber } from '../../shared/format'
 import { trackTypeLabel } from '../../shared/labels/tr'
 import { Button } from '../../shared/ui/Button'
 import { Field, Input, Select } from '../../shared/ui/Field'
+import { NumberField } from '../../shared/ui/NumberField'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
 import { useToast } from '../../shared/ui/toast-context'
@@ -274,16 +282,38 @@ function CreateEquipmentModal({ onClose }: { onClose: () => void }) {
         ) : null}
 
         <div className={styles.row}>
-          <Field label="Minimum stok" error={errors.min_stock?.message}>
-            <Input inputMode="numeric" autoComplete="off" {...register('min_stock')} />
-          </Field>
-          <Field
-            label="Başlangıç miktarı"
-            error={errors.initial_qty?.message}
-            hint={serial ? '0 veya 1.' : 'Stok girişi olarak kaydedilir.'}
-          >
-            <Input inputMode="numeric" autoComplete="off" {...register('initial_qty')} />
-          </Field>
+          <Controller
+            control={control}
+            name="min_stock"
+            render={({ field }) => (
+              <NumberField
+                label="Minimum stok"
+                ariaLabel="Minimum stok"
+                value={field.value}
+                onChange={field.onChange}
+                error={errors.min_stock?.message}
+                min={0}
+                clampOnBlur={false}
+              />
+            )}
+          />
+          <Controller
+            control={control}
+            name="initial_qty"
+            render={({ field }) => (
+              <NumberField
+                label="Başlangıç miktarı"
+                ariaLabel="Başlangıç miktarı"
+                value={field.value}
+                onChange={field.onChange}
+                error={errors.initial_qty?.message}
+                hint={serial ? '0 veya 1.' : 'Stok girişi olarak kaydedilir.'}
+                min={0}
+                max={serial ? 1 : undefined}
+                clampOnBlur={false}
+              />
+            )}
+          />
         </div>
       </form>
     </FormModal>

@@ -239,6 +239,33 @@ describe('Manager overdue exception (#84)', () => {
         'Bu kişinin gecikmiş zimmeti var. Yeni zimmet için Yönetici onayı gerekir.',
         { rule: 'BR-09' },
       ),
+      // UI-6 / F3: the selected person has an overdue assignment. The mock matches on the
+      // path only, so the query decides the answer.
+      'GET /api/v1/assignments': ({ query }) =>
+        query.get('overdue_only') === 'true'
+          ? {
+              items: [
+                {
+                  assignment_id: 9,
+                  person: { person_id: 1, full_name: 'Elif Sahin' },
+                  equipment: { equipment_id: 1, name: 'Krampon 42', serial_no: null },
+                  issued_by: { user_id: 2, full_name: 'Ahmet Demir' },
+                  quantity: 1,
+                  returned_qty: 0,
+                  open_qty: 1,
+                  issue_date: '2026-11-05',
+                  due_date: '2026-12-05',
+                  return_date: null,
+                  return_condition: null,
+                  status: 'GECIKMIS',
+                  is_overdue: true,
+                },
+              ],
+              total: 1,
+              page: 1,
+              page_size: 100,
+            }
+          : { items: [], total: 0, page: 1, page_size: 20 },
     })
     openAssignments()
 
@@ -248,6 +275,7 @@ describe('Manager overdue exception (#84)', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ekipman seçin' }), '1')
     await userEvent.click(screen.getByRole('button', { name: 'Zimmet Ver' }))
 
+    await waitFor(() => expect(api.calls.some((call) => call.method === 'POST')).toBe(true))
     await waitFor(() =>
       expect(api.calls.some((call) => call.path === '/api/v1/assignments')).toBe(true),
     )
@@ -410,5 +438,154 @@ describe('UI-1 Zimmet / Iade layout', () => {
     expect(screen.getByRole('checkbox', { name: 'Yalnız gecikmiş zimmetler' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Aktif Zimmetler' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Zimmet Ver' })).toBeInTheDocument()
+  })
+})
+
+/** UI-6 / F3 + F4: the Zimmet Ver form and the Aktif Zimmetler list. */
+describe('UI-6 F3/F4 Zimmet formu ve listesi', () => {
+  const EQUIPMENT = [
+    {
+      equipment_id: 1,
+      name: 'Futbol Topu',
+      stock_qty: 5,
+      status: 'AKTIF',
+      serial_no: null,
+    },
+  ]
+
+  function assignment(overrides: Record<string, unknown> = {}) {
+    return {
+      assignment_id: 1,
+      person: { person_id: 1, full_name: 'Can Kaya' },
+      equipment: { equipment_id: 1, name: 'Futbol Topu', serial_no: null },
+      issued_by: { user_id: 1, full_name: 'Depo' },
+      quantity: 2,
+      returned_qty: 0,
+      open_qty: 2,
+      issue_date: '2026-12-01',
+      due_date: '2026-12-20',
+      return_date: null,
+      return_condition: null,
+      status: 'ACIK',
+      is_overdue: false,
+      ...overrides,
+    }
+  }
+
+  it('F3: the quantity cannot be bigger than the available stock', async () => {
+    mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
+      'GET /api/v1/equipment': { items: EQUIPMENT, total: 1, page: 1, page_size: 100 },
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    await userEvent.click(screen.getByRole('tab', { name: 'Aktif Zimmetler' }))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ekipman seçin' }), '1')
+
+    // The hint shows the upper bound.
+    expect(await screen.findByText('En fazla: 5')).toBeInTheDocument()
+
+    const quantity = screen.getByLabelText('Miktar')
+    await userEvent.clear(quantity)
+    await userEvent.type(quantity, '9')
+    await userEvent.tab()
+    // Clamped to the available stock.
+    expect(quantity).toHaveValue('5')
+  })
+
+  it('F3: the Yönetici sees the info line and the error only once', async () => {
+    const api = mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/auth/me': MANAGER,
+      'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
+      'GET /api/v1/equipment': { items: EQUIPMENT, total: 1, page: 1, page_size: 100 },
+      'POST /api/v1/assignments': apiError(
+        409,
+        'BUSINESS_RULE',
+        'Zimmet miktarı kullanılabilir stoktan fazla olamaz.',
+        { rule: 'BR-04' },
+      ),
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    await userEvent.click(screen.getByRole('tab', { name: 'Aktif Zimmetler' }))
+
+    // The info line for the Y?netici.
+    expect(
+      await screen.findByText(
+        /Yönetici yalnızca gecikmiş zimmeti olan kişiler için BR-09 istisnası ile zimmet verebilir/,
+      ),
+    ).toBeInTheDocument()
+
+    // The exception block is not there yet: the selected person has no overdue assignment.
+    expect(screen.queryByLabelText('Yönetici istisnası formu')).not.toBeInTheDocument()
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Kişi seçin' }), '1')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ekipman seçin' }), '1')
+    await userEvent.click(screen.getByRole('button', { name: 'Zimmet Ver' }))
+
+    await waitFor(() => expect(api.calls.some((call) => call.method === 'POST')).toBe(true))
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(1))
+    expect(screen.getByRole('alert')).toHaveTextContent('İşlem başarısız')
+  })
+
+  it('F4: only the open assignments are listed by default', async () => {
+    mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
+      'GET /api/v1/assignments': {
+        items: [
+          assignment({ assignment_id: 1, status: 'ACIK' }),
+          assignment({ assignment_id: 2, status: 'KAPANDI', open_qty: 0 }),
+        ],
+        total: 2,
+        page: 1,
+        page_size: 20,
+      },
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    await userEvent.click(screen.getByRole('tab', { name: 'Aktif Zimmetler' }))
+
+    const table = await screen.findByRole('table', { name: 'Zimmet listesi' })
+    // The closed assignment is not in the table.
+    expect(within(table).getAllByRole('row')).toHaveLength(2)
+
+    // The toggle shows it.
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Kapanan zimmetleri de göster' }))
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('table', { name: 'Zimmet listesi' })).getAllByRole('row'),
+      ).toHaveLength(3),
+    )
+  })
+
+  it('F4: the state column shows only Gecikmis and Kismi iade', async () => {
+    mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
+      'GET /api/v1/assignments': {
+        items: [
+          assignment({ assignment_id: 1, is_overdue: true, due_date: '2026-12-01' }),
+          assignment({ assignment_id: 2, quantity: 3, returned_qty: 1, open_qty: 2 }),
+        ],
+        total: 2,
+        page: 1,
+        page_size: 20,
+      },
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    await userEvent.click(screen.getByRole('tab', { name: 'Aktif Zimmetler' }))
+
+    await screen.findByRole('table', { name: 'Zimmet listesi' })
+    expect(screen.getByText(/Gecikmiş/)).toBeInTheDocument()
+    expect(screen.getByText('Kısmi iade')).toBeInTheDocument()
+    expect(screen.queryByText('Kapandı')).not.toBeInTheDocument()
   })
 })

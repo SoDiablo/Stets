@@ -72,7 +72,13 @@ export function FaultsPage() {
       key: 'status',
       header: 'Durum',
       render: (fault) => (
-        <Badge tone={faultStatusTone[fault.status]}>{faultStatusLabel[fault.status]}</Badge>
+        <span className={styles.statusCell}>
+          <Badge tone={faultStatusTone[fault.status]}>{faultStatusLabel[fault.status]}</Badge>
+          {/* UI-6 / F2: a waiting scrap request is visible in the list. */}
+          {fault.scrap_requested_at && fault.status !== 'HURDA' && fault.status !== 'COZULDU' ? (
+            <Badge tone="warning">Hurda talebi bekliyor</Badge>
+          ) : null}
+        </span>
       ),
     },
     {

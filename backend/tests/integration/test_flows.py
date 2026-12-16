@@ -749,6 +749,84 @@ def test_life_cycle_of_one_product(
     assert stock_mismatches(db_session, [bags["equipment_id"]]) == []
 
 
+# --- UI-6 / F2 — Scrap request end to end ------------------------------------------------------
+
+
+def test_ui6_scrap_request_flow(
+    depo_client: ApiClient,
+    teknik_client: ApiClient,
+    yonetici_client: ApiClient,
+    db_session: Session,
+):
+    """UI-6 / F2: the request rules hold from the request to the approval.
+
+    Technical Personel asks for the scrap of 1 of the 2 faulty units; a second waiting request
+    for the same fault is refused; the Yönetici approves it, the fault becomes Hurda, the unit
+    leaves the faulty stock and the movement is written.
+    """
+    waits_for(*INVENTORY, "F5", "F6")
+    nets = new_product(depo_client, "E2E Hurda Kramponu", quantity=10)
+
+    fault = ok(
+        teknik_client.post(
+            f"{API}/faults",
+            json={
+                "equipment_id": nets["equipment_id"],
+                "description": "Tabanı çatlak",
+                "severity": "ORTA",
+                "affected_qty": 2,
+            },
+        ),
+        201,
+    )
+    fault = move_fault(teknik_client, fault, "INCELEMEDE", "ONARIMDA")
+    assert product(depo_client, nets["equipment_id"])["faulty_qty"] == 2
+
+    # More than the fault covers is refused (409 BR-01).
+    too_much = teknik_client.post(
+        f"{API}/faults/{fault['fault_id']}/scrap-requests",
+        json={"quantity": 3, "reason": "Onarılamıyor"},
+    )
+    assert too_much.status_code == 409, too_much.text
+    assert (
+        too_much.json()["error"]["message"]
+        == "Hurda miktarı arızanın kapsadığı miktardan fazla olamaz."
+    )
+
+    request = ok(
+        teknik_client.post(
+            f"{API}/faults/{fault['fault_id']}/scrap-requests",
+            json={"quantity": 1, "reason": "Onarılamıyor"},
+        ),
+        201,
+    )
+    assert request["status"] == "BEKLIYOR"
+
+    # A second waiting request for the same fault is refused (409).
+    second = teknik_client.post(
+        f"{API}/faults/{fault['fault_id']}/scrap-requests",
+        json={"quantity": 1, "reason": "Onarılamıyor"},
+    )
+    assert second.status_code == 409, second.text
+    assert second.json()["error"]["message"] == "Bu arıza için bekleyen bir hurda talebi var."
+
+    # The fault detail shows the request to every role.
+    detail = teknik_client.get(f"{API}/faults/{fault['fault_id']}").json()
+    assert [item["status"] for item in detail["scrap_requests"]] == ["BEKLIYOR"]
+    assert detail["scrap_requests"][0]["reason"] == "Onarılamıyor"
+
+    # The Yönetici approves: the fault becomes Hurda and the unit leaves the faulty stock.
+    approved = ok(
+        yonetici_client.post(
+            f"{API}/faults/scrap-requests/{request['request_id']}/approve", json={}
+        )
+    )
+    assert approved["status"] == "ONAYLANDI"
+    assert product(depo_client, nets["equipment_id"])["faulty_qty"] == 1
+    assert audited(db_session, "FAULT_SCRAPPED") >= 1
+    assert stock_mismatches(db_session, [nets["equipment_id"]]) == []
+
+
 @pytest.fixture(autouse=True)
 def _flows_need_the_real_providers():
     """The dashboard test must use the members' real stats(), never test stubs."""

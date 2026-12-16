@@ -1,12 +1,24 @@
+/**
+ * Kişi Detayı — the assignment history of one person (FR-22).
+ *
+ * UI-6 / F5: the page follows the Card/Table/Badge style of the other screens: a header card
+ * (name, type badge, team, phone, status badge), three stat boxes (Açık, Gecikmiş, Toplam), the
+ * assignments as a table and the returns as a clean expandable row.
+ */
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../shared/api/client'
-import { formatDate } from '../../shared/format'
+import { formatDate, formatNumber } from '../../shared/format'
 import { Badge } from '../../shared/ui/Badge'
-import { Card } from '../../shared/ui/Card'
+import { Card, StatCard } from '../../shared/ui/Card'
+import { PackageIcon, UserCheckIcon, WarningIcon } from '../../shared/ui/icons'
 import { Page } from '../../shared/ui/Page'
-import { assignmentsApi, type Assignment, type Person } from './api'
+import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
+import { CellText, Table, type Column } from '../../shared/ui/Table'
+import { assignmentsApi, type Assignment, type AssignmentReturn, type Person } from './api'
+import styles from './AssignmentsPage.module.css'
 
+/** UI-6 / F5: the state of an assignment in the table. */
 function statusLabel(assignment: Assignment): string {
   if (assignment.is_overdue) return 'Gecikmiş'
   if (assignment.status === 'KAPANDI') return 'Kapandı'
@@ -17,6 +29,19 @@ function statusTone(assignment: Assignment): 'danger' | 'success' | 'neutral' {
   if (assignment.is_overdue) return 'danger'
   if (assignment.status === 'KAPANDI') return 'neutral'
   return 'success'
+}
+
+/** UI-6 / F5: the state of a return in the expandable row. */
+const RETURN_CONDITION_LABELS: Record<string, string> = {
+  SAGLAM: 'Sağlam',
+  HASARLI: 'Hasarlı',
+  KAYIP: 'Kayıp',
+}
+
+const RETURN_CONDITION_TONES: Record<string, 'success' | 'warning' | 'danger'> = {
+  SAGLAM: 'success',
+  HASARLI: 'warning',
+  KAYIP: 'danger',
 }
 
 export function PersonDetailPage() {
@@ -44,24 +69,73 @@ export function PersonDetailPage() {
   if (loading)
     return (
       <Page title="Kişi Detayı">
-        <p role="status">Yükleniyor…</p>
+        <Skeleton lines={5} label="Kişi yükleniyor" />
       </Page>
     )
   if (error)
     return (
       <Page title="Kişi Detayı">
-        <p role="alert">{error}</p>
+        <ErrorState onRetry={() => window.location.reload()}>{error}</ErrorState>
       </Page>
     )
   if (!person)
     return (
       <Page title="Kişi Detayı">
-        <p role="alert">Kişi bulunamadı.</p>
+        <EmptyState title="Kişi bulunamadı" level={3}>
+          Aradığınız kişi sistemde kayıtlı değil.
+        </EmptyState>
       </Page>
     )
 
   const openCount = assignments.filter((item) => item.status !== 'KAPANDI').length
   const overdueCount = assignments.filter((item) => item.is_overdue).length
+
+  const columns: Column<Assignment>[] = [
+    {
+      key: 'equipment',
+      header: 'Ekipman',
+      render: (assignment) => (
+        <CellText
+          main={assignment.equipment.name}
+          sub={assignment.equipment.serial_no ?? undefined}
+        />
+      ),
+    },
+    {
+      key: 'quantity',
+      header: 'Adet',
+      align: 'num',
+      render: (assignment) => formatNumber(assignment.quantity),
+    },
+    {
+      key: 'returned',
+      header: 'İade edilen',
+      align: 'num',
+      render: (assignment) => formatNumber(assignment.returned_qty),
+    },
+    {
+      key: 'issue_date',
+      header: 'Veriliş',
+      render: (assignment) => formatDate(assignment.issue_date),
+    },
+    {
+      key: 'due_date',
+      header: 'Son tarih',
+      render: (assignment) => formatDate(assignment.due_date),
+    },
+    {
+      key: 'status',
+      header: 'Durum',
+      render: (assignment) => (
+        <Badge tone={statusTone(assignment)}>{statusLabel(assignment)}</Badge>
+      ),
+    },
+    {
+      key: 'returns',
+      header: 'İadeler',
+      render: (assignment) => <ReturnsCell returns={assignment.returns ?? []} />,
+    },
+  ]
 
   return (
     <Page
@@ -72,66 +146,91 @@ export function PersonDetailPage() {
       <p>
         <Link to="/zimmet">← Geri</Link>
       </p>
+
+      {/* UI-6 / F5: the header card. */}
       <Card>
-        <h2>{person.full_name}</h2>
-        <p>
-          {person.person_type === 'PERSONEL' ? 'Personel' : 'Sporcu'} ·{' '}
-          {person.team_unit ?? 'Birim belirtilmemiş'} · {person.phone ?? 'Telefon belirtilmemiş'}{' '}
-          <Badge tone={person.is_active ? 'success' : 'neutral'}>
-            {person.is_active ? 'Aktif' : 'Pasif'}
-          </Badge>
-        </p>
-        <p>
-          Açık zimmet: {openCount} · Gecikmiş: {overdueCount} · Toplam: {assignments.length}
-        </p>
+        <div className={styles.personHeader}>
+          <div>
+            <h2 className={styles.personName}>{person.full_name}</h2>
+            <div className={styles.personMeta}>
+              <Badge tone={person.person_type === 'SPORCU' ? 'info' : 'neutral'}>
+                {person.person_type === 'SPORCU' ? 'Sporcu' : 'Personel'}
+              </Badge>
+              <span>{person.team_unit ?? 'Birim belirtilmemiş'}</span>
+              <span>{person.phone ?? 'Telefon belirtilmemiş'}</span>
+              <Badge tone={person.is_active ? 'success' : 'neutral'}>
+                {person.is_active ? 'Aktif' : 'Pasif'}
+              </Badge>
+            </div>
+          </div>
+        </div>
       </Card>
-      {assignments.length === 0 ? (
-        <p role="status">Bu kişiye ait zimmet kaydı yok.</p>
-      ) : (
-        <Card>
-          <table>
-            <caption className="visually-hidden">Kişinin zimmet geçmişi</caption>
-            <thead>
-              <tr>
-                <th>Ekipman</th>
-                <th>Adet</th>
-                <th>İade edilen</th>
-                <th>Veriliş</th>
-                <th>Son tarih</th>
-                <th>Durum</th>
-                <th>İadeler</th>
-              </tr>
-            </thead>
-            <tbody>
-              {assignments.map((assignment) => (
-                <tr key={assignment.assignment_id}>
-                  <td>{assignment.equipment.name}</td>
-                  <td>{assignment.quantity}</td>
-                  <td>{assignment.returned_qty}</td>
-                  <td>{formatDate(assignment.issue_date)}</td>
-                  <td>{formatDate(assignment.due_date)}</td>
-                  <td>
-                    <Badge tone={statusTone(assignment)}>{statusLabel(assignment)}</Badge>
-                  </td>
-                  <td>
-                    <details>
-                      <summary>{assignment.returns?.length ?? 0} kayıt</summary>
-                      <ul>
-                        {(assignment.returns ?? []).map((item) => (
-                          <li key={item.return_id}>
-                            {item.quantity} · {item.return_condition} ·{' '}
-                            {formatDate(item.return_date)}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
+
+      {/* UI-6 / F5: the three stat boxes. */}
+      <div className={styles.statRow}>
+        <StatCard
+          label="Açık"
+          value={openCount}
+          subtitle="kişide bulunan ekipman"
+          icon={<PackageIcon />}
+          tone="info"
+        />
+        <StatCard
+          label="Gecikmiş"
+          value={overdueCount}
+          subtitle="iade tarihi geçti"
+          icon={<WarningIcon />}
+          tone="warning"
+        />
+        <StatCard
+          label="Toplam"
+          value={assignments.length}
+          subtitle="zimmet kaydı"
+          icon={<UserCheckIcon />}
+          tone="neutral"
+        />
+      </div>
+
+      <Card title="Zimmet geçmişi" padded>
+        {assignments.length === 0 ? (
+          <EmptyState title="Bu kişiye ait zimmet kaydı yok." level={3}>
+            Kişiye zimmet verildiğinde kayıtlar burada listelenir.
+          </EmptyState>
+        ) : (
+          <Table
+            columns={columns}
+            rows={assignments}
+            rowKey={(assignment) => assignment.assignment_id}
+            caption="Kişinin zimmet geçmişi"
+          />
+        )}
+      </Card>
     </Page>
+  )
+}
+
+/** UI-6 / F5: the returns as a clean expandable row (date, quantity, badge, fault link). */
+function ReturnsCell({ returns }: { returns: AssignmentReturn[] }) {
+  if (returns.length === 0) return <span className={styles.muted}>—</span>
+  return (
+    <details className={styles.returns}>
+      <summary>{returns.length} kayıt</summary>
+      <ul className={styles.returnsList}>
+        {returns.map((item) => (
+          <li key={item.return_id} className={styles.returnsItem}>
+            <span className={styles.returnsDate}>{formatDate(item.return_date)}</span>
+            <span className={styles.returnsQty}>{formatNumber(item.quantity)} adet</span>
+            <Badge tone={RETURN_CONDITION_TONES[item.return_condition] ?? 'neutral'}>
+              {RETURN_CONDITION_LABELS[item.return_condition] ?? item.return_condition}
+            </Badge>
+            {item.fault_id != null ? (
+              <Link className={styles.link} to={`/arizalar/${item.fault_id}`}>
+                Arıza #{item.fault_id}
+              </Link>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }

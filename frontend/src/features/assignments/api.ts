@@ -62,6 +62,15 @@ export const personsApi = {
 export const assignmentsApi = {
   list: (params: { page?: number; page_size?: number; overdue_only?: boolean } = {}) =>
     api.get<Page<Assignment>>('/assignments', { page: 1, page_size: 20, ...params }),
+  /** The people with an overdue assignment (UI-6 / F3: the BR-09 exception is for them). */
+  overduePersonIds: async () => {
+    const page = await api.get<Page<Assignment>>('/assignments', {
+      page: 1,
+      page_size: 100,
+      overdue_only: true,
+    })
+    return [...new Set(page.items.map((assignment) => assignment.person.person_id))]
+  },
   create: (body: { person_id: number; equipment_id: number; quantity: number; due_date: string }) =>
     api.post<Assignment>('/assignments', body),
   equipment: () =>

@@ -9,11 +9,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { ApiError } from '../../shared/api/client'
 import { formatNumber } from '../../shared/format'
 import { Button } from '../../shared/ui/Button'
-import { Field, Input, Select, Textarea } from '../../shared/ui/Field'
+import { Field, Select, Textarea } from '../../shared/ui/Field'
+import { NumberField } from '../../shared/ui/NumberField'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
 import { useToast } from '../../shared/ui/toast-context'
@@ -70,6 +71,7 @@ export function StockMovementModal({ equipment, movementType, onClose }: StockMo
   )
 
   const {
+    control,
     register,
     handleSubmit,
     setError,
@@ -161,14 +163,39 @@ export function StockMovementModal({ equipment, movementType, onClose }: StockMo
                 <option value="EKSI">Azalt (−)</option>
               </Select>
             </Field>
-            <Field label={`Miktar (${equipment.unit})`} error={errors.quantity?.message}>
-              <Input inputMode="numeric" autoComplete="off" {...register('quantity')} />
-            </Field>
+            {/* UI-6 / F1: the shared quantity input. */}
+            <Controller
+              control={control}
+              name="quantity"
+              render={({ field }) => (
+                <NumberField
+                  label={`Miktar (${equipment.unit})`}
+                  ariaLabel={`Miktar (${equipment.unit})`}
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={errors.quantity?.message}
+                  min={1}
+                  clampOnBlur={false}
+                />
+              )}
+            />
           </div>
         ) : (
-          <Field label={`Miktar (${equipment.unit})`} error={errors.quantity?.message}>
-            <Input inputMode="numeric" autoComplete="off" {...register('quantity')} />
-          </Field>
+          <Controller
+            control={control}
+            name="quantity"
+            render={({ field }) => (
+              <NumberField
+                label={`Miktar (${equipment.unit})`}
+                ariaLabel={`Miktar (${equipment.unit})`}
+                value={field.value}
+                onChange={field.onChange}
+                error={errors.quantity?.message}
+                min={1}
+                clampOnBlur={false}
+              />
+            )}
+          />
         )}
 
         <Field

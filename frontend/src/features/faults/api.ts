@@ -25,6 +25,8 @@ export interface Fault {
   resolved_at: string | null
   resolution_note: string | null
   scrap_requested_at: string | null
+  /** UI-6 / F2: the scrap requests of this fault (every role sees the history). */
+  scrap_requests?: ScrapRequest[]
 }
 
 export interface FaultFilters {
@@ -52,6 +54,9 @@ export interface ScrapRequest {
   decided_by: number | null
   decided_at: string | null
   decision_note: string | null
+  /** UI-6 / F2: the names in the history of the fault detail. */
+  requested_by_name?: string | null
+  decided_by_name?: string | null
 }
 
 export interface UnusableEquipment {
@@ -67,20 +72,6 @@ export interface UnusableEquipment {
   reason: 'arizali' | 'hurdaya_ayrilmis' | 'pasif'
   fault_ids: number[]
   reported_at: string | null
-}
-
-export interface ScrapRequest {
-  request_id: number
-  fault_id: number
-  equipment_id: number
-  quantity: number
-  reason: string
-  requested_by: number
-  requested_at: string
-  status: 'BEKLIYOR' | 'ONAYLANDI' | 'REDDEDILDI'
-  decided_by: number | null
-  decided_at: string | null
-  decision_note: string | null
 }
 
 /** The statuses a user moves a fault to (FR-34); Hurda only comes with the scrap approval. */

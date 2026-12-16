@@ -4,6 +4,8 @@
  * Only Teknik Personel moves a fault, one step at a time: İncelemeye Al → Onarıma Al →
  * Çözüldü Olarak Kapat. Çözüldü and Hurda are final. Other roles see the detail only.
  * [F6] #22: closing an equipment fault returns its units to usable stock (the toast says so).
+ * UI-6 / F2: the scrap request history is shown to every role.
+ * UI-6 / F6: the status order line shows where the fault is.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -19,6 +21,7 @@ import {
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Field, Textarea } from '../../shared/ui/Field'
+import { NumberField } from '../../shared/ui/NumberField'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
 import { ErrorState, Skeleton } from '../../shared/ui/States'
@@ -26,6 +29,24 @@ import { useToast } from '../../shared/ui/toast-context'
 import { facilityKeys } from '../facilities/api'
 import { NEXT_STEP, faultKeys, faultTargetName, faultsApi, type Fault } from './api'
 import styles from './Faults.module.css'
+
+/** UI-6 / F6: the status order, with the label of each step. */
+const STATUS_ORDER: { status: 'ACIK' | 'INCELEMEDE' | 'ONARIMDA' | 'COZULDU'; label: string }[] = [
+  { status: 'ACIK', label: 'Açık' },
+  { status: 'INCELEMEDE', label: 'İncelemede' },
+  { status: 'ONARIMDA', label: 'Onarımda' },
+  { status: 'COZULDU', label: 'Çözüldü' },
+]
+
+/** The status labels of a scrap request (UI-6 / F2). */
+const SCRAP_STATUS_LABELS: Record<
+  string,
+  { label: string; tone: 'warning' | 'success' | 'neutral' }
+> = {
+  BEKLIYOR: { label: 'Bekliyor', tone: 'warning' },
+  ONAYLANDI: { label: 'Onaylandı', tone: 'success' },
+  REDDEDILDI: { label: 'Reddedildi', tone: 'neutral' },
+}
 
 export interface FaultDetailModalProps {
   faultId: number
@@ -38,8 +59,10 @@ export function FaultDetailModal({ faultId, onClose }: FaultDetailModalProps) {
   const queryClient = useQueryClient()
   const [note, setNote] = useState('')
   const [scrapReason, setScrapReason] = useState('')
-  const [scrapQuantity, setScrapQuantity] = useState(1)
+  // UI-6 / F1: the quantity is a string while typing.
+  const [scrapQuantity, setScrapQuantity] = useState('1')
   const [failure, setFailure] = useState<ApiError | null>(null)
+  const [scrapFailure, setScrapFailure] = useState<ApiError | null>(null)
 
   const fault = useQuery({
     queryKey: faultKeys.detail(faultId),
@@ -71,12 +94,22 @@ export function FaultDetailModal({ faultId, onClose }: FaultDetailModalProps) {
       ),
   })
   const scrapRequest = useMutation({
-    mutationFn: () => faultsApi.requestScrap(faultId, scrapQuantity, scrapReason.trim()),
+    mutationFn: () =>
+      faultsApi.requestScrap(faultId, Number.parseInt(scrapQuantity, 10) || 1, scrapReason.trim()),
     onSuccess: () => {
       toast.show('Hurda talebi oluşturuldu.')
       setScrapReason('')
+      setScrapFailure(null)
+      // UI-6 / F2: the fault detail and the list show the new request at once.
+      void queryClient.invalidateQueries({ queryKey: faultKeys.detail(faultId) })
       void queryClient.invalidateQueries({ queryKey: faultKeys.all })
     },
+    onError: (error) =>
+      setScrapFailure(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'UNKNOWN', message: 'Beklenmeyen bir hata oluştu.' }),
+      ),
   })
 
   return (
@@ -97,7 +130,8 @@ export function FaultDetailModal({ faultId, onClose }: FaultDetailModalProps) {
           {hasRole('TEKNIK_PERSONEL') &&
           fault.data?.target === 'EKIPMAN' &&
           fault.data.status !== 'COZULDU' &&
-          fault.data.status !== 'HURDA' ? (
+          fault.data.status !== 'HURDA' &&
+          !fault.data.scrap_requests?.some((request) => request.status === 'BEKLIYOR') ? (
             <Button
               variant="secondary"
               onClick={() => scrapRequest.mutate()}
@@ -122,26 +156,36 @@ export function FaultDetailModal({ faultId, onClose }: FaultDetailModalProps) {
               {failure.message}
             </InlineAlert>
           ) : null}
+          {/* UI-6 / F6: the status order with the current step highlighted. */}
+          <StatusOrder status={fault.data.status} />
           <FaultFacts fault={fault.data} />
           {canMove ? (
             <Field label="Not" hint="İsteğe bağlı; denetim kaydına yazılır.">
               <Textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
             </Field>
           ) : null}
+          {scrapFailure ? (
+            <InlineAlert
+              tone="danger"
+              title="Hurda talebi oluşturulamadı."
+              rule={scrapFailure.rule}
+            >
+              {scrapFailure.message}
+            </InlineAlert>
+          ) : null}
           {hasRole('TEKNIK_PERSONEL') &&
           fault.data.target === 'EKIPMAN' &&
           fault.data.status !== 'COZULDU' &&
           fault.data.status !== 'HURDA' ? (
             <>
-              <Field label="Hurda miktarı">
-                <input
-                  type="number"
-                  min={1}
-                  max={fault.data.affected_qty ?? 1}
-                  value={scrapQuantity}
-                  onChange={(event) => setScrapQuantity(Number(event.target.value))}
-                />
-              </Field>
+              <NumberField
+                label="Hurda miktarı"
+                ariaLabel="Hurda miktarı"
+                value={scrapQuantity}
+                onChange={setScrapQuantity}
+                min={1}
+                max={fault.data.affected_qty ?? undefined}
+              />
               <Field label="Hurda gerekçesi">
                 <Textarea
                   value={scrapReason}
@@ -150,9 +194,78 @@ export function FaultDetailModal({ faultId, onClose }: FaultDetailModalProps) {
               </Field>
             </>
           ) : null}
+          {/* UI-6 / F2: the scrap request history, for every role. */}
+          <ScrapHistory fault={fault.data} />
         </div>
       ) : null}
     </Modal>
+  )
+}
+
+/** UI-6 / F6: "Durum sırası: Açık → İncelemede → Onarımda → Çözüldü", the current step marked. */
+function StatusOrder({ status }: { status: string }) {
+  const currentIndex = STATUS_ORDER.findIndex((step) => step.status === status)
+  return (
+    <p className={styles.statusOrder} aria-label="Durum sırası">
+      <span className={styles.statusOrderLabel}>Durum sırası:</span>
+      {STATUS_ORDER.map((step, index) => {
+        const isCurrent = step.status === status
+        const isDone = currentIndex >= 0 && index < currentIndex
+        return (
+          <span
+            key={step.status}
+            className={[
+              styles.statusOrderStep,
+              isCurrent ? styles.statusOrderCurrent : '',
+              isDone ? styles.statusOrderDone : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            aria-current={isCurrent ? 'step' : undefined}
+          >
+            {step.label}
+            {index < STATUS_ORDER.length - 1 ? ' →' : ''}
+          </span>
+        )
+      })}
+    </p>
+  )
+}
+
+/** UI-6 / F2: the scrap requests of the fault with their decision. */
+function ScrapHistory({ fault }: { fault: Fault }) {
+  const requests = fault.scrap_requests ?? []
+  if (requests.length === 0) return null
+  return (
+    <div className={styles.scrapHistory} aria-label="Hurda talebi geçmişi">
+      <h3 className={styles.scrapHistoryTitle}>Hurda talebi geçmişi</h3>
+      <ul className={styles.scrapHistoryList}>
+        {requests.map((request) => {
+          const status = SCRAP_STATUS_LABELS[request.status] ?? {
+            label: request.status,
+            tone: 'neutral' as const,
+          }
+          return (
+            <li key={request.request_id} className={styles.scrapHistoryItem}>
+              <span className={styles.scrapHistoryQty}>{formatNumber(request.quantity)} adet</span>
+              <Badge tone={status.tone}>{status.label}</Badge>
+              <span className={styles.scrapHistoryReason}>{request.reason}</span>
+              <span className={styles.scrapHistoryMeta}>
+                {request.requested_by_name ?? '—'} · {formatDateTime(request.requested_at)}
+              </span>
+              {request.decided_at ? (
+                <span className={styles.scrapHistoryMeta}>
+                  Karar: {request.decided_by_name ?? '—'} · {formatDateTime(request.decided_at)}
+                </span>
+              ) : null}
+              {request.decision_note ? (
+                <span className={styles.scrapHistoryMeta}>Not: {request.decision_note}</span>
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }
 

@@ -104,6 +104,23 @@ export function PlanList({
     },
     { key: 'next', header: 'Sonraki bakım', render: (plan) => formatDate(plan.next_date) },
     {
+      key: 'remaining',
+      header: 'Kalan',
+      align: 'num',
+      render: (plan) => {
+        const [year, month, day] = plan.next_date.split('-').map(Number)
+        const next = Date.UTC(year, month - 1, day)
+        const today = new Date()
+        const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+        const days = Math.ceil((next - todayUtc) / 86_400_000)
+        return plan.is_active
+          ? days < 0
+            ? `${formatNumber(Math.abs(days))} gün gecikti`
+            : `${formatNumber(days)} gün`
+          : '—'
+      },
+    },
+    {
       key: 'state',
       header: 'Durum',
       render: (plan) =>
@@ -130,7 +147,7 @@ export function PlanList({
                   aria-label={`${what}: bakım kaydet`}
                   onClick={() => setRecordTarget(plan)}
                 >
-                  Kaydet
+                  Bakım Kaydı Ekle
                 </Button>
                 <IconButton
                   label={`${what}: periyodu değiştir`}
@@ -196,6 +213,10 @@ export function PlanList({
 
   return (
     <>
+      <p className={styles.planInfo}>
+        Kalan gün, planlanan sonraki bakım tarihine göre hesaplanır. Teknik Personel bakım planı
+        satırından doğrudan bakım kaydı ekleyebilir.
+      </p>
       {body}
       {periodTarget ? (
         <PlanPeriodModal

@@ -10,12 +10,13 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useForm, useWatch, Controller } from 'react-hook-form'
 import { ApiError } from '../../shared/api/client'
 import { formatDate } from '../../shared/format'
 import { maintenanceTypeLabel } from '../../shared/labels/tr'
 import { Button } from '../../shared/ui/Button'
 import { DateInput, Field, Input, Select, Textarea } from '../../shared/ui/Field'
+import { NumberField } from '../../shared/ui/NumberField'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
 import { useToast } from '../../shared/ui/toast-context'
@@ -313,9 +314,23 @@ export function MaintenanceRecordModal({ facility, plan, onClose }: MaintenanceR
           <Input autoComplete="off" {...register('materials_used')} />
         </Field>
 
-        <Field label="Süre (dakika)" error={errors.duration_min?.message} hint="İsteğe bağlı.">
-          <Input inputMode="numeric" autoComplete="off" {...register('duration_min')} />
-        </Field>
+        {/* UI-6 / F1: the shared quantity input. */}
+        <Controller
+          control={control}
+          name="duration_min"
+          render={({ field }) => (
+            <NumberField
+              label="Süre (dakika)"
+              ariaLabel="Süre (dakika)"
+              value={field.value}
+              onChange={field.onChange}
+              error={errors.duration_min?.message}
+              hint="İsteğe bağlı."
+              min={0}
+              clampOnBlur={false}
+            />
+          )}
+        />
 
         <Field label="Notlar" error={errors.notes?.message} hint="İsteğe bağlı.">
           <Textarea rows={3} {...register('notes')} />

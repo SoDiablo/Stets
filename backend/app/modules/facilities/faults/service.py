@@ -71,6 +71,10 @@ QTY_ONLY_FOR_EQUIPMENT = "Saha arızasında etkilenen miktar girilmez."
 SCRAPPED_IS_FINAL = "Hurdaya ayrılmış arıza kaydının durumu değiştirilemez."
 RESOLVED_IS_FINAL = "Çözülmüş arıza kaydı kapanmıştır; durumu değiştirilemez."
 WRONG_STEP = "Arıza {current} durumundan {wanted} durumuna geçemez. Sıradaki adım: {next}."
+# UI-6 / F2: only one pending scrap request per fault.
+PENDING_SCRAP_EXISTS = "Bu arıza için bekleyen bir hurda talebi var."
+# UI-6 / F2: the request cannot exceed the faulty quantity the fault still covers.
+SCRAP_OVER_FAULTY = "Hurda miktarı arızanın kapsadığı miktardan fazla olamaz."
 
 
 def _inventory() -> Any:
@@ -234,7 +238,42 @@ def _out(session: Session, fault: FaultReport) -> dict[str, Any]:
 
 
 def get_fault(session: Session, fault_id: int) -> dict[str, Any]:
-    return _out(session, _fault_or_404(session, fault_id))
+    fault = _fault_or_404(session, fault_id)
+    result = _out(session, fault)
+    # UI-6 / F2: the fault detail shows the scrap request history to every role.
+    result["scrap_requests"] = [
+        _scrap_request_out(request, requester_name)
+        for request, requester_name in repository.fault_scrap_requests(session, fault_id)
+    ]
+    return result
+
+
+def _scrap_request_out(request: ScrapRequest, requester_name: str) -> dict[str, Any]:
+    return {
+        "request_id": request.request_id,
+        "fault_id": request.fault_id,
+        "equipment_id": request.equipment_id,
+        "quantity": request.quantity,
+        "reason": request.reason,
+        "requested_by": request.requested_by,
+        "requested_at": request.requested_at,
+        "status": request.status.value,
+        "decided_by": request.decided_by,
+        "decided_at": request.decided_at,
+        "decision_note": request.decision_note,
+        "requested_by_name": requester_name,
+    }
+
+
+def _remaining_scrap_qty(session: Session, fault: FaultReport) -> int:
+    """The faulty quantity of the fault that is not covered by a request yet (UI-6 / F2).
+
+    The fault covers `affected_qty` units. Every request that is still waiting or already
+    approved takes a part of it; the rest can still be requested.
+    """
+    covered = fault.affected_qty or 0
+    taken = repository.requested_scrap_qty(session, fault.fault_id)
+    return max(0, covered - taken)
 
 
 def create_scrap_request(session: Session, actor: User, fault_id: int, data) -> ScrapRequest:
@@ -244,6 +283,17 @@ def create_scrap_request(session: Session, actor: User, fault_id: int, data) -> 
     if fault.status in (FaultStatus.COZULDU, FaultStatus.HURDA):
         raise BusinessRuleError(
             "BR-14", "Tamamlanmış veya hurdaya ayrılmış arıza için talep açılamaz.", {}
+        )
+    # UI-6 / F2: one pending request per fault.
+    if repository.pending_scrap_request(session, fault_id) is not None:
+        raise BusinessRuleError("BR-14", PENDING_SCRAP_EXISTS, {})
+    # UI-6 / F2: the request cannot exceed the faulty quantity the fault still covers.
+    remaining = _remaining_scrap_qty(session, fault)
+    if data.quantity > remaining:
+        raise BusinessRuleError(
+            "BR-01",
+            SCRAP_OVER_FAULTY,
+            {"remaining": remaining, "requested": data.quantity},
         )
     request = ScrapRequest(
         fault_id=fault.fault_id,
