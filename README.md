@@ -972,7 +972,7 @@ _Şekil 13 - Git akışı_
 | No  | Toplantı                                                               | Tarih ve saat     | Yöntem      | Sonuç                                                                        |
 | --- | ---------------------------------------------------------------------- | ----------------- | ----------- | ---------------------------------------------------------------------------- |
 | 1   | Başlangıç (kickoff): kapsam, S1–S4 süreçleri, MVP                      | 14.12.2026, 13:45 | Google Meet | CR-1–CR-4 MVP'ye alındı (PR #88–#91)                                         |
-| 2   | Ara demo                                                               | 14.12.2026, HH:MM | Google Meet | Arayüz notları: UI-1 Zimmet, UI-2 Denetim Kayıtları, UI-3 Arıza (PR #97–#99) |
+| 2   | Ara demo                                                               | 14.12.2026, akşam | Google Meet | Arayüz notları: UI-1 Zimmet, UI-2 Denetim Kayıtları, UI-3 Arıza (PR #97–#99) |
 | 3   | Son kabul: kabul formu (39 madde) birlikte dolduruldu, MATRİS onayladı | 15.12.2026, 20:05 | Google Meet | MATRİS onayladı; son arayüz notları UI-6 (Issue #110, PR #111)               |
 
 ### Değişiklik talepleri (CR)
