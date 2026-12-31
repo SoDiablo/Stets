@@ -22,6 +22,16 @@ class RecentAlert(BaseModel):
     created_at: UtcDateTime
 
 
+class RoleCounts(BaseModel):
+    """Proje 3 counts (P3-K5). A count the role may not see is left out of the response."""
+
+    todays_reservations: int | None = None
+    inside_now: int | None = None
+    payment_pending: int | None = None
+    postponed_reservations: int | None = None
+    pending_equipment_requests: int | None = None
+
+
 class DashboardSummary(BaseModel):
     total_products: int | None
     total_quantity: int | None
@@ -31,4 +41,5 @@ class DashboardSummary(BaseModel):
     open_faults: int | None
     upcoming_maintenance: int | None
     overdue_maintenance: int | None
+    role_counts: RoleCounts
     recent_alerts: list[RecentAlert]

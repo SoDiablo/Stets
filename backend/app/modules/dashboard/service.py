@@ -13,22 +13,29 @@ exactly as there):
 - Hilana, app/modules/facilities/stats.py:
   stats(session) -> {open_faults, upcoming_maintenance, overdue_maintenance}
 
+- Proje 3 (P3-K5), one function per count, in ROLE_COUNTS: reservations/stats.py,
+  subscriptions/stats.py and access/stats.py. They return None until their owner fills them. A
+  count is only computed and sent for the roles listed with it.
+
 A provider that is not merged yet is simply missing: its numbers are `None` and the screen says
 "Veri hazırlanıyor". As soon as the owner's function is on `main` it is used — nothing here
 changes. Tests replace the providers with stubs of the same signatures.
 """
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
 
 from app.core.alerts import VISIBLE_ALERT_TYPES
 from app.core.models import RoleName, User
+from app.modules.access import stats as access_stats
 from app.modules.assignments import service as assignments_service
 from app.modules.dashboard import repository
-from app.modules.dashboard.schemas import DashboardSummary, RecentAlert
+from app.modules.dashboard.schemas import DashboardSummary, RecentAlert, RoleCounts
 from app.modules.inventory import service as inventory_service
+from app.modules.reservations import stats as reservations_stats
+from app.modules.subscriptions import stats as subscriptions_stats
 
 try:
     import app.modules.facilities.stats as facilities_stats
@@ -41,6 +48,27 @@ RECENT_ALERTS_LIMIT = 5
 
 StatsProvider = Callable[[Session], Mapping[str, int]]
 AssignedQtyProvider = Callable[..., Mapping[int, int]]
+CountProvider = Callable[[Session], int | None]
+
+# Who works with each Proje 3 count (P3-K5).
+_RECEPTION = frozenset({RoleName.YONETICI, RoleName.TEKNIK_PERSONEL})
+COUNT_ROLES: dict[str, frozenset[RoleName]] = {
+    "todays_reservations": _RECEPTION,
+    "inside_now": _RECEPTION,
+    "payment_pending": _RECEPTION,
+    "postponed_reservations": _RECEPTION,
+    "pending_equipment_requests": frozenset({RoleName.YONETICI, RoleName.DEPO_SORUMLUSU}),
+}
+
+
+def _role_counts() -> dict[str, CountProvider]:
+    return {
+        "todays_reservations": reservations_stats.count_today,
+        "inside_now": access_stats.count_inside,
+        "payment_pending": subscriptions_stats.count_payment_pending,
+        "postponed_reservations": reservations_stats.count_postponed,
+        "pending_equipment_requests": reservations_stats.count_pending_equipment_requests,
+    }
 
 
 @dataclass(frozen=True)
@@ -49,6 +77,7 @@ class Providers:
     assignments_stats: StatsProvider | None
     assigned_qty_by_equipment: AssignedQtyProvider | None
     facilities_stats: StatsProvider | None
+    role_counts: Mapping[str, CountProvider] = field(default_factory=_role_counts)
 
 
 def default_providers() -> Providers:
@@ -92,7 +121,8 @@ def summary(session: Session, user: User, providers: Providers) -> DashboardSumm
         assigned = providers.assigned_qty_by_equipment(session)
         total_quantity = inventory["warehouse_and_faulty_qty"] + sum(assigned.values())
 
-    visible = VISIBLE_ALERT_TYPES[RoleName(user.role.role_name)]
+    role = RoleName(user.role.role_name)
+    visible = VISIBLE_ALERT_TYPES[role]
     alerts = repository.open_alerts(session, visible, RECENT_ALERTS_LIMIT)
 
     return DashboardSummary(
@@ -101,5 +131,12 @@ def summary(session: Session, user: User, providers: Providers) -> DashboardSumm
         low_stock_products=inventory["low_stock_products"],
         **assignments,
         **facilities,
+        role_counts=RoleCounts(
+            **{
+                key: count(session)
+                for key, count in providers.role_counts.items()
+                if role in COUNT_ROLES[key]
+            }
+        ),
         recent_alerts=[RecentAlert.model_validate(alert) for alert in alerts],
     )

@@ -7,6 +7,7 @@ The members' stats() functions are replaced by stubs with exactly the integratio
 
 import inspect
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -16,9 +17,10 @@ from app.core.models import AlertStatus, AlertType, RoleName
 from app.core.time import utc_now
 from app.main import app
 from app.modules.dashboard import service
+from app.modules.dashboard.schemas import RoleCounts
 from app.modules.dashboard.service import Providers
 from tests.clients import ApiClient
-from tests.factories import STAFF_ROLES, make_alert
+from tests.factories import STAFF_ROLES, make_alert, make_member
 
 URL = "/api/v1/dashboard/summary"
 COUNT_FIELDS = (
@@ -163,6 +165,69 @@ def test_every_staff_role_may_open_the_dashboard(role_client: ApiClient, use_pro
 
 def test_anonymous_gets_401(client: ApiClient):
     assert client.get(URL).status_code == 401
+
+
+# --- Proje 3 counts per role (P3-K5) ---------------------------------------------------------
+
+RECEPTION_COUNTS = {
+    "todays_reservations": 9,
+    "inside_now": 4,
+    "payment_pending": 3,
+    "postponed_reservations": 2,
+}
+EQUIPMENT_COUNT = {"pending_equipment_requests": 6}
+
+
+@pytest.mark.parametrize(
+    ("role", "expected"),
+    [
+        (RoleName.YONETICI, RECEPTION_COUNTS | EQUIPMENT_COUNT),
+        (RoleName.TEKNIK_PERSONEL, RECEPTION_COUNTS),
+        (RoleName.DEPO_SORUMLUSU, EQUIPMENT_COUNT),
+    ],
+)
+def test_each_role_gets_only_its_own_counts(role, expected, client_as, use_providers):
+    asked = []
+
+    def provider(key: str, value: int):
+        def count(session: Session) -> int:
+            asked.append(key)
+            return value
+
+        return count
+
+    counts = {k: provider(k, v) for k, v in (RECEPTION_COUNTS | EQUIPMENT_COUNT).items()}
+    use_providers(replace(NO_PROVIDERS, role_counts=counts))
+
+    body = client_as(role).get(URL).json()
+
+    assert body["role_counts"] == expected  # no key at all for a count of another role
+    assert set(asked) == set(expected)  # and it is not even computed
+
+
+def test_an_unfilled_count_is_null_and_zero_stays_zero(depo_client, use_providers):
+    key = "pending_equipment_requests"
+    for value in (None, 0):
+        use_providers(replace(NO_PROVIDERS, role_counts={key: lambda _s, value=value: value}))
+
+        assert depo_client.get(URL).json()["role_counts"] == {key: value}
+
+
+def test_every_real_count_has_roles_and_a_field():
+    counts = service.default_providers().role_counts
+
+    assert set(counts) == set(service.COUNT_ROLES) == set(RoleCounts.model_fields)
+    assert all(parameters(count) == ["session"] for count in counts.values())
+
+
+def test_the_auto_refresh_does_not_extend_the_session(yonetici_client, client_as, db_session):
+    """The page repeats this request every 60 s; an idle user must still be logged out (NFR-05)."""
+    response = yonetici_client.get(URL)
+
+    assert response.status_code == 200
+    assert "set-cookie" not in response.headers
+    assert "set-cookie" in yonetici_client.get("/api/v1/auth/me").headers  # user actions still do
+    assert client_as(user=make_member(db_session)).get(URL).status_code == 403
 
 
 # --- Open alerts per role (D-19, architecture §5) ----------------------------------------------
