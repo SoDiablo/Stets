@@ -94,7 +94,10 @@ FACILITIES: tuple[Facility, ...] = (
     Facility("Ana Saha", "Futbol Sahası", "Doğal Çim", "Kuzey", 22),
     Facility("Yan Saha", "Futbol Sahası", "Sentetik Çim", "Güney", 14),
     Facility("Spor Salonu", "Kapalı Salon", "Parke", "Ana Bina", 30),
+    Facility("Tenis Kortu", "Tenis Kortu", "Sert Zemin", "Doğu", 4),
 )
+# QR entry is on here (P3-K4). The form field arrives with P3-Hi1 (#130).
+QR_FACILITY = "Tenis Kortu"
 
 PLANS: tuple[Plan, ...] = (
     # Due in two days: "Bakım Yaklaşıyor" (FR-30).

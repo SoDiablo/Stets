@@ -88,6 +88,10 @@ export const BellIcon = icon(
   1.8,
 )
 export const LogoutIcon = icon(<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" />)
+export const QrIcon = icon(
+  <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2h-2z" />,
+  1.8,
+)
 export const PlusIcon = icon(<path d="M12 5v14M5 12h14" />)
 export const EditIcon = icon(<path d="M4 20h4L19 9l-4-4L4 16z" />)
 export const EyeIcon = icon(

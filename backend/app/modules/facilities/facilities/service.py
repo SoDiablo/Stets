@@ -19,6 +19,7 @@ Other modules import only this file — never repository.py or models.py.
 from datetime import datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import audit
@@ -260,3 +261,17 @@ def is_closed(session: Session, facility_id: int, starts_at: datetime, ends_at: 
     """True if an active closure range overlaps [starts_at, ends_at) (UTC). Used by P3-H1."""
     # STUB: P3-Hi3 (#132)
     return False
+
+
+def get_facility(session: Session, facility_id: int, *, for_update: bool = False) -> Facility:
+    """One area for the QR gate (P3-K4): name and qr_enabled. 404 when unknown."""
+    return _facility_or_404(session, facility_id, for_update=for_update)
+
+
+def list_qr_areas(session: Session) -> list[Facility]:
+    """Areas where QR entry is on (P3-K4), by name."""
+    return list(
+        session.scalars(
+            select(Facility).where(Facility.qr_enabled.is_(True)).order_by(Facility.name)
+        )
+    )

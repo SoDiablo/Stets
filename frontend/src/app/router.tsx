@@ -1,4 +1,5 @@
 import { createBrowserRouter, Outlet, type RouteObject } from 'react-router'
+import { gatesRoutes, qrScanRoutes, qrShowRoutes } from '../features/access/routes'
 import { assignmentsRoutes } from '../features/assignments/routes'
 import { auditRoutes } from '../features/audit/routes'
 import { LoginPage } from '../features/auth/LoginPage'
@@ -44,11 +45,14 @@ const AREAS: readonly Area[] = [
   { path: 'arizalar', page: 'arizalar', routes: faultsRoutes }, // Hilana
   { path: 'raporlar', page: 'raporlar', routes: reportsRoutes }, // Kusai
   { path: 'uyeler', page: 'uyeler', routes: membersRoutes }, // Kusai
+  { path: 'kapilar', page: 'kapilar', routes: gatesRoutes }, // Kusai
   { path: 'kullanicilar', page: 'kullanicilar', routes: usersRoutes }, // Kusai
   { path: 'denetim', page: 'denetim', routes: auditRoutes }, // Hussam
   { path: 'ayarlar', page: 'ayarlar', routes: settingsRoutes }, // Kusai
   { path: 'randevularim', page: 'randevularim', routes: myReservationsRoutes }, // Kusai
   { path: 'aboneligim', page: 'aboneligim', routes: mySubscriptionRoutes }, // Kusai
+  { path: 'qr-okut', page: 'qrOkut', routes: qrScanRoutes }, // Kusai
+  { path: 'qr-olustur', page: 'qrOlustur', routes: qrShowRoutes }, // Kusai
   { path: 'bildirimlerim', page: 'bildirimlerim', routes: myNotificationsRoutes }, // Kusai
 ]
 

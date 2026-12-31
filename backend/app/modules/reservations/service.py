@@ -1,8 +1,11 @@
 """Reservations — service layer. Owner: Hussam (P3-H1–H4). Other modules import only this file."""
 
+from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy.orm import Session
+
+from app.modules.reservations.models import ReservationStatus as ReservationStatus  # re-export
 
 
 def is_slot_free(
@@ -15,3 +18,24 @@ def is_slot_free(
     """
     # STUB: P3-H1 (#121)
     return True
+
+
+@dataclass(frozen=True)
+class ReservationSummary:
+    """One reservation as other modules see it. Times are naive UTC, as stored."""
+
+    reservation_id: int
+    facility_id: int
+    facility_name: str
+    starts_at: datetime
+    ends_at: datetime
+    status: ReservationStatus
+
+
+def list_for_user(session: Session, member_user_id: int) -> list[ReservationSummary]:
+    """Every reservation of the member (any status), earliest first.
+
+    Used by the staff access QR (P3-K4) and the member's own screens (P3-K2).
+    """
+    # STUB: P3-H1 (#121)
+    return []

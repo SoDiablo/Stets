@@ -22,6 +22,7 @@ from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging_config import configure_logging
 from app.core.security import SessionRefreshMiddleware
+from app.modules.access.router import router as access_router
 from app.modules.assignments import jobs as assignment_jobs
 from app.modules.assignments.router import router as assignments_router
 from app.modules.audit.router import router as audit_router
@@ -52,6 +53,7 @@ MODULE_ROUTERS = (
     reports_router,  # Kusai
     audit_router,  # Hussam — FR-42
     notifications_router,  # Kusai — P3-K3
+    access_router,  # Kusai — P3-K4
 )
 
 # Every module with scheduled jobs (architecture §4.7). Their register_jobs() adds the jobs.
