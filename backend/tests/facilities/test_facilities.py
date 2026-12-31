@@ -32,6 +32,7 @@ URL = "/api/v1/facilities"
 NEW_FIELD = {
     "name": "Ana Saha",
     "facility_type": "Futbol Sahası",
+    "area_type": "HALI_SAHA",
     "surface_type": "Doğal Çim",
     "location": "Kuzey Blok",
     "capacity": 22,
@@ -85,7 +86,13 @@ def test_at_fr_23_yonetici_creates_a_facility_with_all_fields(
 
 def test_optional_fields_may_be_left_out_and_text_is_tidied(yonetici_client: ApiClient):
     response = yonetici_client.post(
-        URL, json={"name": "  Spor   Salonu ", "facility_type": "Kapalı Salon", "location": "  "}
+        URL,
+        json={
+            "name": "  Spor   Salonu ",
+            "facility_type": "Kapalı Salon",
+            "area_type": "BASKETBOL",
+            "location": "  ",
+        },
     )
 
     assert response.status_code == 201

@@ -8,7 +8,7 @@ Every endpoint declares require_roles(...) or staff_user (system-architecture §
 No DELETE: facilities are closed with the status KAPALI (team policy P-04).
 """
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
@@ -18,7 +18,7 @@ from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, page_params
 from app.core.rbac import require_roles, staff_user
 from app.modules.facilities.facilities import service
-from app.modules.facilities.facilities.models import Facility, FacilityStatus
+from app.modules.facilities.facilities.models import AreaType, Facility, FacilityStatus
 from app.modules.facilities.facilities.schemas import (
     FacilityCreate,
     FacilityDetailOut,
@@ -41,7 +41,8 @@ status_changers = require_roles(RoleName.YONETICI, RoleName.TEKNIK_PERSONEL)
     response_model=Page[FacilityOut],
     summary="Sahaları listele",
     description=(
-        "Saha ve tesisleri arama (`q`, saha adında), duruma ve türe göre filtreyle listeler "
+        "Saha ve tesisleri arama (`q`, saha adında), duruma, türe, alan türüne (`area_type`) ve "
+        "alan grubuna (`area_group`: SPOR / DESTEK) göre filtreyle listeler "
         "(FR-24). `available_only=true` yalnız Kullanıma Açık sahaları döndürür (FR-26). "
         "Sıralama: `name`, `facility_type`, `status`, `capacity` (azalan için başına `-`)."
     ),
@@ -51,6 +52,10 @@ def list_facilities(
     q: str | None = Query(None, max_length=120, description="Saha adında ara."),
     status_filter: FacilityStatus | None = Query(None, alias="status", description="Durum kodu."),
     facility_type: str | None = Query(None, max_length=60, description="Saha türü."),
+    area_type: AreaType | None = Query(None, description="Alan türü kodu (P3-Hi1)."),
+    area_group: Literal["SPOR", "DESTEK"] | None = Query(
+        None, description="SPOR: spor alanları, DESTEK: soyunma odası, duş, ortak alan."
+    ),
     available_only: bool = Query(False, description="true: yalnız Kullanıma Açık sahalar."),
     sort: str | None = Query(None, description="Sıralama alanı, ör. `name`, `-capacity`."),
     page: PageParams = Depends(page_params),
@@ -63,6 +68,8 @@ def list_facilities(
         q=q,
         status=status_filter,
         facility_type=facility_type,
+        area_type=area_type,
+        area_group=area_group,
         available_only=available_only,
         sort=sort,
     )
@@ -75,6 +82,8 @@ def list_facilities(
     summary="Saha oluştur",
     description=(
         "Yeni saha veya tesis tanımlar: ad, tür, zemin tipi, konum, kapasite (FR-23). "
+        "Alan türü (`area_type`) zorunludur; soyunma odası, duş ve ortak alan bir spor alanına "
+        "(`parent_facility_id`) bağlanır (P3-Hi1). `qr_enabled`: QR/turnike girişi açık. "
         "Yalnız Yönetici (BR-17). Yeni saha Kullanıma Açık durumda başlar. Aynı ad varsa "
         "409 CONFLICT; kapasite 0 veya negatifse 400."
     ),
