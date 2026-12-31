@@ -588,4 +588,45 @@ describe('UI-6 F3/F4 Zimmet formu ve listesi', () => {
     expect(screen.getByText('Kısmi iade')).toBeInTheDocument()
     expect(screen.queryByText('Kapandı')).not.toBeInTheDocument()
   })
+
+  it('refreshes the available quantity after an assignment and after a return (#138)', async () => {
+    let stock = 5
+    mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
+      'GET /api/v1/assignments': { items: [assignment()], total: 1, page: 1, page_size: 20 },
+      'GET /api/v1/equipment': () => ({
+        items: [{ ...EQUIPMENT[0], stock_qty: stock }],
+        total: 1,
+        page: 1,
+        page_size: 100,
+      }),
+      'POST /api/v1/assignments': () => {
+        stock -= 1
+        return assignment({ assignment_id: 2, quantity: 1, open_qty: 1 })
+      },
+      'POST /api/v1/assignments/1/returns': () => {
+        stock += 2
+        return {}
+      },
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    await userEvent.click(screen.getByRole('tab', { name: 'Aktif Zimmetler' }))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Kişi seçin' }), '1')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ekipman seçin' }), '1')
+    expect(screen.getByText('Kullanılabilir: 5')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Zimmet Ver' }))
+    expect(await screen.findByText('Kullanılabilir: 4')).toBeInTheDocument()
+    expect(screen.getByText('En fazla: 4')).toBeInTheDocument()
+    expect(
+      screen.getByRole('option', { name: 'Futbol Topu · Kullanılabilir: 4' }),
+    ).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'İade Al' }))
+    await userEvent.click(screen.getByRole('button', { name: 'İadeyi Kaydet' }))
+    expect(await screen.findByText('Kullanılabilir: 6')).toBeInTheDocument()
+  })
 })
