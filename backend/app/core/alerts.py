@@ -32,6 +32,8 @@ VISIBLE_ALERT_TYPES: dict[RoleName, frozenset[AlertType]] = {
     RoleName.YONETICI: frozenset(AlertType),
     RoleName.DEPO_SORUMLUSU: frozenset({AlertType.DUSUK_STOK, AlertType.IADE_GECIKTI}),
     RoleName.TEKNIK_PERSONEL: frozenset({AlertType.BAKIM_YAKLASIYOR, AlertType.BAKIM_GECIKTI}),
+    # Members get per-user notifications (P3-K3), never the staff alerts.
+    RoleName.UYE: frozenset(),
 }
 
 IDENTIFYING_TARGET: dict[AlertType, str] = {

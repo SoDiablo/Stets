@@ -28,8 +28,20 @@ EXPECTED_TABLES = {
     "password_reset_tokens",
     "assignment_exceptions",
     "scrap_requests",
+    # Proje 3 (0004, P3-F0)
+    "facility_closures",
+    "reservations",
+    "reservation_equipment_requests",
+    "area_equipment_limits",
+    "subscriptions",
+    "credit_movements",
+    "access_points",
+    "access_passes",
+    "access_logs",
+    "notifications",
 }
-EXPECTED_ROLES = {"YONETICI", "DEPO_SORUMLUSU", "TEKNIK_PERSONEL"}
+EXPECTED_ROLES = {"YONETICI", "DEPO_SORUMLUSU", "TEKNIK_PERSONEL", "UYE"}
+HEAD = "0004"
 
 
 def table_names(connection: Connection) -> set[str]:
@@ -39,7 +51,7 @@ def table_names(connection: Connection) -> set[str]:
     return set(rows.scalars())
 
 
-def test_models_define_exactly_the_18_schema_tables():
+def test_models_define_exactly_the_schema_tables():
     assert set(Base.metadata.tables) == EXPECTED_TABLES
 
 
@@ -49,7 +61,7 @@ def test_upgrade_creates_all_tables_and_roles(migrated_engine: Engine):
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
         roles = set(connection.execute(text("SELECT role_name FROM roles")).scalars())
 
-        assert version == "0003"
+        assert version == HEAD
     assert roles == EXPECTED_ROLES
 
 
@@ -71,6 +83,31 @@ def test_downgrade_to_base_and_upgrade_again(migrated_engine: Engine):
     assert tables_after_downgrade == {"alembic_version"}
     assert versions_after_downgrade == 0
     assert tables_after_upgrade == EXPECTED_TABLES | {"alembic_version"}
+    assert roles == EXPECTED_ROLES
+
+
+def test_0004_down_and_up_keeps_proje2_data_and_maps_area_types(migrated_engine: Engine):
+    """P3-F0: 0003 data survives 0004 down/up; old facility_type text becomes area_type."""
+    with migrated_engine.begin() as connection:
+        command.downgrade(alembic_config(connection), "0003")
+        for name, kind in [("M1", "Futbol Sahası"), ("M2", "Kapalı Salon"), ("M3", "Tenis Kortu")]:
+            connection.execute(
+                text("INSERT INTO facilities (name, facility_type) VALUES (:n, :k)"),
+                {"n": name, "k": kind},
+            )
+        command.upgrade(alembic_config(connection), "head")
+    with migrated_engine.connect() as connection:
+        area_types = dict(
+            connection.execute(
+                text("SELECT name, area_type FROM facilities WHERE name LIKE 'M_'")
+            ).all()
+        )
+        roles = set(connection.execute(text("SELECT role_name FROM roles")).scalars())
+    # The database is shared by the whole session; DDL cannot be rolled back, so clean up.
+    with migrated_engine.begin() as connection:
+        connection.execute(text("DELETE FROM facilities WHERE name IN ('M1', 'M2', 'M3')"))
+
+    assert area_types == {"M1": "HALI_SAHA", "M2": "BASKETBOL", "M3": "TENIS"}
     assert roles == EXPECTED_ROLES
 
 

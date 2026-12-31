@@ -26,10 +26,12 @@ EMAIL_TAKEN = "Bu e-posta adresi başka bir kullanıcıda kayıtlı."
 OWN_STATUS = "Kendi hesabınızı pasife alamazsınız."
 OWN_ROLE = "Kendi rolünüzü değiştiremezsiniz."
 USER_NOT_FOUND = "Kullanıcı bulunamadı."
+MEMBER_ROLE_NOT_HERE = "Üye hesapları bu ekrandan açılamaz."
 
 
 def list_roles(session: Session) -> list[Role]:
-    return repository.list_roles(session)
+    """Staff roles only: member accounts are opened by the member flow (P3-K1), not here."""
+    return [r for r in repository.list_roles(session) if r.role_name != RoleName.UYE]
 
 
 def list_users(
@@ -54,6 +56,9 @@ def _role_or_400(session: Session, role_id: int) -> Role:
     role = repository.get_role(session, role_id)
     if role is None:
         raise ValidationFailedError({"role_id": "Geçersiz rol."})
+    # Until P3-K1 locks the "any logged-in user" endpoints, no member account may exist.
+    if role.role_name == RoleName.UYE:
+        raise ValidationFailedError({"role_id": MEMBER_ROLE_NOT_HERE})
     return role
 
 

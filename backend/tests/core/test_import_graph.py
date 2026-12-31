@@ -8,8 +8,16 @@ Rules checked for every file under `backend/app/core/` and `backend/app/modules/
 | inventory (Lina) | core |
 | facilities (Hilana) | core, inventory |
 | assignments (Hussam) | core, inventory, facilities (only `facilities.faults.service`) |
-| dashboard, reports (Kusai) | core, inventory, assignments, facilities |
+| dashboard, reports (Kusai) | core, inventory, assignments, facilities, reservations, |
+| | subscriptions, access |
 | auth, users, alerts, audit (Kusai) | core |
+| notifications (Kusai, P3) | core |
+| subscriptions (Lina, P3) | core, notifications |
+| reservations (Hussam, P3) | core, inventory, facilities, assignments, subscriptions, |
+| | notifications |
+| access (Kusai, P3) | core, facilities, reservations, subscriptions, notifications |
+
+facilities may also call notifications (P3-Hi3/Hi4).
 
 and:
 - Another package is used only through its public files: `service` (anyone allowed) and
@@ -37,10 +45,30 @@ READ_LAYER = ("dashboard", "reports")
 ALLOWED: dict[str, frozenset[str]] = {
     "core": frozenset(),
     "inventory": frozenset({"core"}),
-    "facilities": frozenset({"core", "inventory"}),
+    "facilities": frozenset({"core", "inventory", "notifications"}),
     "assignments": frozenset({"core", "inventory", "facilities"}),
-    **{name: frozenset({"core", "inventory", "assignments", "facilities"}) for name in READ_LAYER},
+    **{
+        name: frozenset(
+            {
+                "core",
+                "inventory",
+                "assignments",
+                "facilities",
+                "reservations",
+                "subscriptions",
+                "access",
+            }
+        )
+        for name in READ_LAYER
+    },
     **{name: frozenset({"core"}) for name in KUSAI_SERVICE_PACKAGES},
+    # Proje 3 (P3-F0). Lower layers never import higher ones, so the graph stays acyclic.
+    "notifications": frozenset({"core"}),
+    "subscriptions": frozenset({"core", "notifications"}),
+    "reservations": frozenset(
+        {"core", "inventory", "facilities", "assignments", "subscriptions", "notifications"}
+    ),
+    "access": frozenset({"core", "facilities", "reservations", "subscriptions", "notifications"}),
 }
 # Narrower than the package rule: assignments may call exactly this facilities file.
 ONLY_THESE_TARGETS: dict[tuple[str, str], frozenset[str]] = {

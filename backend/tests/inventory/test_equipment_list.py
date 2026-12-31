@@ -8,10 +8,9 @@ api-contracts §1.
 
 import pytest
 
-from app.core.models import RoleName
 from app.modules.inventory.models import EquipmentStatus
 from tests.clients import ApiClient
-from tests.factories import make_category, make_equipment
+from tests.factories import STAFF_ROLES, make_category, make_equipment
 
 URL = "/api/v1/equipment"
 
@@ -208,7 +207,7 @@ def test_invalid_list_parameters_are_400(depo_client: ApiClient, params, field):
 # --- Roles and the consumers of this endpoint ---------------------------------------------------
 
 
-@pytest.mark.parametrize("role_client", list(RoleName), indirect=True)
+@pytest.mark.parametrize("role_client", STAFF_ROLES, indirect=True)
 def test_every_role_can_search_the_list(role_client: ApiClient, db_session):
     category = make_category(db_session)
     make_equipment(db_session, category, name="Şort L6 Rol")
