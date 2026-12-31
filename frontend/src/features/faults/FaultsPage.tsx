@@ -4,8 +4,9 @@
  *
  * Left: "Arıza Bildirimi Oluştur" (every role). Right: "Arıza Listesi" (Tarih, Ekipman / Saha,
  * Durum, Öncelik) with a status filter; "Detay" opens the fault with the next step for
- * Teknik Personel. Below: "Kullanılamaz Ekipmanlar" and, for the Yönetici, "Hurda Talepleri"
- * (UI-3: UnusableEquipmentCard, ScrapRequestsCard).
+ * Teknik Personel. Below: "Kullanılamaz Ekipmanlar" and "Hurda Talepleri" (UI-3:
+ * UnusableEquipmentCard, ScrapRequestsCard) - the Depo Sorumlusu decides scrap requests (P3-L4,
+ * #128); the Yönetici sees them read-only.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -177,7 +178,9 @@ export function FaultsPage() {
           </Card>
         </div>
         <UnusableEquipmentCard onOpenFault={setOpenFault} />
-        {hasRole('YONETICI') ? <ScrapRequestsCard onOpenFault={setOpenFault} /> : null}
+        {hasRole('DEPO_SORUMLUSU', 'YONETICI') ? (
+          <ScrapRequestsCard onOpenFault={setOpenFault} canDecide={hasRole('DEPO_SORUMLUSU')} />
+        ) : null}
       </div>
 
       {openFault !== null ? (

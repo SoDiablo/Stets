@@ -32,8 +32,12 @@ from app.modules.facilities.faults.schemas import (
 
 router = APIRouter(prefix="/faults", tags=["Arıza Takibi"])
 
-# FR-34: Teknik Personel inspects and repairs faults (HURDA approval is the Yönetici's, BR-17).
+# FR-34: Teknik Personel inspects and repairs faults and asks for scraps.
 teknik = require_roles(RoleName.TEKNIK_PERSONEL)
+# P3-L4 (#128, SRS v2.0): the Depo Sorumlusu approves or rejects scrap requests (no longer the
+# Yönetici). The Yönetici keeps read access to the request list.
+scrap_deciders = require_roles(RoleName.DEPO_SORUMLUSU)
+scrap_readers = require_roles(RoleName.DEPO_SORUMLUSU, RoleName.YONETICI)
 
 
 @router.get(
@@ -119,6 +123,12 @@ def report_fault(
     "/{fault_id}/scrap-requests",
     response_model=ScrapRequestOut,
     status_code=status.HTTP_201_CREATED,
+    summary="Hurda talebi gönder",
+    description=(
+        "Onarılamayan ekipman arızası için hurda talebi açar: miktar ve gerekçe (FR-36). "
+        "Arıza başına tek bekleyen talep olabilir; miktar arızanın kapsadığı arızalı miktarı "
+        "aşamaz (409). Yalnız Teknik Personel."
+    ),
     responses={401: {}, 403: {}, 404: {}, 409: {}},
 )
 def request_scrap(
@@ -126,48 +136,66 @@ def request_scrap(
     body: ScrapRequestCreate,
     user: User = Depends(teknik),
     session: Session = Depends(get_db),
-) -> ScrapRequestOut:
+) -> dict[str, Any]:
     return service.create_scrap_request(session, user, fault_id, body)
 
 
 @router.get(
     "/scrap-requests",
     response_model=list[ScrapRequestOut],
+    summary="Hurda taleplerini listele",
+    description=(
+        "Hurda talepleri, en yenisi önce; talep eden ve karar veren kullanıcının adıyla. "
+        "`status` ile süzülür (BEKLIYOR, ONAYLANDI, REDDEDILDI). Depo Sorumlusu ve Yönetici "
+        "(Yönetici yalnız görüntüler)."
+    ),
     responses={401: {}, 403: {}},
 )
 def list_scrap_requests(
     status_filter: str | None = Query(None, alias="status"),
-    _user: User = Depends(require_roles(RoleName.YONETICI)),
+    _user: User = Depends(scrap_readers),
     session: Session = Depends(get_db),
-) -> list[ScrapRequestOut]:
+) -> list[dict[str, Any]]:
     return service.list_scrap_requests(session, status_filter)
 
 
 @router.post(
     "/scrap-requests/{request_id}/approve",
     response_model=ScrapRequestOut,
+    summary="Hurda talebini onayla",
+    description=(
+        "Bekleyen hurda talebini onaylar: miktar arızalı stoktan kalıcı düşer, arıza Hurda olur "
+        "ve bir daha açılamaz (FR-36, BR-14); denetim kaydı yazılır. Yalnız Depo Sorumlusu "
+        "(SRS v2.0)."
+    ),
     responses={401: {}, 403: {}, 404: {}, 409: {}},
 )
 def approve_scrap(
     request_id: int,
     body: ScrapRequestDecision = ScrapRequestDecision(),
-    user: User = Depends(require_roles(RoleName.YONETICI)),
+    user: User = Depends(scrap_deciders),
     session: Session = Depends(get_db),
-) -> ScrapRequestOut:
+) -> dict[str, Any]:
     return service.decide_scrap_request(session, user, request_id, True, body.note)
 
 
 @router.post(
     "/scrap-requests/{request_id}/reject",
     response_model=ScrapRequestOut,
-    responses={401: {}, 403: {}, 404: {}, 409: {}},
+    summary="Hurda talebini reddet",
+    description=(
+        "Bekleyen hurda talebini gerekçeyle reddeder; stok değişmez, arıza Onarımda kalır ve "
+        "aynı miktar yeniden talep edilebilir. Gerekçe zorunludur (400). Yalnız Depo Sorumlusu "
+        "(SRS v2.0)."
+    ),
+    responses={400: {}, 401: {}, 403: {}, 404: {}, 409: {}},
 )
 def reject_scrap(
     request_id: int,
     body: ScrapRequestDecision = ScrapRequestDecision(),
-    user: User = Depends(require_roles(RoleName.YONETICI)),
+    user: User = Depends(scrap_deciders),
     session: Session = Depends(get_db),
-) -> ScrapRequestOut:
+) -> dict[str, Any]:
     return service.decide_scrap_request(session, user, request_id, False, body.note)
 
 

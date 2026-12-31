@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.models import AuditLog, RoleName
 from app.modules.facilities.faults import service
 from app.modules.facilities.faults.models import FaultReport, FaultSeverity, FaultStatus
-from app.modules.inventory.models import EquipmentStatus
+from app.modules.inventory.models import EquipmentStatus, MovementType, StockMovement
 from tests.clients import ApiClient
 from tests.facilities.inventory_stub import InventoryStub
 from tests.factories import (
@@ -21,6 +21,7 @@ from tests.factories import (
     make_equipment,
     make_facility,
     make_fault_report,
+    make_member,
     make_person,
     make_user,
 )
@@ -622,8 +623,33 @@ def test_only_one_pending_scrap_request_per_fault(teknik_client: ApiClient, db_s
     assert second.json()["error"]["message"] == "Bu arıza için bekleyen bir hurda talebi var."
 
 
+# --- P3-L4 (#128): the Depo Sorumlusu decides scrap requests ---------------------------------
+
+SCRAP_URL = "/api/v1/faults/scrap-requests"
+
+
+def scrap_request(api: ApiClient, fault_id: int, quantity: int = 1) -> dict:
+    response = api.post(
+        f"{URL}/{fault_id}/scrap-requests",
+        json={"quantity": quantity, "reason": "Onarılamıyor"},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def scrap_movements(session: Session, equipment_id: int) -> list[StockMovement]:
+    return list(
+        session.scalars(
+            select(StockMovement).where(
+                StockMovement.equipment_id == equipment_id,
+                StockMovement.movement_type == MovementType.HURDA,
+            )
+        )
+    )
+
+
 def test_a_rejected_request_frees_the_quantity_again(
-    teknik_client: ApiClient, yonetici_client: ApiClient, db_session: Session
+    teknik_client: ApiClient, depo_client: ApiClient, db_session: Session
 ):
     """UI-6 / F2: a rejected request takes nothing, so the units can be requested again."""
     fault = make_fault_report(db_session, status=FaultStatus.ONARIMDA, affected_qty=1)
@@ -631,8 +657,8 @@ def test_a_rejected_request_frees_the_quantity_again(
         f"{URL}/{fault.fault_id}/scrap-requests",
         json={"quantity": 1, "reason": "Onarılamıyor"},
     ).json()
-    rejected = yonetici_client.post(
-        f"/api/v1/faults/scrap-requests/{request['request_id']}/reject",
+    rejected = depo_client.post(
+        f"{SCRAP_URL}/{request['request_id']}/reject",
         json={"note": "Onarım mümkün"},
     )
     assert rejected.status_code == 200, rejected.text
@@ -645,73 +671,240 @@ def test_a_rejected_request_frees_the_quantity_again(
 
 
 def test_the_fault_detail_shows_the_scrap_request_history(
-    teknik_client: ApiClient, db_session: Session
+    teknik_client: ApiClient, depo_client: ApiClient, db_session: Session
 ):
-    """UI-6 / F2: every role sees the scrap requests of the fault with their state."""
+    """UI-6 / F2: every role sees the scrap requests of the fault with their state and the
+    names of the requester and of the user who decided."""
     fault = make_fault_report(db_session, status=FaultStatus.ONARIMDA, affected_qty=1)
-    teknik_client.post(
-        f"{URL}/{fault.fault_id}/scrap-requests",
-        json={"quantity": 1, "reason": "Onarılamıyor"},
-    )
+    request = scrap_request(teknik_client, fault.fault_id)
     detail = teknik_client.get(f"{URL}/{fault.fault_id}").json()
     assert len(detail["scrap_requests"]) == 1
-    request = detail["scrap_requests"][0]
-    assert request["quantity"] == 1
-    assert request["reason"] == "Onarılamıyor"
+    item = detail["scrap_requests"][0]
+    assert item["quantity"] == 1
+    assert item["reason"] == "Onarılamıyor"
+    assert item["status"] == "BEKLIYOR"
+    assert item["requested_by_name"] == teknik_client.user.full_name
+    assert item["decided_by_name"] is None
+
+    depo_client.post(f"{SCRAP_URL}/{request['request_id']}/reject", json={"note": "Onarılabilir"})
+    decided = teknik_client.get(f"{URL}/{fault.fault_id}").json()["scrap_requests"][0]
+    assert decided["decided_by_name"] == depo_client.user.full_name
+
+
+def test_teknik_request_response_names_the_requester(teknik_client: ApiClient, db_session):
+    fault = make_fault_report(db_session, status=FaultStatus.ONARIMDA, affected_qty=1)
+
+    request = scrap_request(teknik_client, fault.fault_id)
+
     assert request["status"] == "BEKLIYOR"
-    assert request["requested_by_name"]
+    assert request["requested_by"] == teknik_client.user.user_id
+    assert request["requested_by_name"] == teknik_client.user.full_name
+    assert request["decided_by_name"] is None
+    assert audit_actions(db_session, fault.fault_id) == ["FAULT_SCRAP_REQUESTED"]
 
 
-def test_yonetici_approves_scrap_and_writes_movement(
-    teknik_client: ApiClient, yonetici_client: ApiClient, db_session: Session
+def test_depo_approves_scrap_and_the_faulty_stock_goes_down(
+    teknik_client: ApiClient, depo_client: ApiClient, db_session: Session
 ):
-    equipment = make_equipment(db_session, stock_qty=0, faulty_qty=1)
+    equipment = make_equipment(db_session, stock_qty=5, faulty_qty=3)
     fault = make_fault_report(
-        db_session, equipment=equipment, status=FaultStatus.ONARIMDA, affected_qty=1
+        db_session, equipment=equipment, status=FaultStatus.ONARIMDA, affected_qty=3
     )
-    request = teknik_client.post(
-        f"{URL}/{fault.fault_id}/scrap-requests",
-        json={"quantity": 1, "reason": "Onarılamıyor"},
-    ).json()
-    approved = yonetici_client.post(
-        f"/api/v1/faults/scrap-requests/{request['request_id']}/approve", json={}
-    )
+    request = scrap_request(teknik_client, fault.fault_id, quantity=2)
+
+    approved = depo_client.post(f"{SCRAP_URL}/{request['request_id']}/approve", json={})
+
     assert approved.status_code == 200, approved.text
+    body = approved.json()
+    assert body["status"] == "ONAYLANDI"
+    assert body["decided_by"] == depo_client.user.user_id
+    assert body["decided_by_name"] == depo_client.user.full_name
+    assert body["requested_by_name"] == teknik_client.user.full_name
     db_session.refresh(fault)
     db_session.refresh(equipment)
     assert fault.status == FaultStatus.HURDA
-    assert equipment.faulty_qty == 0
-    assert db_session.scalar(
+    assert fault.scrap_approved_by == depo_client.user.user_id
+    # Only the faulty quantity drops; the usable stock is not touched (D-04).
+    assert (equipment.stock_qty, equipment.faulty_qty) == (5, 1)
+    movements = scrap_movements(db_session, equipment.equipment_id)
+    assert [(m.quantity, m.fault_id, m.user_id) for m in movements] == [
+        (2, fault.fault_id, depo_client.user.user_id)
+    ]
+    assert audit_actions(db_session, fault.fault_id) == [
+        "FAULT_SCRAP_REQUESTED",
+        "FAULT_SCRAPPED",
+    ]
+    scrapped = db_session.scalar(
         select(AuditLog).where(
             AuditLog.action == "FAULT_SCRAPPED", AuditLog.entity_id == fault.fault_id
         )
     )
+    assert scrapped.user_id == depo_client.user.user_id
 
 
-def test_reject_requires_reason_and_non_managers_cannot_decide(
-    teknik_client: ApiClient,
-    yonetici_client: ApiClient,
-    depo_client: ApiClient,
-    db_session: Session,
+def test_depo_rejects_scrap_with_a_reason_and_nothing_leaves_the_stock(
+    teknik_client: ApiClient, depo_client: ApiClient, db_session: Session
 ):
-    fault = make_fault_report(db_session, status=FaultStatus.ONARIMDA, affected_qty=1)
-    request = teknik_client.post(
-        f"{URL}/{fault.fault_id}/scrap-requests",
-        json={"quantity": 1, "reason": "Onarılamıyor"},
-    ).json()
-    path = f"/api/v1/faults/scrap-requests/{request['request_id']}"
-    assert depo_client.post(f"{path}/approve", json={}).status_code == 403
-    assert teknik_client.post(f"{path}/reject", json={}).status_code == 403
-    assert yonetici_client.post(f"{path}/reject", json={}).status_code == 400
-    rejected = yonetici_client.post(f"{path}/reject", json={"note": "Onarım mümkün"})
+    equipment = make_equipment(db_session, stock_qty=5, faulty_qty=2)
+    fault = make_fault_report(
+        db_session, equipment=equipment, status=FaultStatus.ONARIMDA, affected_qty=2
+    )
+    request = scrap_request(teknik_client, fault.fault_id)
+    path = f"{SCRAP_URL}/{request['request_id']}/reject"
+
+    assert depo_client.post(path, json={}).status_code == 400
+    assert depo_client.post(path, json={"note": "   "}).status_code == 400
+    rejected = depo_client.post(path, json={"note": "Onarım mümkün"})
+
     assert rejected.status_code == 200, rejected.text
+    body = rejected.json()
+    assert (body["status"], body["decision_note"]) == ("REDDEDILDI", "Onarım mümkün")
+    assert body["decided_by_name"] == depo_client.user.full_name
     db_session.refresh(fault)
+    db_session.refresh(equipment)
     assert fault.status == FaultStatus.ONARIMDA
+    assert (equipment.stock_qty, equipment.faulty_qty) == (5, 2)
+    assert scrap_movements(db_session, equipment.equipment_id) == []
+    assert "FAULT_SCRAPPED" not in audit_actions(db_session, fault.fault_id)
+
+
+@pytest.mark.parametrize("decision", ["approve", "reject"])
+@pytest.mark.parametrize("role", [RoleName.YONETICI, RoleName.TEKNIK_PERSONEL, RoleName.UYE])
+def test_only_the_depo_sorumlusu_can_decide(
+    role, decision, client_as, teknik_client: ApiClient, db_session: Session
+):
+    """P3-L4: approving and rejecting is the Depo Sorumlusu's - a direct API call by any other
+    role gets 403 and changes nothing."""
+    equipment = make_equipment(db_session, stock_qty=0, faulty_qty=1)
+    fault = make_fault_report(
+        db_session, equipment=equipment, status=FaultStatus.ONARIMDA, affected_qty=1
+    )
+    request = scrap_request(teknik_client, fault.fault_id)
+    api = client_as(user=make_member(db_session)) if role is RoleName.UYE else client_as(role)
+
+    response = api.post(f"{SCRAP_URL}/{request['request_id']}/{decision}", json={"note": "Not"})
+
+    assert response.status_code == 403, response.text
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+    db_session.refresh(fault)
+    db_session.refresh(equipment)
+    assert fault.status == FaultStatus.ONARIMDA
+    assert equipment.faulty_qty == 1
+    listed = client_as(RoleName.DEPO_SORUMLUSU).get(SCRAP_URL, params={"status": "BEKLIYOR"})
+    assert [item["request_id"] for item in listed.json()] == [request["request_id"]]
+
+
+@pytest.mark.parametrize("role", [RoleName.DEPO_SORUMLUSU, RoleName.UYE])
+def test_only_teknik_personel_creates_scrap_requests(role, client_as, db_session: Session):
+    fault = make_fault_report(db_session, status=FaultStatus.ONARIMDA, affected_qty=1)
+    api = client_as(user=make_member(db_session)) if role is RoleName.UYE else client_as(role)
+
+    response = api.post(
+        f"{URL}/{fault.fault_id}/scrap-requests", json={"quantity": 1, "reason": "Onarılamıyor"}
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize("role", [RoleName.DEPO_SORUMLUSU, RoleName.YONETICI])
+def test_depo_and_yonetici_list_the_requests_with_names(
+    role, client_as, teknik_client: ApiClient, db_session: Session
+):
+    """The Depo Sorumlusu needs the list to decide; the Yönetici keeps read access. The names
+    come with the list, so the screen never needs the Yönetici-only user list."""
+    fault = make_fault_report(db_session, status=FaultStatus.ONARIMDA, affected_qty=1)
+    request = scrap_request(teknik_client, fault.fault_id)
+
+    response = client_as(role).get(SCRAP_URL, params={"status": "BEKLIYOR"})
+
+    assert response.status_code == 200, response.text
+    item = next(row for row in response.json() if row["request_id"] == request["request_id"])
+    assert item["requested_by_name"] == teknik_client.user.full_name
+    assert item["decided_by_name"] is None
+
+
+def test_the_list_filters_by_status(
+    teknik_client: ApiClient, depo_client: ApiClient, db_session: Session
+):
+    waiting = scrap_request(
+        teknik_client,
+        make_fault_report(db_session, status=FaultStatus.ONARIMDA, affected_qty=1).fault_id,
+    )
+    rejected = scrap_request(
+        teknik_client,
+        make_fault_report(db_session, status=FaultStatus.ONARIMDA, affected_qty=1).fault_id,
+    )
+    depo_client.post(f"{SCRAP_URL}/{rejected['request_id']}/reject", json={"note": "Hayır"})
+
+    def ids(status: str) -> set[int]:
+        rows = depo_client.get(SCRAP_URL, params={"status": status}).json()
+        return {row["request_id"] for row in rows}
+
+    assert waiting["request_id"] in ids("BEKLIYOR")
+    assert rejected["request_id"] not in ids("BEKLIYOR")
+    assert rejected["request_id"] in ids("REDDEDILDI")
+
+
+@pytest.mark.parametrize("role", [RoleName.TEKNIK_PERSONEL, RoleName.UYE])
+def test_other_roles_cannot_list_the_requests(role, client_as, db_session: Session):
+    api = client_as(user=make_member(db_session)) if role is RoleName.UYE else client_as(role)
+
+    assert api.get(SCRAP_URL).status_code == 403
+
+
+def test_a_decided_request_cannot_be_decided_again(
+    teknik_client: ApiClient, depo_client: ApiClient, db_session: Session
+):
+    equipment = make_equipment(db_session, stock_qty=0, faulty_qty=2)
+    fault = make_fault_report(
+        db_session, equipment=equipment, status=FaultStatus.ONARIMDA, affected_qty=2
+    )
+    request = scrap_request(teknik_client, fault.fault_id)
+    path = f"{SCRAP_URL}/{request['request_id']}"
+    assert depo_client.post(f"{path}/approve", json={}).status_code == 200
+
+    assert rule(depo_client.post(f"{path}/approve", json={})) == "BR-14"
+    assert rule(depo_client.post(f"{path}/reject", json={"note": "Geç"})) == "BR-14"
+    db_session.refresh(equipment)
+    assert equipment.faulty_qty == 1
+    assert len(scrap_movements(db_session, equipment.equipment_id)) == 1
+
+
+def test_deciding_an_unknown_request_is_404(depo_client: ApiClient):
+    response = depo_client.post(f"{SCRAP_URL}/999999/approve", json={})
+
+    assert response.status_code == 404
+    assert response.json()["error"]["message"] == "Hurda talebi bulunamadı."
+
+
+def test_a_failed_approval_rolls_everything_back(
+    teknik_client: ApiClient, depo_client: ApiClient, db_session: Session
+):
+    """One transaction: when inventory.scrap refuses (not enough faulty stock, BR-01), the
+    request stays waiting, the fault keeps its status and no movement or audit row is left."""
+    equipment = make_equipment(db_session, stock_qty=4, faulty_qty=1)
+    fault = make_fault_report(
+        db_session, equipment=equipment, status=FaultStatus.ONARIMDA, affected_qty=2
+    )
+    request = scrap_request(teknik_client, fault.fault_id, quantity=2)
+
+    response = depo_client.post(f"{SCRAP_URL}/{request['request_id']}/approve", json={})
+
+    assert rule(response) == "BR-01"
+    # In production the request's session is closed without a commit (get_db). The tests share
+    # one session, so end it the same way; anything the service had committed would survive this.
+    db_session.rollback()
+    assert db_session.get(FaultReport, fault.fault_id).status == FaultStatus.ONARIMDA
+    assert (equipment.stock_qty, equipment.faulty_qty) == (4, 1)
+    assert scrap_movements(db_session, equipment.equipment_id) == []
+    assert audit_actions(db_session, fault.fault_id) == ["FAULT_SCRAP_REQUESTED"]
+    listed = depo_client.get(SCRAP_URL, params={"status": "BEKLIYOR"}).json()
+    item = next(row for row in listed if row["request_id"] == request["request_id"])
+    assert (item["status"], item["decided_by"], item["decided_at"]) == ("BEKLIYOR", None, None)
 
 
 def test_scrapped_fault_is_final_and_equipment_cannot_be_assigned(
     teknik_client: ApiClient,
-    yonetici_client: ApiClient,
     depo_client: ApiClient,
     db_session: Session,
 ):
@@ -719,12 +912,17 @@ def test_scrapped_fault_is_final_and_equipment_cannot_be_assigned(
     fault = make_fault_report(
         db_session, equipment=equipment, status=FaultStatus.ONARIMDA, affected_qty=1
     )
-    request = teknik_client.post(
-        f"{URL}/{fault.fault_id}/scrap-requests",
-        json={"quantity": 1, "reason": "Hurda"},
-    ).json()
-    yonetici_client.post(f"/api/v1/faults/scrap-requests/{request['request_id']}/approve", json={})
+    request = scrap_request(teknik_client, fault.fault_id)
+    approved = depo_client.post(f"{SCRAP_URL}/{request['request_id']}/approve", json={})
+    assert approved.status_code == 200, approved.text
+
+    # BR-14: a Hurda fault never moves again, and no new scrap request can be opened for it.
     assert rule(move(teknik_client, fault.fault_id, "ONARIMDA")) == "BR-14"
+    assert rule(move(teknik_client, fault.fault_id, "COZULDU")) == "BR-14"
+    again = teknik_client.post(
+        f"{URL}/{fault.fault_id}/scrap-requests", json={"quantity": 1, "reason": "Tekrar"}
+    )
+    assert rule(again) == "BR-14"
     person = make_person(db_session)
     response = depo_client.post(
         "/api/v1/assignments",

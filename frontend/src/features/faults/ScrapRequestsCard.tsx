@@ -1,7 +1,9 @@
 /**
- * "Hurda Talepleri" card of Arıza Takibi (UI-3), Yönetici only (BR-17). Owner of the screen:
- * Hilana. Waiting scrap requests as a table; Onayla approves, Reddet asks for the reason the
- * backend requires ("Ret gerekçesi zorunludur").
+ * "Hurda Talepleri" card of Arıza Takibi (UI-3). Owner of the screen: Hilana.
+ * Waiting scrap requests as a table. P3-L4 (#128, SRS v2.0): the Depo Sorumlusu decides -
+ * Onayla approves, Reddet asks for the reason the backend requires ("Ret gerekçesi zorunludur").
+ * The Yönetici still sees the list, without the actions. The requester's name comes with each
+ * request, so the card never calls the Yönetici-only user list.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -28,9 +30,11 @@ function failureOf(error: unknown): ApiError {
 
 export interface ScrapRequestsCardProps {
   onOpenFault: (faultId: number) => void
+  /** Depo Sorumlusu: Onayla / Reddet. Without it the list is read-only (Yönetici). */
+  canDecide: boolean
 }
 
-export function ScrapRequestsCard({ onOpenFault }: ScrapRequestsCardProps) {
+export function ScrapRequestsCard({ onOpenFault, canDecide }: ScrapRequestsCardProps) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const [rejecting, setRejecting] = useState<ScrapRequest | null>(null)
@@ -45,12 +49,6 @@ export function ScrapRequestsCard({ onOpenFault }: ScrapRequestsCardProps) {
   const equipmentNames = useQuery({
     queryKey: faultKeys.equipmentNames,
     queryFn: ({ signal }) => faultsApi.equipmentNames(signal),
-    enabled: hasRequests,
-    staleTime: STALE,
-  })
-  const userNames = useQuery({
-    queryKey: faultKeys.userNames,
-    queryFn: ({ signal }) => faultsApi.userNames(signal),
     enabled: hasRequests,
     staleTime: STALE,
   })
@@ -109,8 +107,7 @@ export function ScrapRequestsCard({ onOpenFault }: ScrapRequestsCardProps) {
     {
       key: 'requested_by',
       header: 'Talep eden',
-      render: (request) =>
-        userNames.data?.[request.requested_by] ?? `Kullanıcı #${request.requested_by}`,
+      render: (request) => request.requested_by_name ?? `Kullanıcı #${request.requested_by}`,
     },
     {
       key: 'requested_at',
@@ -119,7 +116,9 @@ export function ScrapRequestsCard({ onOpenFault }: ScrapRequestsCardProps) {
         <span className={styles.nowrap}>{formatDateTime(request.requested_at)}</span>
       ),
     },
-    {
+  ]
+  if (canDecide) {
+    columns.push({
       key: 'actions',
       header: 'İşlem',
       align: 'actions',
@@ -148,8 +147,8 @@ export function ScrapRequestsCard({ onOpenFault }: ScrapRequestsCardProps) {
           </Button>
         </div>
       ),
-    },
-  ]
+    })
+  }
 
   let body
   if (requests.isPending) {
@@ -163,7 +162,9 @@ export function ScrapRequestsCard({ onOpenFault }: ScrapRequestsCardProps) {
   } else if (!hasRequests) {
     body = (
       <EmptyState title="Bekleyen hurda talebi yok" level={3}>
-        Teknik Personelin gönderdiği hurda talepleri onayınız için burada listelenir.
+        {canDecide
+          ? 'Teknik Personelin gönderdiği hurda talepleri onayınız için burada listelenir.'
+          : 'Teknik Personelin gönderdiği hurda talepleri burada listelenir; onay ve ret Depo Sorumlusundadır.'}
       </EmptyState>
     )
   } else {

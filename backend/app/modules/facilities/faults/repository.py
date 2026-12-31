@@ -9,7 +9,7 @@ No delete function exists: fault reports are kept (team policy P-04).
 from typing import Any
 
 from sqlalchemy import Select, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.models import User
 from app.modules.facilities.facilities.models import Facility
@@ -52,15 +52,34 @@ def requested_scrap_qty(session: Session, fault_id: int) -> int:
     return int(session.scalar(statement) or 0)
 
 
-def fault_scrap_requests(session: Session, fault_id: int) -> list[tuple[ScrapRequest, str]]:
-    """The scrap requests of a fault with the name of the requester (UI-6 / F2)."""
+def scrap_requests_with_names(
+    session: Session,
+    *,
+    fault_id: int | None = None,
+    request_id: int | None = None,
+    status: str | None = None,
+) -> list[tuple[ScrapRequest, str, str | None]]:
+    """Scrap requests, newest first, with the names of the requester and of the user who decided
+    (None while waiting). The names come from the core users table, so callers never need the
+    Yönetici-only user list (UI-6 / F2, P3-L4)."""
+    requester = aliased(User)
+    decider = aliased(User)
     statement = (
-        select(ScrapRequest, User.full_name)
-        .join(User, User.user_id == ScrapRequest.requested_by)
-        .where(ScrapRequest.fault_id == fault_id)
+        select(ScrapRequest, requester.full_name, decider.full_name)
+        .join(requester, requester.user_id == ScrapRequest.requested_by)
+        .outerjoin(decider, decider.user_id == ScrapRequest.decided_by)
         .order_by(ScrapRequest.requested_at.desc(), ScrapRequest.request_id.desc())
     )
-    return [(request, name) for request, name in session.execute(statement).all()]
+    if fault_id is not None:
+        statement = statement.where(ScrapRequest.fault_id == fault_id)
+    if request_id is not None:
+        statement = statement.where(ScrapRequest.request_id == request_id)
+    if status:
+        statement = statement.where(ScrapRequest.status == status)
+    return [
+        (request, requested_by_name, decided_by_name)
+        for request, requested_by_name, decided_by_name in session.execute(statement).all()
+    ]
 
 
 SORT_FIELDS: dict[str, Any] = {

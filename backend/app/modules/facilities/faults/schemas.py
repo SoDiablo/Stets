@@ -90,7 +90,7 @@ class FaultOut(BaseModel):
     reported_at: UtcDateTime
     resolved_at: UtcDateTime | None
     resolution_note: str | None
-    # D-08: a scrap request waits for the Yönetici ("Hurda Onayı Bekliyor").
+    # D-08: a scrap request waits for the Depo Sorumlusu ("Hurda Onayı Bekliyor", P3-L4).
     scrap_requested_at: UtcDateTime | None
     # UI-6 / F2: the scrap requests of this fault (every role sees the history).
     scrap_requests: list["ScrapRequestOut"] = []

@@ -28,7 +28,6 @@ Rules (FR-33, FR-34, FR-35, BR-10, BR-14; SRS §8.4, integration-map F3):
 
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import audit
@@ -242,13 +241,17 @@ def get_fault(session: Session, fault_id: int) -> dict[str, Any]:
     result = _out(session, fault)
     # UI-6 / F2: the fault detail shows the scrap request history to every role.
     result["scrap_requests"] = [
-        _scrap_request_out(request, requester_name)
-        for request, requester_name in repository.fault_scrap_requests(session, fault_id)
+        _scrap_request_out(request, requester_name, decider_name)
+        for request, requester_name, decider_name in repository.scrap_requests_with_names(
+            session, fault_id=fault_id
+        )
     ]
     return result
 
 
-def _scrap_request_out(request: ScrapRequest, requester_name: str) -> dict[str, Any]:
+def _scrap_request_out(
+    request: ScrapRequest, requester_name: str, decider_name: str | None = None
+) -> dict[str, Any]:
     return {
         "request_id": request.request_id,
         "fault_id": request.fault_id,
@@ -262,7 +265,16 @@ def _scrap_request_out(request: ScrapRequest, requester_name: str) -> dict[str, 
         "decided_at": request.decided_at,
         "decision_note": request.decision_note,
         "requested_by_name": requester_name,
+        "decided_by_name": decider_name,
     }
+
+
+def _scrap_request_with_names(session: Session, request_id: int) -> dict[str, Any]:
+    """One scrap request as the API returns it, with the requester's and decider's names."""
+    request, requester_name, decider_name = repository.scrap_requests_with_names(
+        session, request_id=request_id
+    )[0]
+    return _scrap_request_out(request, requester_name, decider_name)
 
 
 def _remaining_scrap_qty(session: Session, fault: FaultReport) -> int:
@@ -276,7 +288,8 @@ def _remaining_scrap_qty(session: Session, fault: FaultReport) -> int:
     return max(0, covered - taken)
 
 
-def create_scrap_request(session: Session, actor: User, fault_id: int, data) -> ScrapRequest:
+def create_scrap_request(session: Session, actor: User, fault_id: int, data) -> dict[str, Any]:
+    """Teknik Personel asks to scrap faulty units (FR-36); the Depo Sorumlusu decides (P3-L4)."""
     fault = _fault_or_404(session, fault_id)
     if fault.equipment_id is None:
         raise BusinessRuleError("BR-14", "Saha arızası hurdaya ayrılamaz.", {})
@@ -316,22 +329,26 @@ def create_scrap_request(session: Session, actor: User, fault_id: int, data) -> 
         {"quantity": data.quantity},
     )
     session.commit()
-    session.refresh(request)
-    return request
+    return _scrap_request_with_names(session, request.request_id)
 
 
-def list_scrap_requests(session: Session, status: str | None = None) -> list[ScrapRequest]:
-    statement = select(ScrapRequest).order_by(
-        ScrapRequest.requested_at.desc(), ScrapRequest.request_id.desc()
-    )
-    if status:
-        statement = statement.where(ScrapRequest.status == status)
-    return list(session.scalars(statement))
+def list_scrap_requests(session: Session, status: str | None = None) -> list[dict[str, Any]]:
+    """Scrap requests with the requester's and decider's names (Depo Sorumlusu decides; the
+    Yönetici can still read the list - P3-L4)."""
+    return [
+        _scrap_request_out(request, requester_name, decider_name)
+        for request, requester_name, decider_name in repository.scrap_requests_with_names(
+            session, status=status
+        )
+    ]
 
 
 def decide_scrap_request(
     session: Session, actor: User, request_id: int, approve: bool, note: str | None
-):
+) -> dict[str, Any]:
+    """The Depo Sorumlusu approves or rejects a waiting request (P3-L4; the role is checked by the
+    router). Approval scraps the units through inventory.scrap, sets the fault to HURDA (final,
+    BR-14) and writes FAULT_SCRAPPED - all in one transaction."""
     request = repository.scrap_request(session, request_id)
     if request is None:
         raise NotFoundError("Hurda talebi bulunamadı.")
@@ -364,8 +381,7 @@ def decide_scrap_request(
             raise ValidationFailedError({"note": "Ret gerekçesi zorunludur."})
         request.status = ScrapRequestStatus.REDDEDILDI
     session.commit()
-    session.refresh(request)
-    return request
+    return _scrap_request_with_names(session, request.request_id)
 
 
 # --- Reporting (every role) ----------------------------------------------------------------------
