@@ -17,12 +17,15 @@ export const PAGE_ROLES = {
   arizalar: STAFF_ROLES,
   raporlar: STAFF_ROLES, // each role sees its own report types
   uyeler: ['YONETICI', 'TEKNIK_PERSONEL'],
+  kapilar: ['YONETICI', 'TEKNIK_PERSONEL'], // gate codes and gate reader (P3-K4)
   kullanicilar: ['YONETICI'],
   denetim: ['YONETICI'],
   ayarlar: [...STAFF_ROLES, 'UYE'],
   // Member screens (P3-K2)
   randevularim: ['UYE'],
   aboneligim: ['UYE'],
+  qrOkut: ['UYE'],
+  qrOlustur: ['UYE'],
   bildirimlerim: ['UYE'],
 } as const satisfies Record<string, readonly RoleName[]>
 

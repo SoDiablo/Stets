@@ -16,6 +16,8 @@ export default defineConfig({
               test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/,
               priority: 2,
             },
+            // Only the two camera pages need the QR decoder (P3-K4).
+            { name: 'jsqr', test: /node_modules[\\/]jsqr[\\/]/, priority: 3 },
             { name: 'vendor', test: /node_modules[\\/]/, priority: 1 },
           ],
         },

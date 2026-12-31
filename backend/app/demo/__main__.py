@@ -145,7 +145,13 @@ def _facilities(session: Session, _demo_password: str) -> None:
     existing = set(session.scalars(select(Facility.name)))
     for facility in data.FACILITIES:
         if facility.name not in existing:
-            facilities_service.create_facility(session, yonetici, FacilityCreate(**vars(facility)))
+            created = facilities_service.create_facility(
+                session, yonetici, FacilityCreate(**vars(facility))
+            )
+            if facility.name == data.QR_FACILITY:
+                created.area_type = facilities_service.AreaType.TENIS
+                created.qr_enabled = True
+                session.commit()
 
 
 def _plans_and_records(session: Session, _demo_password: str) -> None:

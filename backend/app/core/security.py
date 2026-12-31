@@ -238,5 +238,10 @@ def polling_user(request: Request, user: User = Depends(current_user)) -> User:
 
     Otherwise an open page would keep an idle user logged in forever (NFR-05).
     """
-    request.scope["state"].pop(_REFRESH_STATE_KEY)
+    do_not_extend_session(request)
     return user
+
+
+def do_not_extend_session(request: Request) -> None:
+    """For an endpoint that a page repeats by itself and that has its own role check."""
+    request.scope["state"].pop(_REFRESH_STATE_KEY, None)

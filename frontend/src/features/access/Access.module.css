@@ -1,0 +1,159 @@
+/* QR entry/exit (P3-K4). */
+
+.center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-5);
+  text-align: center;
+}
+
+.center p,
+.form p {
+  margin: 0;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.qr {
+  width: min(100%, 340px);
+  aspect-ratio: 1;
+  background: #fff;
+}
+
+.countdown {
+  color: var(--c-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.camera {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.video {
+  width: 100%;
+  max-height: 60dvh;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--r-md);
+  background: #000;
+}
+
+/* A camera that faces the person: moving the phone left moves the picture left. */
+.mirrored {
+  transform: scaleX(-1);
+}
+
+.cameraError {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.result {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-8) var(--s-5);
+  border-radius: var(--r-md);
+  color: #fff;
+  font-size: var(--fs-xl);
+  text-align: center;
+}
+
+.result strong {
+  font-size: clamp(30px, 6vw, 56px);
+  line-height: 1.15;
+}
+
+.result small {
+  font-size: var(--fs-lg);
+}
+
+.accepted {
+  background: var(--c-success);
+}
+
+.refused {
+  background: var(--c-danger);
+}
+
+.gates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--s-4);
+  padding: var(--s-5);
+}
+
+.gate h3,
+.gate p {
+  margin: 0 0 var(--s-2);
+}
+
+.gate p {
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.print {
+  padding: 0 var(--s-5) var(--s-5);
+}
+
+.reader {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--c-navy-950);
+  color: var(--c-on-navy);
+}
+
+.readerHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-6);
+}
+
+.readerHead h2 {
+  margin: 0;
+  color: inherit;
+  font-size: var(--fs-2xl);
+}
+
+.readerBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-5);
+  padding: var(--s-4);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--fs-3xl);
+  text-align: center;
+}

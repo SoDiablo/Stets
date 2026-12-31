@@ -132,6 +132,7 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
         'Arıza Takibi',
         'Raporlar',
         'Üyeler',
+        'QR Kapıları',
         'Kullanıcı Yönetimi',
         'Denetim Kayıtları',
         'Ayarlar',
@@ -159,6 +160,7 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
         'Arıza Takibi',
         'Raporlar',
         'Üyeler',
+        'QR Kapıları',
         'Ayarlar',
       ],
     ],
@@ -177,23 +179,36 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
     openApp('/', 'UYE')
 
     expect(await screen.findByRole('heading', { name: 'Randevularım' })).toBeInTheDocument()
-    expect(sidebarItems()).toEqual(['Randevularım', 'Aboneliğim', 'Bildirimlerim', 'Ayarlar'])
+    expect(sidebarItems()).toEqual([
+      'Randevularım',
+      'Aboneliğim',
+      'QR Okut',
+      'QR Oluştur',
+      'Bildirimlerim',
+      'Ayarlar',
+    ])
     expect(screen.queryByRole('search')).not.toBeInTheDocument()
     expect(mock.unhandled).toEqual([]) // no staff endpoint is called
   })
 
-  it.each(['/stok', '/zimmet', '/sahalar', '/arizalar', '/raporlar', '/kullanicilar', '/uyeler'])(
-    'a member may not open %s',
-    async (path) => {
-      mockApi({ 'GET /api/v1/auth/me': sessionUser('UYE') })
+  it.each([
+    '/stok',
+    '/zimmet',
+    '/sahalar',
+    '/arizalar',
+    '/raporlar',
+    '/kullanicilar',
+    '/uyeler',
+    '/kapilar',
+  ])('a member may not open %s', async (path) => {
+    mockApi({ 'GET /api/v1/auth/me': sessionUser('UYE') })
 
-      openApp(path, 'UYE')
+    openApp(path, 'UYE')
 
-      expect(
-        await screen.findByRole('heading', { name: 'Bu sayfaya erişim yetkiniz yok' }),
-      ).toBeInTheDocument()
-    },
-  )
+    expect(
+      await screen.findByRole('heading', { name: 'Bu sayfaya erişim yetkiniz yok' }),
+    ).toBeInTheDocument()
+  })
 
   it('a page the role may not open says so and offers the dashboard', async () => {
     mockApi({ 'GET /api/v1/auth/me': sessionUser('TEKNIK_PERSONEL') })
@@ -239,6 +254,7 @@ describe('module pages (M1-KUS-07)', () => {
     ['/arizalar', 'Arıza Takibi'],
     ['/raporlar', 'Raporlar'],
     ['/uyeler', 'Üyeler'],
+    ['/kapilar', 'QR Kapıları'],
     ['/kullanicilar', 'Kullanıcı Yönetimi'],
     ['/denetim', 'Denetim Kayıtları'],
     ['/ayarlar', 'Ayarlar'],
@@ -247,6 +263,8 @@ describe('module pages (M1-KUS-07)', () => {
   const MEMBER_PAGES: [string, string][] = [
     ['/randevularim', 'Randevularım'],
     ['/aboneligim', 'Aboneliğim'],
+    ['/qr-okut', 'QR Okut'],
+    ['/qr-olustur', 'QR Oluştur'],
     ['/bildirimlerim', 'Bildirimlerim'],
   ]
 
@@ -278,6 +296,10 @@ describe('module pages (M1-KUS-07)', () => {
     ['TEKNIK_PERSONEL', '/zimmet', false],
     ['TEKNIK_PERSONEL', '/uyeler', true],
     ['DEPO_SORUMLUSU', '/uyeler', false],
+    ['TEKNIK_PERSONEL', '/kapilar', true],
+    ['DEPO_SORUMLUSU', '/kapilar', false],
+    ['DEPO_SORUMLUSU', '/kapilar/okuyucu/1/GIRIS', false],
+    ['YONETICI', '/qr-olustur', false],
     ['YONETICI', '/randevularim', false],
   ])('%s opening %s: allowed=%s', async (role, path, allowed) => {
     mockApi({ 'GET /api/v1/auth/me': sessionUser(role) })

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from app.modules.access import service as access
+from app.modules.access import entry_rules
 from app.modules.facilities.facilities import service as facilities
 from app.modules.reservations import service as reservations
 from app.modules.subscriptions import service as subscriptions
@@ -24,7 +24,7 @@ EXPECTED_STUBS = {
     ("modules/facilities/facilities/service.py", "P3-Hi3 (#132)"),
     ("modules/reservations/service.py", "P3-H1 (#121)"),
     ("modules/subscriptions/service.py", "P3-L1 (#125)"),
-    ("modules/access/service.py", "P3-H4 (#124)"),
+    ("modules/access/entry_rules.py", "P3-H4 (#124)"),
 }
 
 
@@ -47,8 +47,9 @@ def test_stubs_allow_by_default(db_session: Session):
     assert (
         subscriptions.grant_credit(db_session, 1, subscriptions.CreditMovementType.TELAFI) is None
     )
-    for check in (access.check_in, access.check_out):
-        assert check(db_session, 1, 1, access.AccessMethod.QR_OKUT).accepted is True
+    assert reservations.list_for_user(db_session, 1) == []
+    assert entry_rules.entry_decision(db_session, 1, 1).accepted is True
+    assert entry_rules.exit_decision(db_session, 1, 1).accepted is True
 
 
 def test_area_types_are_shared_through_the_facilities_service():

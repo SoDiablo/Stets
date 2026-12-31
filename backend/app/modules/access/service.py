@@ -1,19 +1,75 @@
 """QR entry/exit — service layer. Owner: Kusai (P3-K4); the entry rules are P3-H4 (Hussam).
 
-Every entry method (QR Okut, QR Oluştur, staff access QR) calls these two functions.
+Three ways to pass a gate, one pair of functions that decides and logs (`check_in / check_out`):
+
+| Method     | Who scans                         | Code                                        |
+|------------|-----------------------------------|---------------------------------------------|
+| QR_OKUT    | the member, the printed gate code | `K-…` access_points, newest one only        |
+| QR_OLUSTUR | the gate reader                   | `U.…` signed, 30 seconds (member_qr.py)     |
+| ERISIM_QR  | the gate reader                   | `E-…` access_passes, time range and uses    |
+
+This file checks the *code*; entry_rules.py checks the *member's right* to enter (P3-H4). A refusal
+is a normal answer (`accepted: false`), because the gate screen shows it; every attempt of a known
+member is logged.
 """
 
-from dataclasses import dataclass
+import secrets
+from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
+from app.core import audit
+from app.core.audit import AuditAction
+from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
+from app.core.models import RoleName, User
+from app.core.time import format_datetime, utc_now
+from app.modules.access import entry_rules, member_qr, qr_image, repository
+from app.modules.access.entry_rules import AccessDecision as AccessDecision  # re-export
+from app.modules.access.models import (
+    AccessDirection,
+    AccessLog,
+    AccessPass,
+    AccessPoint,
+    AccessResult,
+)
 from app.modules.access.models import AccessMethod as AccessMethod  # re-export
+from app.modules.access.schemas import (
+    AreaOut,
+    MemberQrOut,
+    PassCreate,
+    PassOut,
+    PointOut,
+    ReservationOption,
+    ScanResult,
+)
+from app.modules.facilities.facilities import service as facilities
+from app.modules.reservations import service as reservations
+
+POINT_ENTITY = "access_point"
+STAFF_QR_ENTITY = "access_pass"
+GATE_PREFIX = "K-"
+STAFF_QR_PREFIX = "E-"
+EARLY_ENTRY = timedelta(minutes=30)
+DIRECTION_TITLE = {AccessDirection.GIRIS: "GİRİŞ", AccessDirection.CIKIS: "ÇIKIŞ"}
+
+QR_DISABLED = "Bu alanda QR ile giriş kullanılmıyor."
+UNKNOWN_CODE = "Bu QR kodu STETS'e ait değil."
+NOT_A_GATE_CODE = "Bu bir kapı kodu değil. Kapıda asılı QR kodunu okutun."
+GATE_CODE_AT_READER = "Bu bir kapı kodu. Üyenin QR'ını kameraya gösterin."
+OLD_GATE_CODE = "Bu kapı kodu artık geçerli değil. Görevliye haber verin."
+QR_EXPIRED = "QR kodunun süresi doldu. Ekrandaki yeni kodu gösterin."
+QR_SESSION_ENDED = "Bu QR kodunun oturumu sona ermiş. Tekrar giriş yapıp yeni QR oluşturun."
+MEMBER_INACTIVE = "Üye hesabı pasif."
+STAFF_QR_NOT_YET = "Erişim QR'ı henüz geçerli değil."
+STAFF_QR_EXPIRED = "Erişim QR'ının süresi doldu."
+STAFF_QR_USED_UP = "Erişim QR'ının kullanım hakkı bitti."
+STAFF_QR_INACTIVE = "Erişim QR'ı iptal edilmiş."
+STAFF_QR_OTHER_RESERVATION = "Erişim QR'ının randevusu bu alan için geçerli değil."
+MEMBER_NOT_FOUND = "Üye bulunamadı."
+RESERVATION_NOT_FOUND = "Üyenin bu randevusu bulunamadı veya artık geçerli değil."
 
 
-@dataclass(frozen=True)
-class AccessDecision:
-    accepted: bool
-    reason: str | None = None  # Turkish refusal reason shown on the gate screen
+# --- The shared entry/exit functions ------------------------------------------------------------
 
 
 def check_in(
@@ -26,9 +82,21 @@ def check_in(
     pass_id: int | None = None,
     reader_user_id: int | None = None,
 ) -> AccessDecision:
-    """Decide and log one entry attempt (30-min early entry, anti-passback, valid booking)."""
-    # STUB: P3-H4 (#124)
-    return AccessDecision(accepted=True)
+    """Decide and log one entry attempt inside the caller's transaction (no commit)."""
+    repository.get_user(session, member_user_id, for_update=True)
+    decision = entry_rules.entry_decision(session, member_user_id, facility_id)
+    _log(
+        session,
+        decision,
+        AccessDirection.GIRIS,
+        member_user_id,
+        facility_id,
+        method,
+        point_id=point_id,
+        pass_id=pass_id,
+        reader_user_id=reader_user_id,
+    )
+    return decision
 
 
 def check_out(
@@ -41,6 +109,373 @@ def check_out(
     pass_id: int | None = None,
     reader_user_id: int | None = None,
 ) -> AccessDecision:
-    """Decide and log one exit attempt."""
-    # STUB: P3-H4 (#124)
-    return AccessDecision(accepted=True)
+    """Decide and log one exit attempt inside the caller's transaction (no commit)."""
+    repository.get_user(session, member_user_id, for_update=True)
+    decision = entry_rules.exit_decision(session, member_user_id, facility_id)
+    _log(
+        session,
+        decision,
+        AccessDirection.CIKIS,
+        member_user_id,
+        facility_id,
+        method,
+        point_id=point_id,
+        pass_id=pass_id,
+        reader_user_id=reader_user_id,
+    )
+    return decision
+
+
+def _log(
+    session: Session,
+    decision: AccessDecision,
+    direction: AccessDirection,
+    member_user_id: int,
+    facility_id: int,
+    method: AccessMethod,
+    **source: int | None,
+) -> None:
+    repository.add(
+        session,
+        AccessLog(
+            member_user_id=member_user_id,
+            facility_id=facility_id,
+            direction=direction,
+            method=method,
+            result=AccessResult.KABUL if decision.accepted else AccessResult.RED,
+            refusal_reason=decision.reason,
+            reservation_id=decision.reservation_id,
+            subscription_id=decision.subscription_id,
+            created_at=utc_now(),
+            **source,
+        ),
+    )
+
+
+# --- Gate codes (Yönetici / Teknik Personel) ----------------------------------------------------
+
+
+def _qr_area(session: Session, facility_id: int, *, for_update: bool = False):
+    facility = facilities.get_facility(session, facility_id, for_update=for_update)
+    if not facility.qr_enabled:
+        raise ConflictError(QR_DISABLED)
+    return facility
+
+
+def list_areas(session: Session) -> list[AreaOut]:
+    areas = facilities.list_qr_areas(session)
+    points = {
+        (point.facility_id, point.direction): PointOut.model_validate(point)
+        for point in repository.active_points(session, [area.facility_id for area in areas])
+    }
+    return [
+        AreaOut(
+            facility_id=area.facility_id,
+            name=area.name,
+            entry=points.get((area.facility_id, AccessDirection.GIRIS)),
+            exit=points.get((area.facility_id, AccessDirection.CIKIS)),
+        )
+        for area in areas
+    ]
+
+
+def create_point(
+    session: Session, actor: User, facility_id: int, direction: AccessDirection
+) -> PointOut:
+    """A new gate code; the previous one of the same gate stops working at once."""
+    facility = _qr_area(session, facility_id, for_update=True)
+    repository.deactivate_points(session, facility_id, direction)
+    point = repository.add(
+        session,
+        AccessPoint(
+            facility_id=facility_id,
+            direction=direction,
+            code=GATE_PREFIX + secrets.token_hex(16),
+            is_active=True,
+            created_by=actor.user_id,
+            created_at=utc_now(),
+        ),
+    )
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.ACCESS_POINT_CREATED,
+        POINT_ENTITY,
+        point.point_id,
+        {"facility_id": facility.facility_id, "direction": direction},
+    )
+    session.commit()
+    return PointOut.model_validate(point)
+
+
+def points_pdf(session: Session, facility_id: int) -> bytes:
+    facility = _qr_area(session, facility_id)
+    points = {point.direction: point for point in repository.active_points(session, [facility_id])}
+    if not points:
+        raise ConflictError("Önce bu alan için kapı kodu oluşturun.")
+    pages = [
+        qr_image.PrintPage(
+            heading=facility.name,
+            title=title,
+            code=points[direction].code,
+            lines=[
+                "STETS üye panelinde “QR Okut” sayfasını açın ve bu kodu okutun.",
+                f"Oluşturulma: {format_datetime(points[direction].created_at)}",
+            ],
+        )
+        for direction, title in DIRECTION_TITLE.items()
+        if direction in points
+    ]
+    return qr_image.to_pdf(f"{facility.name} kapı kodları", pages)
+
+
+# --- QR Okut: the member scans the gate ---------------------------------------------------------
+
+
+def scan_gate(session: Session, member: User, code: str) -> ScanResult:
+    point = repository.point_by_code(session, code) if code.startswith(GATE_PREFIX) else None
+    if point is None:
+        return _result(AccessDecision(False, NOT_A_GATE_CODE))
+    facility = facilities.get_facility(session, point.facility_id)
+    if not point.is_active or not facility.qr_enabled:
+        decision = AccessDecision(False, QR_DISABLED if point.is_active else OLD_GATE_CODE)
+        _log(
+            session,
+            decision,
+            point.direction,
+            member.user_id,
+            point.facility_id,
+            AccessMethod.QR_OKUT,
+            point_id=point.point_id,
+        )
+    else:
+        check = check_in if point.direction == AccessDirection.GIRIS else check_out
+        decision = check(
+            session,
+            member.user_id,
+            point.facility_id,
+            AccessMethod.QR_OKUT,
+            point_id=point.point_id,
+        )
+    session.commit()
+    return _result(decision, point.direction, facility.name, member)
+
+
+def _result(
+    decision: AccessDecision,
+    direction: AccessDirection | None = None,
+    facility_name: str | None = None,
+    member: User | None = None,
+) -> ScanResult:
+    return ScanResult(
+        accepted=decision.accepted,
+        reason=decision.reason,
+        direction=direction,
+        facility_name=facility_name,
+        member_name=member.full_name if member else None,
+    )
+
+
+# --- QR Oluştur: the member shows a rotating QR -------------------------------------------------
+
+
+def create_member_qr(member: User) -> MemberQrOut:
+    return MemberQrOut(
+        svg=qr_image.to_svg(member_qr.create(member.user_id, member.session_version)),
+        expires_in=member_qr.LIFETIME_SECONDS,
+    )
+
+
+# --- Kapı Okuyucu: the gate reads the member's code ---------------------------------------------
+
+
+def scan_at_reader(
+    session: Session, reader: User, facility_id: int, direction: AccessDirection, code: str
+) -> ScanResult:
+    facility = _qr_area(session, facility_id)
+    access_pass = None
+    if code.startswith(member_qr.PREFIX):
+        method = AccessMethod.QR_OLUSTUR
+        member, refusal = _member_of_qr(session, code)
+    elif code.startswith(STAFF_QR_PREFIX):
+        method = AccessMethod.ERISIM_QR
+        access_pass = repository.pass_by_code_for_update(session, code)
+        member, refusal = _member_of_pass(session, access_pass, facility_id)
+    else:
+        known = code.startswith(GATE_PREFIX)
+        return _result(AccessDecision(False, GATE_CODE_AT_READER if known else UNKNOWN_CODE))
+    if member is None:
+        return _result(AccessDecision(False, refusal), direction, facility.name)
+
+    if refusal is None and not member.is_active:
+        refusal = MEMBER_INACTIVE
+    source = {
+        "pass_id": access_pass.pass_id if access_pass else None,
+        "reader_user_id": reader.user_id,
+    }
+    if refusal is not None:
+        decision = AccessDecision(False, refusal)
+        _log(session, decision, direction, member.user_id, facility_id, method, **source)
+    else:
+        check = check_in if direction == AccessDirection.GIRIS else check_out
+        decision = check(session, member.user_id, facility_id, method, **source)
+    if access_pass and decision.accepted:
+        access_pass.used_count += 1
+        audit.log(
+            session,
+            reader.user_id,
+            AuditAction.ACCESS_PASS_USED,
+            STAFF_QR_ENTITY,
+            access_pass.pass_id,
+            {
+                "facility_id": facility_id,
+                "direction": direction,
+                "used_count": access_pass.used_count,
+            },
+        )
+    session.commit()
+    return _result(decision, direction, facility.name, member)
+
+
+def _member_of_qr(session: Session, code: str) -> tuple[User | None, str | None]:
+    """The member who made the code, and why it is refused (None = the code is good)."""
+    content = member_qr.read(code)
+    if content is None:
+        return None, UNKNOWN_CODE
+    member = repository.get_user(session, content.user_id)
+    if member is None:
+        return None, UNKNOWN_CODE
+    if content.expired:
+        return member, QR_EXPIRED
+    if member.session_version != content.session_version:
+        return member, QR_SESSION_ENDED
+    return member, None
+
+
+def _member_of_pass(
+    session: Session, access_pass: AccessPass | None, facility_id: int
+) -> tuple[User | None, str | None]:
+    if access_pass is None:
+        return None, UNKNOWN_CODE
+    member = repository.get_user(session, access_pass.member_user_id)
+    now = utc_now()
+    if not access_pass.is_active:
+        return member, STAFF_QR_INACTIVE
+    if now < access_pass.valid_from:
+        return member, STAFF_QR_NOT_YET
+    if now >= access_pass.valid_until:
+        return member, STAFF_QR_EXPIRED
+    if access_pass.used_count >= access_pass.max_uses:
+        return member, STAFF_QR_USED_UP
+    if access_pass.reservation_id is not None:
+        booked = _open_reservations(session, access_pass.member_user_id)
+        reservation = booked.get(access_pass.reservation_id)
+        if reservation is None or reservation.facility_id != facility_id:
+            return member, STAFF_QR_OTHER_RESERVATION
+    return member, None
+
+
+# --- Staff access QR ----------------------------------------------------------------------------
+
+
+def _member_or_404(session: Session, user_id: int) -> User:
+    member = repository.get_user(session, user_id)
+    if member is None or member.role.role_name != RoleName.UYE:
+        raise NotFoundError(MEMBER_NOT_FOUND)
+    return member
+
+
+def _open_reservations(
+    session: Session, member_user_id: int
+) -> dict[int, reservations.ReservationSummary]:
+    """The member's AKTIF reservations that have not ended, by id."""
+    now = utc_now()
+    return {
+        item.reservation_id: item
+        for item in reservations.list_for_user(session, member_user_id)
+        if item.status == reservations.ReservationStatus.AKTIF and item.ends_at > now
+    }
+
+
+def list_member_reservations(session: Session, member_user_id: int) -> list[ReservationOption]:
+    """What an access QR can be bound to: open reservations in QR-enabled areas."""
+    _member_or_404(session, member_user_id)
+    qr_areas = {area.facility_id for area in facilities.list_qr_areas(session)}
+    return [
+        ReservationOption.model_validate(item)
+        for item in _open_reservations(session, member_user_id).values()
+        if item.facility_id in qr_areas
+    ]
+
+
+def create_pass(session: Session, actor: User, data: PassCreate) -> PassOut:
+    member = _member_or_404(session, data.member_user_id)
+    if not member.is_active:
+        raise ConflictError(MEMBER_INACTIVE)
+    if data.reservation_id is not None:
+        reservation = _open_reservations(session, member.user_id).get(data.reservation_id)
+        if reservation is None:
+            raise NotFoundError(RESERVATION_NOT_FOUND)
+        _qr_area(session, reservation.facility_id)
+        valid_from, valid_until = reservation.starts_at - EARLY_ENTRY, reservation.ends_at
+    else:
+        valid_from, valid_until = data.valid_from, data.valid_until
+        if valid_until <= utc_now():
+            raise ValidationFailedError({"valid_until": "Bitiş zamanı geçmişte olamaz."})
+    access_pass = repository.add(
+        session,
+        AccessPass(
+            member_user_id=member.user_id,
+            reservation_id=data.reservation_id,
+            code=STAFF_QR_PREFIX + secrets.token_hex(16),
+            valid_from=valid_from,
+            valid_until=valid_until,
+            max_uses=data.max_uses,
+            used_count=0,
+            is_active=True,
+            created_by=actor.user_id,
+            created_at=utc_now(),
+        ),
+    )
+    audit.log(
+        session,
+        actor.user_id,
+        AuditAction.ACCESS_PASS_CREATED,
+        STAFF_QR_ENTITY,
+        access_pass.pass_id,
+        {
+            "member": member.full_name,
+            "reservation_id": data.reservation_id,
+            "valid_from": valid_from.isoformat() + "Z",
+            "valid_until": valid_until.isoformat() + "Z",
+            "max_uses": data.max_uses,
+        },
+    )
+    session.commit()
+    return PassOut(
+        pass_id=access_pass.pass_id,
+        member_name=member.full_name,
+        valid_from=valid_from,
+        valid_until=valid_until,
+        max_uses=data.max_uses,
+        svg=qr_image.to_svg(access_pass.code),
+    )
+
+
+def pass_pdf(session: Session, pass_id: int) -> bytes:
+    access_pass = repository.get_pass(session, pass_id)
+    if access_pass is None:
+        raise NotFoundError("Erişim QR'ı bulunamadı.")
+    member = _member_or_404(session, access_pass.member_user_id)
+    page = qr_image.PrintPage(
+        heading=member.full_name,
+        title="ERİŞİM QR'I",
+        code=access_pass.code,
+        lines=[
+            f"Geçerlilik: {format_datetime(access_pass.valid_from)} – "
+            f"{format_datetime(access_pass.valid_until)}",
+            f"Kullanım hakkı: {access_pass.max_uses} okutma (giriş ve çıkış ayrı sayılır).",
+            "Kapıdaki kameraya gösterin.",
+        ],
+    )
+    return qr_image.to_pdf("Erişim QR'ı", [page])

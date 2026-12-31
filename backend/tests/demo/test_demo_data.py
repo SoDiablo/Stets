@@ -78,6 +78,8 @@ def test_the_demo_data_is_loaded_like_a_user_would(db_session: Session):
     assert got["equipment"] == len(data.PRODUCTS)
     assert got["persons"] == len(data.PERSONS)
     assert got["facilities"] == len(data.FACILITIES)
+    qr_areas = db_session.scalars(select(Facility.name).where(Facility.qr_enabled.is_(True)))
+    assert list(qr_areas) == [data.QR_FACILITY]
     assert got["plans"] == len(data.PLANS)
     assert got["records"] == len(data.RECORDS)
     assert got["assignments"] == len(data.LOANS)

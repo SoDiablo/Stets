@@ -49,6 +49,9 @@ export const ACTION_LABELS: Record<string, string> = {
   FAULT_STATUS_CHANGED: 'Arıza durumu değişti',
   FAULT_SCRAP_REQUESTED: 'Hurda talep edildi',
   FAULT_SCRAPPED: 'Hurdaya ayrıldı',
+  ACCESS_POINT_CREATED: 'Kapı kodu oluşturuldu',
+  ACCESS_PASS_CREATED: "Erişim QR'ı oluşturuldu",
+  ACCESS_PASS_USED: "Erişim QR'ı kullanıldı",
 }
 
 export function actionLabel(action: string): string {
@@ -83,6 +86,8 @@ const ENTITY_NOUN: Record<string, string> = {
   fault_report: 'Arıza',
   maintenance_plan: 'Bakım planı',
   maintenance_record: 'Bakım kaydı',
+  access_point: 'Kapı kodu',
+  access_pass: "Erişim QR'ı",
 }
 
 /** Page of a record, where the app has one. */
@@ -168,6 +173,12 @@ const KEY_LABELS: Record<string, string> = {
   existing_person: 'Mevcut kişiye bağlandı',
   self_registered: 'Kendisi kaydoldu',
   status: 'Durum',
+  member: 'Üye',
+  reservation_id: 'Randevu',
+  valid_from: 'Başlangıç',
+  valid_until: 'Bitiş',
+  max_uses: 'Kullanım hakkı',
+  used_count: 'Kullanım',
 }
 
 const REASON_LABELS: Record<string, string> = {
@@ -177,7 +188,12 @@ const REASON_LABELS: Record<string, string> = {
   ACCOUNT_INACTIVE: 'Hesap pasif',
 }
 
-const DIRECTION_LABELS: Record<string, string> = { ARTI: 'Artış', EKSI: 'Azalış' }
+const DIRECTION_LABELS: Record<string, string> = {
+  ARTI: 'Artış',
+  EKSI: 'Azalış',
+  GIRIS: 'Giriş',
+  CIKIS: 'Çıkış',
+}
 const SOURCE_LABELS: Record<string, string> = { DEPO: 'Depo', SAHA: 'Saha' }
 
 /** Enum values per key; the label map is tried first, the raw text is the fallback. */

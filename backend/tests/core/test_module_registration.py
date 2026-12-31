@@ -20,6 +20,7 @@ EXPECTED_ROUTER_MODULES = {
     "app.modules.users.router",
     "app.modules.inventory.router",
     "app.modules.notifications.router",
+    "app.modules.access.router",
     "app.modules.assignments.router",
     "app.modules.facilities.facilities.router",
     "app.modules.facilities.maintenance.router",

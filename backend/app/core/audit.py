@@ -55,6 +55,10 @@ class AuditAction(enum.StrEnum):
     FAULT_STATUS_CHANGED = "FAULT_STATUS_CHANGED"
     FAULT_SCRAP_REQUESTED = "FAULT_SCRAP_REQUESTED"
     FAULT_SCRAPPED = "FAULT_SCRAPPED"
+    # Kusai — QR entry/exit (every attempt is in access_logs)
+    ACCESS_POINT_CREATED = "ACCESS_POINT_CREATED"
+    ACCESS_PASS_CREATED = "ACCESS_PASS_CREATED"  # noqa: S105  (action name, not a password)
+    ACCESS_PASS_USED = "ACCESS_PASS_USED"  # noqa: S105  (action name, not a password)
 
 
 _client_ip: ContextVar[str | None] = ContextVar("audit_client_ip", default=None)

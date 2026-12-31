@@ -12,34 +12,50 @@ import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, NoResults, Skeleton } from '../../shared/ui/States'
 import { Pagination, Table, type Column } from '../../shared/ui/Table'
 import { SearchInput, Toolbar } from '../../shared/ui/Toolbar'
+import { AccessPassModal } from '../access/AccessPassModal'
 import styles from '../users/UsersPage.module.css'
 import { memberKeys, membersApi, PAGE_SIZE, type Member } from './api'
 import { MemberFormModal } from './MemberFormModal'
-
-const COLUMNS: Column<Member>[] = [
-  { key: 'name', header: 'Ad Soyad', render: (member) => member.full_name },
-  { key: 'email', header: 'E-posta', render: (member) => member.email },
-  { key: 'phone', header: 'Telefon', render: (member) => member.phone ?? 'Telefon eksik' },
-  {
-    key: 'created',
-    header: 'Kayıt Tarihi',
-    render: (member) => formatDateTime(member.created_at),
-  },
-  {
-    key: 'status',
-    header: 'Durum',
-    render: (member) => {
-      const state = member.is_active ? 'true' : 'false'
-      return <Badge tone={userActiveTone[state]}>{userActiveLabel[state]}</Badge>
-    },
-  },
-]
 
 export function MembersPage() {
   const [filter, setFilter] = useState({ q: '', page: 1 })
   // Changing the key clears the search box when "Filtreleri Temizle" is used.
   const [searchKey, setSearchKey] = useState(0)
   const [adding, setAdding] = useState(false)
+  const [passFor, setPassFor] = useState<Member | null>(null)
+  const columns: Column<Member>[] = [
+    { key: 'name', header: 'Ad Soyad', render: (member) => member.full_name },
+    { key: 'email', header: 'E-posta', render: (member) => member.email },
+    { key: 'phone', header: 'Telefon', render: (member) => member.phone ?? 'Telefon eksik' },
+    {
+      key: 'created',
+      header: 'Kayıt Tarihi',
+      render: (member) => formatDateTime(member.created_at),
+    },
+    {
+      key: 'status',
+      header: 'Durum',
+      render: (member) => {
+        const state = member.is_active ? 'true' : 'false'
+        return <Badge tone={userActiveTone[state]}>{userActiveLabel[state]}</Badge>
+      },
+    },
+    {
+      key: 'actions',
+      header: 'İşlemler',
+      align: 'actions',
+      render: (member) =>
+        member.is_active ? (
+          <Button
+            variant="ghost"
+            aria-label={`${member.full_name}: erişim QR'ı`}
+            onClick={() => setPassFor(member)}
+          >
+            Erişim QR'ı
+          </Button>
+        ) : null,
+    },
+  ]
   const members = useQuery({
     queryKey: memberKeys.list(filter.q, filter.page),
     queryFn: ({ signal }) => membersApi.list(filter.q, filter.page, signal),
@@ -76,7 +92,7 @@ export function MembersPage() {
     body = (
       <div aria-busy={members.isFetching || undefined} className={styles.results}>
         <Table
-          columns={COLUMNS}
+          columns={columns}
           rows={members.data.items}
           rowKey={(member) => member.user_id}
           caption="Üye listesi"
@@ -114,6 +130,7 @@ export function MembersPage() {
         {body}
       </Card>
       {adding ? <MemberFormModal onClose={() => setAdding(false)} /> : null}
+      {passFor ? <AccessPassModal member={passFor} onClose={() => setPassFor(null)} /> : null}
     </Page>
   )
 }

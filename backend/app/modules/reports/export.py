@@ -2,13 +2,11 @@
 
 Owner: Kusai (SoDiablo). Only this module's service and router use it.
 
-The PDF embeds Plus Jakarta Sans (the UI font, SIL Open Font License, see fonts/OFL.txt):
-reportlab's built-in fonts have no ğ, ş, ı or İ.
+The PDF embeds the UI font (app.core.pdf_fonts).
 """
 
 from datetime import date, datetime
 from io import BytesIO
-from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -20,16 +18,11 @@ from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app.core.pdf_fonts import BOLD, REGULAR, register_fonts
 from app.core.time import format_date, format_datetime, to_local
 from app.modules.reports.service import EXPORT_LIMIT, Column, ExportFormat, Report
-
-FONT_DIR = Path(__file__).resolve().parent / "fonts"
-REGULAR = "PlusJakartaSans"
-BOLD = "PlusJakartaSans-Bold"
 
 MEDIA_TYPES = {
     ExportFormat.PDF: "application/pdf",
@@ -86,16 +79,8 @@ def cell_text(column: Column, value: Any) -> str:
 # --- PDF ---------------------------------------------------------------------------------------
 
 
-def _register_fonts() -> None:
-    if REGULAR in pdfmetrics.getRegisteredFontNames():
-        return
-    pdfmetrics.registerFont(TTFont(REGULAR, str(FONT_DIR / "PlusJakartaSans-Regular.ttf")))
-    pdfmetrics.registerFont(TTFont(BOLD, str(FONT_DIR / "PlusJakartaSans-Bold.ttf")))
-    pdfmetrics.registerFontFamily(REGULAR, normal=REGULAR, bold=BOLD)
-
-
 def to_pdf(report: Report) -> bytes:
-    _register_fonts()
+    register_fonts()
     hex_color = colors.HexColor
     title_style = ParagraphStyle(
         "title", fontName=BOLD, fontSize=15, leading=19, textColor=hex_color(f"#{NAVY}")
