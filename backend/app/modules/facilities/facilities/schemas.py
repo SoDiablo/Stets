@@ -11,7 +11,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.core.time import UtcDateTime
-from app.modules.facilities.facilities.models import FacilityStatus
+from app.modules.facilities.facilities.models import AreaType, FacilityStatus
 
 
 def _required_text(value: str) -> str:
@@ -46,15 +46,23 @@ MYSQL_INT_MAX = 2_147_483_647
 # capacity > 0 (FR-23; database CHECK capacity_positive) and storable in the INT column (#51).
 Capacity = Annotated[int | None, Field(gt=0, le=MYSQL_INT_MAX)]
 Reason = Annotated[str, Field(min_length=1, max_length=500), AfterValidator(_reason)]
+ParentId = Annotated[int | None, Field(gt=0)]
 
 
 class FacilityCreate(BaseModel):
-    """`POST /facilities` - a new facility always starts as ACIK (database default)."""
+    """`POST /facilities` - a new facility always starts as ACIK (database default).
+
+    P3-Hi1 (#130): `area_type` is required. A support area (changing room, shower, common area)
+    names the sport area it serves in `parent_facility_id`; a sport area has none.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     name: Name
     facility_type: FacilityType
+    area_type: AreaType
+    parent_facility_id: ParentId = None
+    qr_enabled: bool = False
     surface_type: SurfaceType = None
     location: Location = None
     capacity: Capacity = None
@@ -63,13 +71,17 @@ class FacilityCreate(BaseModel):
 class FacilityUpdate(BaseModel):
     """`PATCH /facilities/{id}` - partial; the status changes only through `/status` (FR-25).
 
-    `name` and `facility_type` cannot be cleared; the optional fields are cleared with `null`.
+    `name`, `facility_type`, `area_type` and `qr_enabled` cannot be cleared; the optional fields
+    (including `parent_facility_id`) are cleared with `null`.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     name: Name | None = None
     facility_type: FacilityType | None = None
+    area_type: AreaType | None = None
+    parent_facility_id: ParentId = None
+    qr_enabled: bool | None = None
     surface_type: SurfaceType = None
     location: Location = None
     capacity: Capacity = None
@@ -94,6 +106,20 @@ class FacilityOut(BaseModel):
     location: str | None
     capacity: int | None
     status: FacilityStatus
+    area_type: AreaType
+    parent_facility_id: int | None
+    qr_enabled: bool
+
+
+class SupportAreaOut(BaseModel):
+    """A support area linked to a sport area (P3-Hi1), listed on the sport area's detail."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    facility_id: int
+    name: str
+    area_type: AreaType
+    status: FacilityStatus
 
 
 class FacilityDetailOut(FacilityOut):
@@ -102,6 +128,9 @@ class FacilityDetailOut(FacilityOut):
     last_maintenance_date: date | None
     next_maintenance_date: date | None
     open_fault_count: int
+    # P3-Hi1 (#130): the sport area a support area serves, and the support areas of a sport area.
+    parent_facility_name: str | None
+    support_areas: list[SupportAreaOut]
 
 
 class FacilityStatusHistoryOut(BaseModel):

@@ -58,6 +58,18 @@ NO_MAINTENANCE = (
     "Saha bakıma alındıktan sonra bakım kaydı girilmedi. "
     "Bakım kaydedilmeden saha kullanıma açılamaz."
 )
+# P3-Hi1 (#130): support areas (changing room, shower, common area) belong to a sport area.
+PARENT_REQUIRED = "Destek alanı bir spor alanına bağlanmalıdır."
+PARENT_NOT_ALLOWED = "Spor alanı başka bir alana bağlanamaz."
+PARENT_SELF = "Alan kendisine bağlanamaz."
+PARENT_NOT_FOUND = "Bağlanacak spor alanı bulunamadı."
+PARENT_NOT_SPORT = (
+    "Destek alanı yalnızca bir spor alanına bağlanabilir, başka bir destek alanına bağlanamaz."
+)
+HAS_SUPPORT_AREAS = (
+    "Bu alana bağlı destek alanları var; destek alanı türüne çevrilemez. "
+    "Önce bağlı alanları başka bir spor alanına bağlayın."
+)
 
 
 # --- Reading -------------------------------------------------------------------------------------
@@ -70,11 +82,22 @@ def list_facilities(
     q: str | None = None,
     status: FacilityStatus | None = None,
     facility_type: str | None = None,
+    area_type: AreaType | None = None,
+    area_group: str | None = None,
     available_only: bool = False,
     sort: str | None = None,
 ) -> Page[Any]:
-    """FR-24, FR-26: `available_only` keeps only facilities that are open for use (ACIK)."""
-    statement = repository.facilities_query(q=q, status=status, facility_type=facility_type)
+    """FR-24, FR-26: `available_only` keeps only facilities that are open for use (ACIK).
+
+    P3-Hi1: `area_type` filters one area type, `area_group` sport (SPOR) or support (DESTEK) areas.
+    """
+    statement = repository.facilities_query(
+        q=q,
+        status=status,
+        facility_type=facility_type,
+        area_type=area_type,
+        area_group=area_group,
+    )
     if available_only:
         statement = statement.where(Facility.status == FacilityStatus.ACIK)
     statement = apply_sort(statement, sort, repository.SORT_FIELDS, default="name").order_by(
@@ -103,6 +126,11 @@ def _facility_or_404(session: Session, facility_id: int, *, for_update: bool = F
 def get_facility_detail(session: Session, facility_id: int) -> dict[str, Any]:
     """The facility plus last/next maintenance date and open fault count (screen 9.5)."""
     facility = _facility_or_404(session, facility_id)
+    parent = (
+        repository.get_facility(session, facility.parent_facility_id)
+        if facility.parent_facility_id is not None
+        else None
+    )
     return {
         "facility_id": facility.facility_id,
         "name": facility.name,
@@ -111,9 +139,14 @@ def get_facility_detail(session: Session, facility_id: int) -> dict[str, Any]:
         "location": facility.location,
         "capacity": facility.capacity,
         "status": facility.status,
+        "area_type": facility.area_type,
+        "parent_facility_id": facility.parent_facility_id,
+        "qr_enabled": facility.qr_enabled,
         "last_maintenance_date": repository.last_maintenance_date(session, facility_id),
         "next_maintenance_date": repository.next_maintenance_date(session, facility_id),
         "open_fault_count": repository.open_fault_count(session, facility_id),
+        "parent_facility_name": parent.name if parent is not None else None,
+        "support_areas": repository.support_areas(session, facility_id),
     }
 
 
@@ -145,9 +178,39 @@ def _ensure_name_free(session: Session, name: str, except_facility_id: int | Non
         raise ConflictError(NAME_TAKEN, details={"fields": {"name": NAME_TAKEN}})
 
 
+def _check_area_link(
+    session: Session,
+    area_type: AreaType,
+    parent_facility_id: int | None,
+    facility_id: int | None = None,
+) -> None:
+    """P3-Hi1 (#130): a support area is linked to exactly one sport area; a sport area to none.
+
+    The parent row is locked, so it cannot become a support area in the same moment.
+    """
+    field = "parent_facility_id"
+    if area_type not in SUPPORT_AREA_TYPES:
+        # A sport area keeps any support areas linked to it.
+        if parent_facility_id is not None:
+            raise ValidationFailedError({field: PARENT_NOT_ALLOWED})
+        return
+    if facility_id is not None and repository.has_support_areas(session, facility_id):
+        raise ValidationFailedError({"area_type": HAS_SUPPORT_AREAS})
+    if parent_facility_id is None:
+        raise ValidationFailedError({field: PARENT_REQUIRED})
+    if parent_facility_id == facility_id:
+        raise ValidationFailedError({field: PARENT_SELF})
+    parent = repository.get_facility(session, parent_facility_id, for_update=True)
+    if parent is None:
+        raise ValidationFailedError({field: PARENT_NOT_FOUND})
+    if parent.area_type in SUPPORT_AREA_TYPES:
+        raise ValidationFailedError({field: PARENT_NOT_SPORT})
+
+
 def create_facility(session: Session, actor: User, data: FacilityCreate) -> Facility:
-    """FR-23: a new facility; it starts as ACIK."""
+    """FR-23: a new facility; it starts as ACIK. P3-Hi1: area type and parent are checked."""
     _ensure_name_free(session, data.name)
+    _check_area_link(session, data.area_type, data.parent_facility_id)
     facility = repository.add_facility(
         session, Facility(**data.model_dump(), status=FacilityStatus.ACIK)
     )
@@ -157,7 +220,13 @@ def create_facility(session: Session, actor: User, data: FacilityCreate) -> Faci
         AuditAction.FACILITY_CREATED,
         ENTITY,
         facility.facility_id,
-        {"name": facility.name, "facility_type": facility.facility_type},
+        {
+            "name": facility.name,
+            "facility_type": facility.facility_type,
+            "area_type": facility.area_type,
+            "parent_facility_id": facility.parent_facility_id,
+            "qr_enabled": facility.qr_enabled,
+        },
     )
     session.commit()
     return facility
@@ -171,12 +240,23 @@ def update_facility(
     sent = data.model_dump(include=data.model_fields_set)
 
     cleared = [
-        field for field in ("name", "facility_type") if field in sent and sent[field] is None
+        field
+        for field in ("name", "facility_type", "area_type", "qr_enabled")
+        if field in sent and sent[field] is None
     ]
     if cleared:
         raise ValidationFailedError(dict.fromkeys(cleared, REQUIRED))
     if "name" in sent and sent["name"] != facility.name:
         _ensure_name_free(session, sent["name"], except_facility_id=facility.facility_id)
+    # P3-Hi1: the link is checked only when it changes, so editing other fields of an older area
+    # keeps working.
+    if "area_type" in sent or "parent_facility_id" in sent:
+        _check_area_link(
+            session,
+            sent.get("area_type", facility.area_type),
+            sent.get("parent_facility_id", facility.parent_facility_id),
+            facility.facility_id,
+        )
 
     changes = {
         field: {"old": getattr(facility, field), "new": value}
