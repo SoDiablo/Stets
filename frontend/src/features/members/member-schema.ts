@@ -2,7 +2,8 @@
 import { z } from 'zod'
 import { email, fullName, password } from '../users/user-schema'
 
-const PHONE = /^(?:\+90|0090|90|0)?[2-5][0-9]{9}$/
+/** Turkish numbers, or `+` and a country code for other countries (at most 15 digits). */
+const PHONE = /^(?:(?:\+90|0090|90|0)?[2-5][0-9]{9}|\+(?!90)[1-9][0-9]{6,14})$/
 
 const phone = z
   .string()
@@ -10,7 +11,7 @@ const phone = z
   .min(1, 'Telefon numarası zorunludur.')
   .refine(
     (value) => value === '' || PHONE.test(value.replace(/[\s().-]/g, '')),
-    'Geçerli bir telefon numarası girin (ör. 0532 000 00 00).',
+    'Geçerli bir telefon numarası girin (ör. 0532 000 00 00 veya +49 151 23456789).',
   )
 
 const memberPassword = password.refine(

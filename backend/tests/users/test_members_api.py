@@ -1,12 +1,17 @@
 """Member accounts: self-registration, staff creation, person link, one session (P3-K1)."""
 
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.errors import TooManyRequestsError
 from app.core.models import AuditLog, RoleName, User
 from app.core.phone import normalize_phone
+from app.core.time import utc_now
 from app.modules.assignments.models import Person, PersonType
+from app.modules.users import service
 from tests.clients import ApiClient, new_client
 from tests.factories import TEST_PASSWORD, make_member, make_person, make_user
 
@@ -105,6 +110,11 @@ def test_taken_email_is_409_and_leaves_no_person_behind(client: ApiClient, db_se
         ("phone", "0532 111 22 3x"),
         ("phone", "0132 111 22 33"),
         ("phone", None),
+        ("phone", "+90 132 111 22 33"),
+        ("phone", "+4915"),
+        ("phone", "+0915123456789"),
+        ("phone", "+4915123456789012"),
+        ("phone", "4915123456789"),
         ("password", "kisa1"),
         ("password", "yalnizharf"),
         ("full_name", "   "),
@@ -130,6 +140,72 @@ def test_phone_is_required(client: ApiClient):
 )
 def test_phone_forms_are_stored_the_same_way(value: str):
     assert normalize_phone(value) == "0532 111 22 33"
+
+
+@pytest.mark.parametrize(
+    ("value", "stored"),
+    [
+        ("+49 (151) 234-56789", "+4915123456789"),
+        ("+1 202 555 0123", "+12025550123"),
+        ("+971501234567", "+971501234567"),
+    ],
+)
+def test_international_phones_are_accepted(client: ApiClient, value: str, stored: str):
+    response = client.post(REGISTER, json=body(phone=value))
+
+    assert response.status_code == 201, response.text
+    assert response.json()["phone"] == stored
+
+
+def test_sixth_registration_in_an_hour_is_429(
+    client: ApiClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    now = utc_now()
+    monkeypatch.setattr(service, "utc_now", lambda: now)
+    for n in range(5):
+        assert client.post(REGISTER, json=body(email=f"u{n}@test.local")).status_code == 201
+    before = count(db_session, User)
+
+    refused = client.post(REGISTER, json=body(email="u5@test.local"))
+
+    assert refused.status_code == 429
+    assert refused.json()["error"] == {
+        "code": "TOO_MANY_REQUESTS",
+        "message": "Bu ağdan çok fazla kayıt denemesi yapıldı. 60 dakika sonra tekrar deneyin.",
+        "details": {"remaining_minutes": 60},
+    }
+    assert count(db_session, User) == before
+
+    monkeypatch.setattr(service, "utc_now", lambda: now + timedelta(hours=1))
+    assert client.post(REGISTER, json=body(email="u5@test.local")).status_code == 201
+
+
+def test_the_registration_limit_is_per_ip_and_forgets_old_addresses(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    now = utc_now()
+    monkeypatch.setattr(service, "utc_now", lambda: now)
+    for _ in range(5):
+        service.limit_registrations("10.0.0.1")
+    with pytest.raises(TooManyRequestsError):
+        service.limit_registrations("10.0.0.1")
+
+    service.limit_registrations("10.0.0.2")  # another address is not affected
+
+    monkeypatch.setattr(service, "utc_now", lambda: now + timedelta(hours=2))
+    service.limit_registrations("10.0.0.3")
+    assert set(service._register_attempts) == {"10.0.0.3"}
+
+
+def test_malformed_requests_and_staff_do_not_use_the_registration_limit(
+    client: ApiClient, teknik_client: ApiClient
+):
+    for n in range(6):
+        assert client.post(REGISTER, json=body(phone="1")).status_code == 400
+        created = teknik_client.post(MEMBERS, json=body(email=f"s{n}@test.local"))
+        assert created.status_code == 201
+
+    assert client.post(REGISTER, json=body()).status_code == 201
 
 
 # --- Staff create members -------------------------------------------------------------------------

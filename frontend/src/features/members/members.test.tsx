@@ -83,7 +83,14 @@ describe('Hesap oluştur (/kayit)', () => {
 
   it.each([
     [{ Telefon: '' }, 'Telefon numarası zorunludur.'],
-    [{ Telefon: '12345' }, 'Geçerli bir telefon numarası girin (ör. 0532 000 00 00).'],
+    [
+      { Telefon: '12345' },
+      'Geçerli bir telefon numarası girin (ör. 0532 000 00 00 veya +49 151 23456789).',
+    ],
+    [
+      { Telefon: '+90 132 111 22 33' },
+      'Geçerli bir telefon numarası girin (ör. 0532 000 00 00 veya +49 151 23456789).',
+    ],
     [{ Parola: 'yalnizharf' }, 'Parola en az bir harf ve bir rakam içermelidir.'],
     [{ 'Parola (tekrar)': 'Baska-Parola-1' }, 'Parolalar eşleşmiyor.'],
   ])('checks the form before asking the server: %o', async (overrides, message) => {
@@ -94,6 +101,19 @@ describe('Hesap oluştur (/kayit)', () => {
 
     expect(await screen.findByText(message)).toBeInTheDocument()
     expect(api.calls).toEqual([])
+  })
+
+  it('accepts an international number and shows the registration limit message', async () => {
+    const message = 'Bu ağdan çok fazla kayıt denemesi yapıldı. 60 dakika sonra tekrar deneyin.'
+    const api = open('/kayit', {
+      'POST /api/v1/members/register': apiError(429, 'TOO_MANY_REQUESTS', message),
+    })
+    await screen.findByRole('heading', { name: 'Üye hesabı oluşturun' })
+
+    await fill({ Telefon: '+49 151 23456789' })
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(posts(api.calls)[0].body).toMatchObject({ phone: '+49 151 23456789' })
   })
 
   it('shows a taken e-mail at the field', async () => {

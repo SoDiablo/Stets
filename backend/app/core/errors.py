@@ -126,6 +126,14 @@ class AccountLockedError(AppError):
         super().__init__(message, details=details)
 
 
+class TooManyRequestsError(AppError):
+    status_code = 429
+    code = "TOO_MANY_REQUESTS"
+
+    def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(message, details=details)
+
+
 def error_body(
     code: str, message: str, *, rule: str | None = None, details: dict[str, Any] | None = None
 ) -> dict[str, Any]:

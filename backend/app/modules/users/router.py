@@ -131,9 +131,10 @@ def set_user_status(
     summary="Üye kaydı oluştur",
     description=(
         "Oturum gerektirmez. Hesabın rolü her zaman Üye'dir ve yeni bir kişi kaydı açılır; "
-        "mevcut kişilerle otomatik eşleştirme yapılmaz. Aynı e-posta varsa 409."
+        "mevcut kişilerle otomatik eşleştirme yapılmaz. Aynı e-posta varsa 409. "
+        "Bir IP adresinden saatte en fazla 5 kayıt isteği kabul edilir (429)."
     ),
-    responses={400: {}, 409: {}},
+    responses={400: {}, 409: {}, 429: {}},
 )
 def register_member(body: MemberRegister, session: Session = Depends(get_db)) -> User:
     return service.register_member(session, body)

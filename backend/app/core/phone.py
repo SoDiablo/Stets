@@ -1,18 +1,25 @@
-"""Turkish phone numbers: one format check and one stored form for every module (P3-K1, P3-H2)."""
+"""Phone numbers: one format check and one stored form for every module (P3-K1, P3-H2)."""
 
 import re
 from typing import Annotated
 
 from pydantic import AfterValidator, Field
 
-PHONE_MESSAGE = "Geçerli bir telefon numarası girin (ör. 0532 000 00 00)."
+PHONE_MESSAGE = "Geçerli bir telefon numarası girin (ör. 0532 000 00 00 veya +49 151 23456789)."
 _SEPARATORS = re.compile(r"[\s().-]")
-_NUMBER = re.compile(r"(?:\+90|0090|90|0)?([2-5][0-9]{9})")
+_TURKISH = re.compile(r"(?:\+90|0090|90|0)?([2-5][0-9]{9})")
+# E.164: + and at most 15 digits. +90 is excluded, so a wrong Turkish number is not let through.
+_INTERNATIONAL = re.compile(r"\+(?!90)[1-9][0-9]{6,14}")
 
 
 def normalize_phone(value: str) -> str:
-    """`+90 (532) 000-00-00`, `5320000000`, … → `0532 000 00 00`; ValueError otherwise."""
-    match = _NUMBER.fullmatch(_SEPARATORS.sub("", value))
+    """Turkish: `+90 (532) 000-00-00`, `5320000000`, … → `0532 000 00 00`.
+    Other countries: `+49 (151) 234-56789` → `+4915123456789`. ValueError otherwise.
+    """
+    compact = _SEPARATORS.sub("", value)
+    if _INTERNATIONAL.fullmatch(compact):
+        return compact
+    match = _TURKISH.fullmatch(compact)
     if match is None:
         raise ValueError(PHONE_MESSAGE)
     digits = match.group(1)
