@@ -109,6 +109,15 @@ export function AssignmentsPage() {
   useEffect(() => {
     void load()
   }, [load])
+  // "Kullanılabilir" in the form: loaded again after every assignment and return (#138).
+  const loadEquipment = useCallback(
+    () =>
+      assignmentsApi
+        .equipment()
+        .then((r) => setEquipment(r.items))
+        .catch(() => undefined),
+    [],
+  )
   useEffect(() => {
     void personsApi
       .list({ page: 1, page_size: 100 })
@@ -121,15 +130,12 @@ export function AssignmentsPage() {
         setAssignmentsTotal(r.total)
       })
       .catch(() => undefined)
-    void assignmentsApi
-      .equipment()
-      .then((r) => setEquipment(r.items))
-      .catch(() => undefined)
+    void loadEquipment()
     void assignmentsApi
       .overduePersonIds()
       .then(setOverduePersonIds)
       .catch(() => undefined)
-  }, [assignmentsPage, overdueOnly])
+  }, [assignmentsPage, overdueOnly, loadEquipment])
 
   const updateFilters = (change: Partial<typeof NO_PERSON_FILTERS>) => {
     setFilters((current) => ({ ...current, ...change }))
@@ -228,6 +234,7 @@ export function AssignmentsPage() {
         quantity: quantityNumber,
         due_date: dueDate,
       })
+      void loadEquipment()
       const refreshed = await assignmentsApi.list({
         page: assignmentsPage,
         page_size: PAGE_SIZE,
@@ -285,6 +292,7 @@ export function AssignmentsPage() {
         return_condition: returnCondition,
         fault_description: returnCondition === 'HASARLI' ? faultDescription : undefined,
       })
+      void loadEquipment()
       const refreshed = await assignmentsApi.list({
         page: assignmentsPage,
         page_size: PAGE_SIZE,
