@@ -411,19 +411,26 @@ describe('Arıza Takibi (9.6) — status flow (FR-34)', () => {
     })
   })
 
-  it('Yonetici sees approve and reject for a pending request', async () => {
-    openFaults('YONETICI', SCRAP_ROUTES)
+  it('Depo Sorumlusu sees approve and reject for a pending request (P3-L4)', async () => {
+    openFaults('DEPO_SORUMLUSU', SCRAP_ROUTES)
     await faultTable()
     expect(await screen.findByRole('button', { name: /hurda talebini onayla/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /hurda talebini reddet/ })).toBeInTheDocument()
   })
 
-  it('Depo does not see scrap approval buttons', async () => {
-    openFaults('DEPO_SORUMLUSU', SCRAP_ROUTES)
+  it('Yonetici sees the scrap requests read-only, without approve or reject (P3-L4)', async () => {
+    openFaults('YONETICI', SCRAP_ROUTES)
+    const table = await screen.findByRole('table', { name: 'Bekleyen hurda talepleri' }, PAGE_LOAD)
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent('Zeynep Arslan')
+    expect(screen.queryByRole('button', { name: /hurda talebini onayla/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /hurda talebini reddet/ })).not.toBeInTheDocument()
+  })
+
+  it('Teknik Personel does not see the Hurda Talepleri card', async () => {
+    const api = openFaults('TEKNIK_PERSONEL', SCRAP_ROUTES)
     await faultTable()
     expect(screen.queryByRole('heading', { name: 'Hurda Talepleri' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Onayla/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Reddet/ })).not.toBeInTheDocument()
+    expect(api.calls.some((call) => call.path === '/api/v1/faults/scrap-requests')).toBe(false)
   })
 })
 
@@ -439,16 +446,15 @@ const PENDING = {
   decided_by: null,
   decided_at: null,
   decision_note: null,
+  // P3-L4: the name comes with the request - no call to the Yönetici-only /users list.
+  requested_by_name: 'Zeynep Arslan',
+  decided_by_name: null,
 }
 const SCRAP_ROUTES = {
   'GET /api/v1/faults/scrap-requests': [PENDING],
-  'GET /api/v1/users': {
-    items: [{ user_id: 3, full_name: 'Zeynep Arslan' }],
-    total: 1,
-    page: 1,
-    page_size: 100,
-  },
 }
+
+const userListCalls = (calls: ApiCall[]) => calls.filter((call) => call.path === '/api/v1/users')
 
 describe('Arıza Takibi — Kullanılamaz Ekipmanlar and Hurda Talepleri (UI-3)', () => {
   it('lists the unusable equipment with Miktar, a Neden badge and a fault link', async () => {
@@ -516,8 +522,8 @@ describe('Arıza Takibi — Kullanılamaz Ekipmanlar and Hurda Talepleri (UI-3)'
     await waitFor(() => expect(lastQuery()?.get('q')).toBe('Top'))
   })
 
-  it('lists waiting scrap requests as a table with names', async () => {
-    openFaults('YONETICI', SCRAP_ROUTES)
+  it('lists waiting scrap requests as a table with names, without the user list', async () => {
+    const api = openFaults('DEPO_SORUMLUSU', SCRAP_ROUTES)
     const table = await screen.findByRole('table', { name: 'Bekleyen hurda talepleri' })
 
     const headers = within(table)
@@ -531,10 +537,33 @@ describe('Arıza Takibi — Kullanılamaz Ekipmanlar and Hurda Talepleri (UI-3)'
     expect(row).toHaveTextContent('Dikişleri açıldı')
     expect(row).toHaveTextContent('14.12.2026')
     expect(within(row).getByRole('button', { name: 'Arıza #8' })).toBeInTheDocument()
+    expect(userListCalls(api.calls)).toEqual([])
+    expect(api.unhandled).toEqual([])
+  })
+
+  it('shows the Yönetici the same columns without İşlem and without the user list', async () => {
+    const api = openFaults('YONETICI', SCRAP_ROUTES)
+    const table = await screen.findByRole('table', { name: 'Bekleyen hurda talepleri' })
+
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Arıza', 'Ürün', 'Miktar', 'Gerekçe', 'Talep eden', 'Tarih'])
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent('Zeynep Arslan')
+    expect(userListCalls(api.calls)).toEqual([])
+  })
+
+  it('falls back to the user number when the name is missing', async () => {
+    openFaults('DEPO_SORUMLUSU', {
+      'GET /api/v1/faults/scrap-requests': [{ ...PENDING, requested_by_name: null }],
+    })
+    const table = await screen.findByRole('table', { name: 'Bekleyen hurda talepleri' })
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent('Kullanıcı #3')
   })
 
   it('Onayla approves the request at once', async () => {
-    const api = openFaults('YONETICI', {
+    const api = openFaults('DEPO_SORUMLUSU', {
       ...SCRAP_ROUTES,
       'POST /api/v1/faults/scrap-requests/:id/approve': { ...PENDING, status: 'ONAYLANDI' },
     })
@@ -549,7 +578,7 @@ describe('Arıza Takibi — Kullanılamaz Ekipmanlar and Hurda Talepleri (UI-3)'
   })
 
   it('Reddet asks for the reason and sends it', async () => {
-    const api = openFaults('YONETICI', {
+    const api = openFaults('DEPO_SORUMLUSU', {
       ...SCRAP_ROUTES,
       'POST /api/v1/faults/scrap-requests/:id/reject': { ...PENDING, status: 'REDDEDILDI' },
     })
@@ -575,9 +604,21 @@ describe('Arıza Takibi — Kullanılamaz Ekipmanlar and Hurda Talepleri (UI-3)'
   })
 
   it('shows an empty state when no scrap request is waiting', async () => {
-    openFaults('YONETICI')
+    openFaults('DEPO_SORUMLUSU')
     expect(
       await screen.findByRole('heading', { name: 'Bekleyen hurda talebi yok' }, PAGE_LOAD),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Teknik Personelin gönderdiği hurda talepleri onayınız için burada listelenir.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('tells the Yönetici in the empty state that the Depo Sorumlusu decides', async () => {
+    openFaults('YONETICI')
+    expect(
+      await screen.findByText(/onay ve ret Depo Sorumlusundadır/, undefined, PAGE_LOAD),
     ).toBeInTheDocument()
   })
 })

@@ -64,7 +64,7 @@ class FaultReport(Base):
         sa.DateTime, nullable=False, server_default=sa.func.current_timestamp()
     )
     resolved_at: Mapped[datetime | None] = mapped_column(sa.DateTime)
-    # D-08: scrap request and Yönetici approval.
+    # D-08: scrap request and approval (by the Depo Sorumlusu since P3-L4, #128).
     scrap_requested_by: Mapped[int | None] = mapped_column(IdType, restrict_fk("users.user_id"))
     scrap_requested_at: Mapped[datetime | None] = mapped_column(sa.DateTime)
     scrap_approved_by: Mapped[int | None] = mapped_column(IdType, restrict_fk("users.user_id"))

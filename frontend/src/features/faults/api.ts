@@ -54,7 +54,8 @@ export interface ScrapRequest {
   decided_by: number | null
   decided_at: string | null
   decision_note: string | null
-  /** UI-6 / F2: the names in the history of the fault detail. */
+  /** Names of the requester and of the user who decided - sent with every request (UI-6 / F2,
+   * P3-L4), so no screen needs the Yönetici-only user list. */
   requested_by_name?: string | null
   decided_by_name?: string | null
 }
@@ -113,10 +114,9 @@ export const faultKeys = {
   unusable: (filters: { q: string; reason: string; page: number }) =>
     ['faults', 'unusable', filters] as const,
   equipmentNames: ['faults', 'equipment-names'] as const,
-  userNames: ['faults', 'user-names'] as const,
 }
 
-/** id -> name, for the Ürün and Talep eden columns of the scrap requests (UI-3). */
+/** id -> name, for the Ürün column of the scrap requests (UI-3). */
 export type NameMap = Record<number, string>
 
 function byId<Row>(rows: readonly Row[], id: (row: Row) => number, name: (row: Row) => string) {
@@ -152,19 +152,6 @@ export const faultsApi = {
         .items,
       (item) => item.equipment_id,
       (item) => (item.serial_no ? `${item.name} (${item.serial_no})` : item.name),
-    ),
-  /** Names of the users who asked for a scrap (Kusai's list, Yönetici only, at most 100). */
-  userNames: async (signal?: AbortSignal) =>
-    byId(
-      (
-        await api.get<Page<{ user_id: number; full_name: string }>>(
-          '/users',
-          { page: 1, page_size: 100 },
-          { signal },
-        )
-      ).items,
-      (user) => user.user_id,
-      (user) => user.full_name,
     ),
   unusable: (filters: { q: string; reason: string; page: number }, signal?: AbortSignal) =>
     api.get<Page<UnusableEquipment>>(

@@ -761,7 +761,8 @@ def test_ui6_scrap_request_flow(
     """UI-6 / F2: the request rules hold from the request to the approval.
 
     Technical Personel asks for the scrap of 1 of the 2 faulty units; a second waiting request
-    for the same fault is refused; the Yönetici approves it, the fault becomes Hurda, the unit
+    for the same fault is refused; the Depo Sorumlusu approves it (P3-L4), the fault becomes
+    Hurda, the unit
     leaves the faulty stock and the movement is written.
     """
     waits_for(*INVENTORY, "F5", "F6")
@@ -815,12 +816,11 @@ def test_ui6_scrap_request_flow(
     assert [item["status"] for item in detail["scrap_requests"]] == ["BEKLIYOR"]
     assert detail["scrap_requests"][0]["reason"] == "Onarılamıyor"
 
-    # The Yönetici approves: the fault becomes Hurda and the unit leaves the faulty stock.
-    approved = ok(
-        yonetici_client.post(
-            f"{API}/faults/scrap-requests/{request['request_id']}/approve", json={}
-        )
-    )
+    # The Yönetici can no longer decide (P3-L4); the Depo Sorumlusu approves: the fault becomes
+    # Hurda and the unit leaves the faulty stock.
+    path = f"{API}/faults/scrap-requests/{request['request_id']}/approve"
+    assert yonetici_client.post(path, json={}).status_code == 403
+    approved = ok(depo_client.post(path, json={}))
     assert approved["status"] == "ONAYLANDI"
     assert product(depo_client, nets["equipment_id"])["faulty_qty"] == 1
     assert audited(db_session, "FAULT_SCRAPPED") >= 1

@@ -14,8 +14,8 @@ Sistemin çalışan bir sürümü, demo verisiyle birlikte çevrim içi olarak d
 
 | Rol             | E-posta                | Ne görülebilir                                                   |
 | --------------- | ---------------------- | ---------------------------------------------------------------- |
-| Yönetici        | `yonetici@stets.local` | Tüm ekranlar, kullanıcı yönetimi, hurda onayı, denetim kayıtları |
-| Depo Sorumlusu  | `depo@stets.local`     | Ürünler, stok hareketleri, kişiler, zimmet ve iade               |
+| Yönetici        | `yonetici@stets.local` | Tüm ekranlar, kullanıcı yönetimi, denetim kayıtları             |
+| Depo Sorumlusu  | `depo@stets.local`     | Ürünler, stok hareketleri, kişiler, zimmet ve iade, hurda onayı  |
 | Teknik Personel | `teknik@stets.local`   | Sahalar, bakım planları ve kayıtları, arıza takibi, hurda talebi |
 
 **Parola:** Üç hesap aynı parolayı kullanır. Parola güvenlik nedeniyle depoda paylaşılmaz; ders sorumlularına ve müşteri grubuna ayrıca iletilmiştir.
@@ -242,7 +242,8 @@ Kısaltmalar: **G** = görüntüleme, **İ** = işlem (ekleme, değiştirme), **
 | Bakım & Onarım: bakım kaydı ekleme                             | -        | -              | İ               |
 | Arıza Takibi: arıza listesi ve arıza bildirme                  | G, İ     | G, İ           | G, İ            |
 | Arıza Takibi: durum ilerletme ve hurda talebi                  | -        | -              | İ               |
-| Arıza Takibi: hurda talebini onaylama / reddetme               | İ        | -              | -               |
+| Arıza Takibi: hurda taleplerini görüntüleme                    | G        | G              | -               |
+| Arıza Takibi: hurda talebini onaylama / reddetme               | -        | İ              | -               |
 | Raporlar: Stok Durumu, Stok Hareketleri, Zimmetler             | G        | G              | -               |
 | Raporlar: Bakım                                                | G        | -              | G               |
 | Kullanıcı Yönetimi                                             | G, İ     | -              | -               |
@@ -326,7 +327,7 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - Her rol ekipman veya saha için açıklama, önem derecesi ve etkilenen miktarla arıza bildirebilir.
 - Arıza kaydı Açık → İncelemede → Onarımda → Çözüldü akışını izler; durumu yalnızca Teknik Personel ilerletir.
 - Arızalı miktar kullanılabilir stoktan ayrılır ve zimmetlenemez (BR-10). Onarım tamamlanınca ekipman stoğa geri döner.
-- Teknik Personel hurda talebi gönderir; talebi yalnızca Yönetici onaylar veya reddeder (BR-17). Onaylanan miktar stoktan düşülür.
+- Teknik Personel hurda talebi gönderir; talebi yalnızca Depo Sorumlusu onaylar veya reddeder (SRS v2.0, P3-L4). Yönetici talepleri yalnızca görüntüler. Onaylanan miktar stoktan düşülür.
 - Hurda kararı verilmiş arıza kaydı yeniden açılamaz (BR-14).
 - "Kullanılamaz Ekipmanlar" kartı arızalı ve kullanılamaz ekipmanların güncel listesini gösterir.
 
@@ -398,7 +399,7 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 
 **S1 - Stok ve zimmet.** Depo Sorumlusu ürünleri tanımlar ve stok girişi yapar. Bir kişiye zimmet verildiğinde stok aynı işlemde düşer ve hareket kaydı oluşur. Kişi ekipmanı kısmen veya tamamen iade eder; sağlam iade stoğa döner. Planlanan iade tarihi geçen zimmet her gün otomatik olarak "Gecikmiş" işaretlenir ve uyarı açılır. Gecikmiş zimmeti olan kişiye yeni zimmet ancak Yönetici istisnasıyla verilir.
 
-**S2 - Arıza ve onarım.** Hasarlı iade otomatik bir arıza kaydı açar; arıza herhangi bir rol tarafından elle de bildirilebilir. Arızalı miktar kullanılabilir stoktan ayrılır. Teknik Personel arızayı inceler, onarıma alır ve çözüldüğünde kapatır; ekipman stoğa geri döner. Onarılamayan ekipman için hurda talebi açılır; Yönetici onaylarsa miktar stoktan düşülür ve arıza bir daha açılamaz.
+**S2 - Arıza ve onarım.** Hasarlı iade otomatik bir arıza kaydı açar; arıza herhangi bir rol tarafından elle de bildirilebilir. Arızalı miktar kullanılabilir stoktan ayrılır. Teknik Personel arızayı inceler, onarıma alır ve çözüldüğünde kapatır; ekipman stoğa geri döner. Onarılamayan ekipman için hurda talebi açılır; Depo Sorumlusu onaylarsa miktar stoktan düşülür ve arıza bir daha açılamaz.
 
 **S3 - Saha ve bakım.** Yönetici sahaları tanımlar. Teknik Personel periyodik bakım planları oluşturur; sistem sonraki bakım tarihini hesaplar, 3 gün kala "Bakım Yaklaşıyor", tarih geçince "Bakım Gecikti" uyarısı üretir. Yapılan bakım kaydedilince plan bir sonraki tarihe ilerler ve uyarı kapanır. Bakımda veya arızalı saha, bakım kaydı girilmeden ya da arıza kapanmadan kullanıma açılamaz.
 
@@ -787,11 +788,11 @@ Adımlar, sağ sütundaki rolle giriş yapıldığını varsayar.
 3. Sırasıyla **İncelemeye Al**, **Onarıma Al** ve **Çözüldü Olarak Kapat** adımlarını uygulayın.
 4. Arıza kapanınca ekipman kullanılabilir stoğa döner ve **Kullanılamaz Ekipmanlar** listesinden çıkar.
 
-### Hurda talebi ve onayı (Teknik Personel, Yönetici)
+### Hurda talebi ve onayı (Teknik Personel, Depo Sorumlusu)
 
 1. Teknik Personel arıza detayında **Hurda Talebi Gönder** düğmesine basar, hurda miktarını ve gerekçesini yazar.
-2. Yönetici **Arıza Takibi** ekranındaki **Hurda Talepleri** kartında talebi görür.
-3. Yönetici **Onayla** veya **Reddet** düğmesine basar. Onaylanan miktar stoktan düşülür; hurdaya ayrılan arıza yeniden açılamaz.
+2. Depo Sorumlusu **Arıza Takibi** ekranındaki **Hurda Talepleri** kartında talebi görür. Yönetici aynı kartı yalnızca görüntüler.
+3. Depo Sorumlusu **Onayla** veya **Reddet** düğmesine basar (ret için gerekçe zorunludur). Onaylanan miktar stoktan düşülür; hurdaya ayrılan arıza yeniden açılamaz.
 
 ### Bakım planından bakım kaydına (Teknik Personel)
 
