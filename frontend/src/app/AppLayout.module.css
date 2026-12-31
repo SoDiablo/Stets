@@ -176,28 +176,6 @@
   gap: var(--s-4);
 }
 
-.bell {
-  position: relative;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  padding: 6px;
-  border-radius: var(--r-sm);
-  color: var(--c-navy-900);
-  display: grid;
-  place-items: center;
-  transition: background-color var(--dur-fast) var(--ease-out);
-}
-
-.bell:hover {
-  background: var(--c-navy-100);
-}
-
-.bell svg {
-  width: 20px;
-  height: 20px;
-}
-
 .account {
   display: flex;
   align-items: center;

@@ -9,6 +9,7 @@
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { usePermission } from '../../shared/hooks/useAuth'
 import { ApiError } from '../../shared/api/client'
 import { formatDateTime } from '../../shared/format'
@@ -48,7 +49,11 @@ const NO_FILTERS: FaultFilters = { status: '', page: 1 }
 export function FaultsPage() {
   const { hasRole } = usePermission()
   const [filters, setFilters] = useState<FaultFilters>(NO_FILTERS)
-  const [openFault, setOpenFault] = useState<number | null>(null)
+  // In the URL, so a notification can open one fault (P3-K3): /arizalar?ariza=12
+  const [params, setParams] = useSearchParams()
+  const openFault = Number(params.get('ariza')) || null
+  const setOpenFault = (id: number | null) =>
+    setParams(id === null ? {} : { ariza: String(id) }, { replace: true })
 
   const faults = useQuery({
     queryKey: faultKeys.list(filters),

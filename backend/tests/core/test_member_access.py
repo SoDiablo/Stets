@@ -23,6 +23,9 @@ MEMBER_ENDPOINTS = {
     ("GET", "/api/v1/auth/me"),
     ("POST", "/api/v1/auth/logout"),
     ("POST", "/api/v1/auth/password/change"),
+    ("GET", "/api/v1/notifications"),
+    ("PATCH", "/api/v1/notifications/read-all"),
+    ("PATCH", "/api/v1/notifications/{notification_id}/read"),
 }
 ALL_ENDPOINTS = {
     (method.upper(), path) for path, methods in app.openapi()["paths"].items() for method in methods
