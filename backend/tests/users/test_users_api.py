@@ -394,10 +394,28 @@ def test_unknown_role_on_edit_is_400(yonetici_client: ApiClient, db_session: Ses
     assert "role_id" in response.json()["error"]["details"]["fields"]
 
 
+def test_member_role_cannot_be_given_from_the_staff_screen(
+    yonetici_client: ApiClient, db_session: Session
+):
+    """P3-F0: member accounts come only from the member flow (P3-K1)."""
+    uye = role_id(db_session, RoleName.UYE)
+    target = make_user(db_session, RoleName.DEPO_SORUMLUSU)
+
+    created = yonetici_client.post(USERS, json=new_user_body(db_session, role_id=uye))
+    changed = yonetici_client.patch(f"{USERS}/{target.user_id}", json={"role_id": uye})
+
+    for response in (created, changed):
+        assert response.status_code == 400
+        fields = response.json()["error"]["details"]["fields"]
+        assert fields["role_id"] == "Üye hesapları bu ekrandan açılamaz."
+    db_session.refresh(target)
+    assert target.role.role_name == RoleName.DEPO_SORUMLUSU
+
+
 # --- Lists ---------------------------------------------------------------------------------------
 
 
-def test_roles_lists_the_three_roles(yonetici_client: ApiClient):
+def test_roles_lists_the_three_staff_roles(yonetici_client: ApiClient):
     response = yonetici_client.get("/api/v1/roles")
 
     assert response.status_code == 200

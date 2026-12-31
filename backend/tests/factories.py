@@ -21,7 +21,7 @@ Rules:
 import hashlib
 import itertools
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import Any
 
@@ -31,6 +31,14 @@ from sqlalchemy.orm import Session
 from app.core.models import Alert, AlertType, AuditLog, Role, RoleName, User
 from app.core.security import hash_password
 from app.core.time import today_local, utc_now
+from app.modules.access.models import (
+    AccessDirection,
+    AccessLog,
+    AccessMethod,
+    AccessPass,
+    AccessPoint,
+    AccessResult,
+)
 from app.modules.assignments.models import (
     Assignment,
     AssignmentException,
@@ -41,7 +49,9 @@ from app.modules.assignments.models import (
 )
 from app.modules.auth.models import PasswordResetToken
 from app.modules.facilities.facilities.models import (
+    AreaType,
     Facility,
+    FacilityClosure,
     FacilityStatus,
     FacilityStatusHistory,
 )
@@ -64,8 +74,23 @@ from app.modules.inventory.models import (
     StockMovement,
     TrackType,
 )
+from app.modules.notifications.models import Notification
+from app.modules.reservations.models import (
+    AreaEquipmentLimit,
+    Reservation,
+    ReservationEquipmentRequest,
+)
+from app.modules.subscriptions.models import (
+    CreditMovement,
+    CreditMovementType,
+    CreditPool,
+    Subscription,
+    SubscriptionType,
+)
 
 TEST_PASSWORD = "Test-Parola-2026"
+# Proje 2 staff roles; Proje 3 adds RoleName.UYE (member).
+STAFF_ROLES = [RoleName.YONETICI, RoleName.DEPO_SORUMLUSU, RoleName.TEKNIK_PERSONEL]
 
 _numbers = itertools.count(1)
 
@@ -419,6 +444,161 @@ def make_fault_report(
     return _save(session, FaultReport(**values))
 
 
+# --- Proje 3 (P3-F0): closures, reservations, subscriptions, access, notifications ----------
+
+
+def make_member(session: Session, person: Person | None = None, **overrides: Any) -> User:
+    """Member account linked to its own person record (person type UYE)."""
+    person = person or make_person(session, person_type=PersonType.UYE, team_unit=None)
+    return make_user(session, RoleName.UYE, person_id=person.person_id, **overrides)
+
+
+def _member(session: Session, member: User | None) -> User:
+    return member or make_member(session)
+
+
+def _next_hour_slot() -> datetime:
+    """A distinct whole-hour UTC slot per call, so repeated reservations never share a slot."""
+    return utc_now().replace(minute=0, second=0, microsecond=0) + timedelta(days=1, hours=_next())
+
+
+def make_facility_closure(
+    session: Session, facility: Facility | None = None, **overrides: Any
+) -> FacilityClosure:
+    starts_at = _next_hour_slot()
+    values: dict[str, Any] = {
+        "facility_id": (facility or make_facility(session)).facility_id,
+        "starts_at": starts_at,
+        "ends_at": starts_at + timedelta(hours=2),
+        "reason": "Zemin onarımı",
+        "created_by": make_user(session, RoleName.TEKNIK_PERSONEL).user_id,
+    }
+    values.update(overrides)
+    return _save(session, FacilityClosure(**values))
+
+
+def make_reservation(
+    session: Session,
+    facility: Facility | None = None,
+    member: User | None = None,
+    **overrides: Any,
+) -> Reservation:
+    """AKTIF one-hour reservation by a member for themself."""
+    member = _member(session, member)
+    starts_at = _next_hour_slot()
+    values: dict[str, Any] = {
+        "facility_id": (facility or make_facility(session)).facility_id,
+        "member_user_id": member.user_id,
+        "created_by": member.user_id,
+        "starts_at": starts_at,
+        "ends_at": starts_at + timedelta(hours=1),
+    }
+    values.update(overrides)
+    return _save(session, Reservation(**values))
+
+
+def make_reservation_equipment_request(
+    session: Session, reservation: Reservation | None = None, **overrides: Any
+) -> ReservationEquipmentRequest:
+    values: dict[str, Any] = {
+        "reservation_id": (reservation or make_reservation(session)).reservation_id,
+        "equipment_id": make_equipment(session).equipment_id,
+        "requested_qty": 2,
+    }
+    values.update(overrides)
+    return _save(session, ReservationEquipmentRequest(**values))
+
+
+def make_area_equipment_limit(session: Session, **overrides: Any) -> AreaEquipmentLimit:
+    values: dict[str, Any] = {
+        "area_type": AreaType.HALI_SAHA,
+        "equipment_id": make_equipment(session).equipment_id,
+        "max_qty": 2,
+    }
+    values.update(overrides)
+    return _save(session, AreaEquipmentLimit(**values))
+
+
+def make_subscription(
+    session: Session, member: User | None = None, **overrides: Any
+) -> Subscription:
+    """Unlimited (SINIRSIZ) one-month subscription starting today, payment pending."""
+    today = today_local()
+    values: dict[str, Any] = {
+        "member_user_id": _member(session, member).user_id,
+        "subscription_type": SubscriptionType.SINIRSIZ,
+        "starts_on": today,
+        "ends_on": today + timedelta(days=30),
+        "created_by": make_user(session, RoleName.TEKNIK_PERSONEL).user_id,
+    }
+    values.update(overrides)
+    return _save(session, Subscription(**values))
+
+
+def make_credit_movement(
+    session: Session, member: User | None = None, **overrides: Any
+) -> CreditMovement:
+    """System-granted +1 hour make-up credit (TELAFI pool)."""
+    values: dict[str, Any] = {
+        "member_user_id": _member(session, member).user_id,
+        "pool": CreditPool.TELAFI,
+        "movement_type": CreditMovementType.TELAFI,
+        "hours": 1,
+    }
+    values.update(overrides)
+    return _save(session, CreditMovement(**values))
+
+
+def make_access_point(
+    session: Session, facility: Facility | None = None, **overrides: Any
+) -> AccessPoint:
+    values: dict[str, Any] = {
+        "facility_id": (facility or make_facility(session)).facility_id,
+        "direction": AccessDirection.GIRIS,
+        "code": f"KAPI-{_next():06d}",
+        "created_by": make_user(session, RoleName.TEKNIK_PERSONEL).user_id,
+    }
+    values.update(overrides)
+    return _save(session, AccessPoint(**values))
+
+
+def make_access_pass(session: Session, member: User | None = None, **overrides: Any) -> AccessPass:
+    now = utc_now()
+    values: dict[str, Any] = {
+        "member_user_id": _member(session, member).user_id,
+        "code": f"PASS-{_next():06d}",
+        "valid_from": now,
+        "valid_until": now + timedelta(hours=3),
+        "max_uses": 2,
+        "created_by": make_user(session, RoleName.TEKNIK_PERSONEL).user_id,
+    }
+    values.update(overrides)
+    return _save(session, AccessPass(**values))
+
+
+def make_access_log(session: Session, member: User | None = None, **overrides: Any) -> AccessLog:
+    """Accepted QR_OKUT entry."""
+    values: dict[str, Any] = {
+        "member_user_id": _member(session, member).user_id,
+        "facility_id": make_facility(session).facility_id,
+        "direction": AccessDirection.GIRIS,
+        "method": AccessMethod.QR_OKUT,
+        "result": AccessResult.KABUL,
+    }
+    values.update(overrides)
+    return _save(session, AccessLog(**values))
+
+
+def make_notification(session: Session, user: User | None = None, **overrides: Any) -> Notification:
+    values: dict[str, Any] = {
+        "user_id": _member(session, user).user_id,
+        "title": "Test bildirimi",
+        "message": "Randevunuz onaylandı.",
+    }
+    values.update(overrides)
+    return _save(session, Notification(**values))
+
+
 # Table name → factory; a test checks that every table in the schema has one.
 FACTORIES = {
     "roles": None,  # seeded by migration 0001; use get_role()
@@ -439,4 +619,14 @@ FACTORIES = {
     "maintenance_records": make_maintenance_record,
     "fault_reports": make_fault_report,
     "scrap_requests": make_scrap_request,
+    "facility_closures": make_facility_closure,
+    "reservations": make_reservation,
+    "reservation_equipment_requests": make_reservation_equipment_request,
+    "area_equipment_limits": make_area_equipment_limit,
+    "subscriptions": make_subscription,
+    "credit_movements": make_credit_movement,
+    "access_points": make_access_point,
+    "access_passes": make_access_pass,
+    "access_logs": make_access_log,
+    "notifications": make_notification,
 }

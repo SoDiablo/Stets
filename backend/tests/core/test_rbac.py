@@ -117,7 +117,7 @@ def test_require_roles_needs_valid_roles():
 
 def test_allowed_roles_are_inspectable_for_the_matrix_test():
     assert require_roles(D, Y).allowed_roles == {D, Y}
-    assert set(ALL_ROLES) == {Y, D, T}
+    assert set(ALL_ROLES) == {Y, D, T, RoleName.UYE}
 
 
 # --- Sliding refresh reaches every kind of response ------------------------------------------

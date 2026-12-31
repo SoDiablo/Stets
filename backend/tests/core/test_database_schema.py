@@ -87,6 +87,13 @@ def rows(db_connection: Connection) -> dict[str, int]:
         eq=ids["counted"],
         user=ids["user"],
     )
+    ids["reservation"] = insert(
+        c,
+        "INSERT INTO reservations (facility_id, member_user_id, created_by, starts_at, ends_at)"
+        " VALUES (:f, :u, :u, '2027-01-05 18:00:00', '2027-01-05 19:00:00')",
+        f=ids["facility"],
+        u=ids["user"],
+    )
     return ids
 
 
@@ -342,6 +349,77 @@ CASES: dict[str, Case] = {
         lambda r: {"id": r["counted"]},
         ROW_IS_REFERENCED,
     ),
+    # --- Proje 3 (P3-F0) ---
+    "valid: P3 member person": Case(
+        "INSERT INTO persons (full_name, person_type) VALUES ('Üye Kişi', 'UYE')",
+        lambda r: {},
+        None,
+    ),
+    "P3 unknown person type": Case(
+        "INSERT INTO persons (full_name, person_type) VALUES ('X Y', 'MISAFIR')",
+        lambda r: {},
+        DATA_TRUNCATED,
+    ),
+    "P3 facility closes before it opens": Case(
+        "UPDATE facilities SET opens_at = '22:00:00', closes_at = '08:00:00'"
+        " WHERE facility_id = :id",
+        lambda r: {"id": r["facility"]},
+        CHECK_VIOLATED,
+    ),
+    "P3 unknown area type": Case(
+        "UPDATE facilities SET area_type = 'GOLF' WHERE facility_id = :id",
+        lambda r: {"id": r["facility"]},
+        DATA_TRUNCATED,
+    ),
+    "P3-H1 second active reservation on the same slot": Case(
+        "INSERT INTO reservations (facility_id, member_user_id, created_by, starts_at, ends_at)"
+        " VALUES (:f, :u, :u, '2027-01-05 18:00:00', '2027-01-05 19:00:00')",
+        lambda r: {"f": r["facility"], "u": r["user"]},
+        DUPLICATE_KEY,
+    ),
+    "P3 reservation ending before it starts": Case(
+        "INSERT INTO reservations (facility_id, member_user_id, created_by, starts_at, ends_at)"
+        " VALUES (:f, :u, :u, '2027-01-06 19:00:00', '2027-01-06 18:00:00')",
+        lambda r: {"f": r["facility"], "u": r["user"]},
+        CHECK_VIOLATED,
+    ),
+    "P3 credit use with positive hours": Case(
+        "INSERT INTO credit_movements (member_user_id, pool, movement_type, hours)"
+        " VALUES (:u, 'TELAFI', 'KULLANIM', 1)",
+        lambda r: {"u": r["user"]},
+        CHECK_VIOLATED,
+    ),
+    "P3 package credit without a subscription": Case(
+        "INSERT INTO credit_movements (member_user_id, pool, movement_type, hours)"
+        " VALUES (:u, 'PAKET', 'PAKET', 8)",
+        lambda r: {"u": r["user"]},
+        CHECK_VIOLATED,
+    ),
+    "valid: P3-Hi3 make-up hour on the account": Case(
+        "INSERT INTO credit_movements (member_user_id, pool, movement_type, hours)"
+        " VALUES (:u, 'TELAFI', 'TELAFI', 1)",
+        lambda r: {"u": r["user"]},
+        None,
+    ),
+    "P3 package subscription without hours": Case(
+        "INSERT INTO subscriptions (member_user_id, subscription_type, starts_on, ends_on,"
+        " created_by) VALUES (:u, 'PAKET', '2027-01-01', '2027-01-31', :u)",
+        lambda r: {"u": r["user"]},
+        CHECK_VIOLATED,
+    ),
+    "P3 fixed-hour subscription without a slot": Case(
+        "INSERT INTO subscriptions (member_user_id, subscription_type, facility_id, starts_on,"
+        " ends_on, created_by) VALUES (:u, 'SABIT_SAAT', :f, '2027-01-01', '2027-01-31', :u)",
+        lambda r: {"u": r["user"], "f": r["facility"]},
+        CHECK_VIOLATED,
+    ),
+    "P3 access pass used more than allowed": Case(
+        "INSERT INTO access_passes (member_user_id, code, valid_from, valid_until, max_uses,"
+        " used_count, created_by) VALUES (:u, 'P-1', '2027-01-05 17:00:00',"
+        " '2027-01-05 20:00:00', 1, 2, :u)",
+        lambda r: {"u": r["user"]},
+        CHECK_VIOLATED,
+    ),
 }
 
 
@@ -350,6 +428,37 @@ def test_database_constraint(name: str, db_connection: Connection, rows: dict[st
     case = CASES[name]
 
     assert mysql_error(db_connection, case.statement, case.params(rows)) == case.expected
+
+
+def test_cancelled_reservation_frees_its_slot(db_connection: Connection, rows: dict[str, int]):
+    """P3-H1: only AKTIF reservations hold a slot (generated column active_starts_at)."""
+    c = db_connection
+    c.execute(
+        text("UPDATE reservations SET status = 'IPTAL' WHERE reservation_id = :id"),
+        {"id": rows["reservation"]},
+    )
+    statement = (
+        "INSERT INTO reservations (facility_id, member_user_id, created_by, starts_at, ends_at)"
+        " VALUES (:f, :u, :u, '2027-01-05 18:00:00', '2027-01-05 19:00:00')"
+    )
+    params = {"f": rows["facility"], "u": rows["user"]}
+
+    assert mysql_error(c, statement, params) is None  # the slot is free again
+    assert mysql_error(c, statement, params) == DUPLICATE_KEY  # but held by the new one
+
+
+def test_one_person_has_at_most_one_member_account(db_connection: Connection, rows: dict[str, int]):
+    c = db_connection
+    c.execute(
+        text("UPDATE users SET person_id = :p WHERE user_id = :u"),
+        {"p": rows["person"], "u": rows["user"]},
+    )
+    statement = (
+        "INSERT INTO users (role_id, full_name, email, password_hash, person_id)"
+        " VALUES (:role, 'Üye', 'uye@stets.local', 'x', :p)"
+    )
+
+    assert mysql_error(c, statement, {"role": rows["role"], "p": rows["person"]}) == DUPLICATE_KEY
 
 
 def test_connection_uses_turkish_collation_and_utc(db_connection: Connection):
@@ -390,7 +499,7 @@ def test_tables_use_innodb_and_turkish_collation(db_connection: Connection):
         )
     ).all()
 
-    assert len(rows) == 18
+    assert len(rows) == len(Base.metadata.tables) == 28
     assert {(engine, collation) for _, engine, collation in rows} == {
         ("InnoDB", "utf8mb4_turkish_ci")
     }
@@ -447,7 +556,7 @@ def test_check_constraints_exist_in_database(db_connection: Connection):
     }
 
     assert in_database == in_models
-    assert len(in_models) == 18
+    assert len(in_models) == 35  # 18 from Proje 2 + 17 from 0004 (P3-F0)
 
 
 def test_recommended_indexes_exist(db_connection: Connection):

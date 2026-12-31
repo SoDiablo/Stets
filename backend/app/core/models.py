@@ -19,6 +19,7 @@ class RoleName(enum.StrEnum):
     YONETICI = "YONETICI"
     DEPO_SORUMLUSU = "DEPO_SORUMLUSU"
     TEKNIK_PERSONEL = "TEKNIK_PERSONEL"
+    UYE = "UYE"  # Proje 3 (P3-F0): member account, sees only its own data
 
 
 class AlertType(enum.StrEnum):
@@ -61,6 +62,16 @@ class User(Base):
     locked_until: Mapped[datetime | None] = mapped_column(sa.DateTime)
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime, nullable=False, server_default=sa.func.current_timestamp()
+    )
+    # P3-F0. Nullable in the database (no placeholder for old rows); the API requires it.
+    phone: Mapped[str | None] = mapped_column(sa.String(30))
+    # P3-F0: a member account is linked to one person record (zimmet goes to that person).
+    person_id: Mapped[int | None] = mapped_column(
+        IdType, restrict_fk("persons.person_id"), unique=True
+    )
+    # P3-F0: raised on every login so only the newest session stays valid (P3-K1).
+    session_version: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, server_default=sa.text("0")
     )
 
     # ORM-only (no schema change): the role is loaded together with the user.

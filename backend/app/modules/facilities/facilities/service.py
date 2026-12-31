@@ -16,6 +16,7 @@ Other modules import only this file — never repository.py or models.py.
   and, if it ever entered BAKIMDA, a maintenance record dated on or after the day it last did.
 """
 
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -27,6 +28,13 @@ from app.core.models import User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
 from app.core.time import to_local, utc_now
 from app.modules.facilities.facilities import repository
+from app.modules.facilities.facilities.models import (
+    # Re-exported for other modules (P3-F0); they never import models.py.
+    SUPPORT_AREA_TYPES as SUPPORT_AREA_TYPES,
+)
+from app.modules.facilities.facilities.models import (
+    AreaType as AreaType,
+)
 from app.modules.facilities.facilities.models import (
     Facility,
     FacilityStatus,
@@ -243,3 +251,12 @@ def change_status(
     )
     session.commit()
     return facility
+
+
+# --- Proje 3 interfaces (P3-F0) --------------------------------------------------------------
+
+
+def is_closed(session: Session, facility_id: int, starts_at: datetime, ends_at: datetime) -> bool:
+    """True if an active closure range overlaps [starts_at, ends_at) (UTC). Used by P3-H1."""
+    # STUB: P3-Hi3 (#132)
+    return False

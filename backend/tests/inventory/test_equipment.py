@@ -26,7 +26,7 @@ from app.modules.inventory.models import (
 )
 from app.modules.inventory.schemas import EquipmentCreate
 from tests.clients import ApiClient
-from tests.factories import make_alert, make_category, make_equipment, make_user
+from tests.factories import STAFF_ROLES, make_alert, make_category, make_equipment, make_user
 
 URL = "/api/v1/equipment"
 
@@ -320,7 +320,14 @@ def test_database_keeps_a_serial_unit_at_zero_or_one(db_session):
 # --- FR-06: read --------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("role_client", list(RoleName), indirect=True)
+def test_member_cannot_read_the_equipment_list(client_as, db_session):
+    """P3-F0: members (UYE) are not among the equipment readers (api-contracts §4)."""
+    member = client_as(RoleName.UYE)
+
+    assert member.get(URL).status_code == 403
+
+
+@pytest.mark.parametrize("role_client", STAFF_ROLES, indirect=True)
 def test_every_role_reads_the_list_and_the_detail(role_client: ApiClient, db_session):
     ball = make_equipment(db_session, name="Basketbol Topu", stock_qty=10, min_stock=10)
 

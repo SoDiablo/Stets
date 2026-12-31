@@ -27,6 +27,13 @@ class FaultStatus(enum.StrEnum):
     HURDA = "HURDA"
 
 
+class RoomFaultDegree(enum.StrEnum):
+    """P3-F0: changing-room faults. KUCUK keeps the room open, BUYUK closes it (P3-Hi4)."""
+
+    KUCUK = "KUCUK"
+    BUYUK = "BUYUK"
+
+
 class FaultReport(Base):
     __tablename__ = "fault_reports"
     __table_args__ = (
@@ -63,6 +70,8 @@ class FaultReport(Base):
     scrap_approved_by: Mapped[int | None] = mapped_column(IdType, restrict_fk("users.user_id"))
     scrap_approved_at: Mapped[datetime | None] = mapped_column(sa.DateTime)
     resolution_note: Mapped[str | None] = mapped_column(sa.String(1000))
+    # P3-F0: set only for changing-room faults (P3-Hi4).
+    room_fault_degree: Mapped[RoomFaultDegree | None] = mapped_column(enum_type(RoomFaultDegree))
 
 
 class ScrapRequestStatus(enum.StrEnum):
