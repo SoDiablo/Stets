@@ -121,7 +121,7 @@ describe('Genel Bakış (FR-38, K1)', () => {
 
     expect(await indicator('Bugünkü Randevular')).toHaveTextContent('9')
     expect(await indicator('Şu An İçeride')).toHaveTextContent('0')
-    expect(await indicator('Ödeme Bekleyen Abonelikler')).toHaveTextContent('3')
+    expect(await indicator('Ödeme Bekleyen Abonelikler')).toHaveTextContent('3ek süredekiler dahil')
     expect(await indicator('Ertelenen Randevular')).toHaveTextContent('Veri hazırlanıyor')
     expect(await indicator('Toplam Ürün')).toHaveTextContent('5.000') // the first six stay
   })

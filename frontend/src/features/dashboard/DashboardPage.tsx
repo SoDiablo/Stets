@@ -119,7 +119,7 @@ const INDICATORS: readonly Indicator[] = [
     icon: <ClipboardIcon />,
     tone: 'warning',
     value: (s) => s.role_counts.payment_pending,
-    subtitle: () => 'aktif abonelik',
+    subtitle: () => 'ek süredekiler dahil',
   },
   {
     key: 'postponed',

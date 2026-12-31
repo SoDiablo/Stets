@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 
 def count_payment_pending(session: Session) -> int | None:
-    """AKTIF subscriptions whose payment is ODEME_BEKLENIYOR."""
+    """Subscriptions that are not closed (status is not KAPANDI) and whose payment is
+    ODEME_BEKLENIYOR. Those past `ends_on` but still in the grace period count too."""
     # STUB: P3-L2 (#126)
     return None
