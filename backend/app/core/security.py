@@ -231,3 +231,12 @@ def current_user(request: Request, session: Session = Depends(get_db)) -> User:
         user.user_id, user.role.role_name, user.session_version
     )
     return user
+
+
+def polling_user(request: Request, user: User = Depends(current_user)) -> User:
+    """`current_user` for requests a page repeats by itself: they do not extend the session.
+
+    Otherwise an open page would keep an idle user logged in forever (NFR-05).
+    """
+    request.scope["state"].pop(_REFRESH_STATE_KEY)
+    return user

@@ -1,9 +1,10 @@
 import { useState, type RefObject } from 'react'
+import { NotificationBell } from '../features/notifications/NotificationBell'
 import { useAuth, usePermission } from '../shared/hooks/useAuth'
 import { roleLabel } from '../shared/labels/tr'
 import { initials } from '../shared/format'
 import { IconButton } from '../shared/ui/Button'
-import { BellIcon, LogoutIcon, MenuIcon, SearchIcon } from '../shared/ui/icons'
+import { LogoutIcon, MenuIcon, SearchIcon } from '../shared/ui/icons'
 import { useToast } from '../shared/ui/toast-context'
 import styles from './AppLayout.module.css'
 
@@ -55,15 +56,7 @@ export function Header({ drawerId, drawerOpen, onOpenDrawer, menuButtonRef }: He
         </form>
       )}
       <div className={styles.headerRight}>
-        {/* Notification list arrives with the alerts endpoint (FR-13). */}
-        <button
-          type="button"
-          className={styles.bell}
-          aria-label="Bildirimler"
-          onClick={() => toast.show('Bildirim listesi henüz kullanılamıyor.')}
-        >
-          <BellIcon />
-        </button>
+        <NotificationBell />
         <div className={styles.account}>
           <span className={styles.avatar} aria-hidden="true">
             {initials(user.full_name)}
