@@ -4,14 +4,14 @@ Callers: reservations (P3-H1 consume, P3-H2 IADE on free cancellation) and postp
 (P3-Hi3, TELAFI). Both functions run in the caller's transaction and never commit.
 """
 
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.models import User
-from app.core.time import today_local
+from app.core.time import frozen_time, today_local
 from app.modules.subscriptions import service
 from app.modules.subscriptions.models import (
     CreditMovement,
@@ -194,6 +194,10 @@ def test_another_members_hours_are_never_used(db_session: Session):
 
 # --- PROVISIONAL behaviour (open questions on #125; these tests pin it, they do not decide it) ----
 
+DAY = timedelta(days=1)
+TODAY = date(2027, 3, 10)
+NOON_TODAY = datetime(2027, 3, 10, 9, 0, tzinfo=UTC)  # 12:00 in Istanbul
+
 
 def test_provisional_with_two_packages_the_one_ending_first_pays(db_session: Session):
     member = make_member(db_session)
@@ -208,29 +212,82 @@ def test_provisional_with_two_packages_the_one_ending_first_pays(db_session: Ses
     assert sooner.subscription_id != later.subscription_id
 
 
-def test_provisional_dates_do_not_limit_an_aktif_package(db_session: Session):
-    """Status only: a package that starts in the future or has ended (still AKTIF, e.g. in the
-    grace period) is used. Not the final validity rule."""
+def test_provisional_package_hours_can_be_used_in_the_grace_period(db_session: Session):
+    """PACKAGE_USABLE_IN_GRACE (not decided): ended 2 days ago, 5 grace days -> still pays."""
     member = make_member(db_session)
-    today = today_local()
-    package(
-        db_session,
-        member,
-        1,
-        starts_on=today + timedelta(days=5),
-        ends_on=today + timedelta(days=35),
-    )
-    package(
-        db_session,
-        member,
-        1,
-        starts_on=today - timedelta(days=40),
-        ends_on=today - timedelta(days=2),
-    )
+    grace = package(db_session, member, 2, starts_on=date(2027, 2, 1), ends_on=TODAY - DAY * 2)
+    reservation = make_reservation(db_session, member=member)
+
+    with frozen_time(NOON_TODAY):
+        assert service.consume_credit(db_session, member.user_id, reservation.reservation_id)
+
+    assert movements_of(db_session, member)[-1][3] == grace.subscription_id
+
+
+# --- Validity dates (KAPSAM decision 7; regression for the status-only check) --------------------
+
+
+def test_a_package_that_has_not_started_cannot_pay(db_session: Session):
+    """Regression: a future package used to pay because its status is AKTIF."""
+    member = make_member(db_session)
+    package(db_session, member, 8, starts_on=TODAY + DAY, ends_on=TODAY + DAY * 30)
+    reservation = make_reservation(db_session, member=member)
+
+    with frozen_time(NOON_TODAY):
+        assert service.consume_credit(db_session, member.user_id, reservation.reservation_id) is (
+            False
+        )
+
+    assert [row for row in movements_of(db_session, member) if row[1] == KULLANIM] == []
+
+
+def test_a_package_pays_from_its_first_day(db_session: Session):
+    member = make_member(db_session)
+    package(db_session, member, 8, starts_on=TODAY, ends_on=TODAY + DAY * 30)
+    reservation = make_reservation(db_session, member=member)
+
+    with frozen_time(NOON_TODAY):
+        assert service.consume_credit(db_session, member.user_id, reservation.reservation_id)
+
+
+def test_a_package_past_its_grace_period_counts_as_closed(db_session: Session):
+    """Regression: ended + 5 grace days are over -> it closes (decision 7), even while the daily
+    closing job (P3-L3) has not set KAPANDI. Its hours are not used; like a KAPANDI package the
+    member then has no package (contract: True; whether such a member may book is decided by
+    the reservation side)."""
+    member = make_member(db_session)
+    package(db_session, member, 8, starts_on=date(2027, 2, 1), ends_on=TODAY - DAY * 6)
+    reservation = make_reservation(db_session, member=member)
+
+    with frozen_time(NOON_TODAY):
+        assert service.consume_credit(db_session, member.user_id, reservation.reservation_id)
+
+    assert [row for row in movements_of(db_session, member) if row[1] == KULLANIM] == []
+
+
+def test_the_last_grace_day_is_included(db_session: Session):
+    member = make_member(db_session)
+    last_day = package(db_session, member, 8, starts_on=date(2027, 2, 1), ends_on=TODAY - DAY * 5)
+    reservation = make_reservation(db_session, member=member)
+
+    with frozen_time(NOON_TODAY):
+        assert service.consume_credit(db_session, member.user_id, reservation.reservation_id)
+
+    assert movements_of(db_session, member)[-1][3] == last_day.subscription_id
+
+
+def test_a_future_package_does_not_pay_while_a_current_one_is_empty(db_session: Session):
+    member = make_member(db_session)
+    current = package(db_session, member, 1, starts_on=date(2027, 3, 1), ends_on=TODAY + DAY * 20)
+    package(db_session, member, 8, starts_on=TODAY + DAY * 21, ends_on=TODAY + DAY * 50)
     first, second = (make_reservation(db_session, member=member) for _ in range(2))
 
-    assert service.consume_credit(db_session, member.user_id, first.reservation_id) is True
-    assert service.consume_credit(db_session, member.user_id, second.reservation_id) is True
+    with frozen_time(NOON_TODAY):
+        assert service.consume_credit(db_session, member.user_id, first.reservation_id)
+        assert service.consume_credit(db_session, member.user_id, second.reservation_id) is False
+
+    used = [row for row in movements_of(db_session, member) if row[1] == KULLANIM]
+    assert [row[3] for row in used] == [current.subscription_id]
 
 
 def test_provisional_unlimited_with_an_empty_package_is_refused(db_session: Session):

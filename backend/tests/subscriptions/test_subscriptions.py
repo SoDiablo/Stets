@@ -4,7 +4,7 @@ Fixed-hour (SABIT_SAAT) subscriptions are opened from the reservations side toge
 reservations; that part waits for the reservation interface of P3-H1 (#121).
 """
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ValidationFailedError
 from app.core.models import RoleName
-from app.core.time import today_local
+from app.core.time import frozen_time, today_local
 from app.modules.subscriptions import service
 from app.modules.subscriptions.models import (
     CreditMovement,
@@ -237,17 +237,30 @@ def test_active_subscriptions_come_earliest_end_first_with_package_balance(db_se
     assert result[1].subscription_type == SubscriptionType.SINIRSIZ
 
 
-def test_a_subscription_past_its_end_still_shows_until_it_is_closed(db_session: Session):
-    """Closing after the grace period is P3-L3 (#127); this read filters by status only."""
+def test_the_member_sees_upcoming_and_grace_subscriptions_but_not_lapsed_ones(
+    db_session: Session,
+):
+    """Display rule (KAPSAM decision 7): a subscription that has not started and one in its 5-day
+    grace period are listed; one past its grace period closes, so it is not listed even while its
+    status is still AKTIF (regression: the status-only read listed it for ever)."""
     member = make_member(db_session)
-    today = today_local()
-    ended = make_subscription(
-        db_session, member, starts_on=today - timedelta(days=40), ends_on=today - timedelta(days=3)
+    day = timedelta(days=1)
+    today = date(2027, 3, 10)
+    upcoming = make_subscription(
+        db_session, member, starts_on=today + day, ends_on=today + day * 30
     )
+    last_grace_day = make_subscription(
+        db_session, member, starts_on=date(2027, 2, 1), ends_on=today - day * 5
+    )
+    make_subscription(db_session, member, starts_on=date(2027, 2, 1), ends_on=today - day * 6)
 
-    assert [
-        item.subscription_id for item in service.get_active_for_user(db_session, member.user_id)
-    ] == [ended.subscription_id]
+    with frozen_time(datetime(2027, 3, 10, 9, 0, tzinfo=UTC)):
+        listed = service.get_active_for_user(db_session, member.user_id)
+
+    assert [item.subscription_id for item in listed] == [
+        last_grace_day.subscription_id,
+        upcoming.subscription_id,
+    ]
 
 
 def test_a_member_without_subscriptions_gets_an_empty_list(db_session: Session):

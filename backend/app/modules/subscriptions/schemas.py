@@ -4,20 +4,38 @@ Fixed-hour (SABIT_SAAT) subscriptions are opened together with their reservation
 reservations side (reservations/fixed_slots.py), so they are not created through this schema.
 """
 
-from datetime import date
-from typing import Literal, Self
+from datetime import date, time
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
-from app.modules.subscriptions.models import SubscriptionType
+from app.core.time import UtcDateTime
+from app.modules.subscriptions.models import (
+    CreditMovementType,
+    CreditPool,
+    PaymentStatus,
+    SubscriptionStatus,
+    SubscriptionType,
+)
+from app.modules.subscriptions.periods import SubscriptionPeriod
 
 PACKAGE_HOURS_REQUIRED = "Paket abonelikte aylık saat hakkı zorunludur."
 PACKAGE_HOURS_ONLY_FOR_PACKAGE = "Saat hakkı yalnızca paket abonelikte girilir."
 PERIOD_ORDER = "Bitiş tarihi başlangıç tarihinden önce olamaz."
+PACKAGE_HOURS_POSITIVE = "Saat hakkı 1 veya daha büyük bir tam sayı olmalıdır."
+# Technical limit of the INT column, so an absurd number is a 400 and not a database error.
+# Not a business limit: none is decided for the hours of a package.
+INT_COLUMN_MAX = 2_147_483_647
 
 
 class SubscriptionCreate(BaseModel):
-    """A SINIRSIZ or PAKET subscription defined on a member's account (P3-L1, #125)."""
+    """A SINIRSIZ or PAKET subscription defined on a member's account (P3-L1, #125).
+
+    Field validators (not one model validator), so each message comes back under its own field
+    name (`details.fields.ends_on`, `details.fields.package_hours`) and the form can show it there.
+    Fields are validated in declaration order, so `ends_on` and `package_hours` see the fields
+    above them.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -26,14 +44,71 @@ class SubscriptionCreate(BaseModel):
     starts_on: date
     ends_on: date
     # PAKET: hours of the period (database CHECK package_hours > 0).
-    package_hours: int | None = Field(default=None, gt=0)
+    package_hours: int | None = Field(default=None, validate_default=True)
 
-    @model_validator(mode="after")
-    def _check(self) -> Self:
-        if self.ends_on < self.starts_on:
+    @field_validator("ends_on")
+    @classmethod
+    def _period_order(cls, ends_on: date, info: ValidationInfo) -> date:
+        starts_on = info.data.get("starts_on")
+        if starts_on is not None and ends_on < starts_on:
             raise ValueError(PERIOD_ORDER)
-        if self.subscription_type == SubscriptionType.PAKET and self.package_hours is None:
-            raise ValueError(PACKAGE_HOURS_REQUIRED)
-        if self.subscription_type != SubscriptionType.PAKET and self.package_hours is not None:
+        return ends_on
+
+    @field_validator("package_hours")
+    @classmethod
+    def _package_hours(cls, hours: int | None, info: ValidationInfo) -> int | None:
+        subscription_type = info.data.get("subscription_type")
+        if subscription_type == SubscriptionType.PAKET:
+            if hours is None:
+                raise ValueError(PACKAGE_HOURS_REQUIRED)
+            if not 1 <= hours <= INT_COLUMN_MAX:
+                raise ValueError(PACKAGE_HOURS_POSITIVE)
+        elif hours is not None:
             raise ValueError(PACKAGE_HOURS_ONLY_FOR_PACKAGE)
-        return self
+        return hours
+
+
+class SubscriptionOut(BaseModel):
+    """One subscription in the staff list (GET /subscriptions)."""
+
+    subscription_id: int
+    member_user_id: int
+    member_name: str
+    member_email: str
+    subscription_type: SubscriptionType
+    # The area id (SABIT_SAAT). Only the id: this module may not read facilities.
+    facility_id: int | None
+    starts_on: date
+    ends_on: date
+    grace_days: int
+    grace_ends_on: date
+    # Where the dates stand today (Europe/Istanbul); independent of `status`, which the daily
+    # closing job (P3-L3) sets. BITTI with status AKTIF = past the grace period, not closed yet.
+    period: SubscriptionPeriod
+    package_hours: int | None
+    remaining_hours: int | None  # PAKET only: balance of its credit movements
+    fixed_weekday: int | None  # SABIT_SAAT only, 0 = Monday
+    fixed_start_time: time | None  # SABIT_SAAT only, local time
+    payment_status: PaymentStatus
+    status: SubscriptionStatus
+    created_at: UtcDateTime
+    created_by_name: str
+
+
+class CreditMovementOut(BaseModel):
+    movement_id: int
+    movement_type: CreditMovementType
+    pool: CreditPool
+    hours: int  # negative for KULLANIM
+    reservation_id: int | None
+    note: str | None
+    created_at: UtcDateTime
+    created_by_name: str | None  # None: written by the system
+
+
+class SubscriptionDetailOut(SubscriptionOut):
+    """GET /subscriptions/{id}: the subscription, the member's make-up balance (TELAFI, on the
+    account, not on the subscription) and the package's credit movements, newest first."""
+
+    member_makeup_hours: int
+    movements: list[CreditMovementOut]

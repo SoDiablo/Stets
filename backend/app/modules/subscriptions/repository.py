@@ -9,10 +9,13 @@ another request committed while this one waited; a locking read always sees the 
 rows. The credit functions use it after taking the member lock.
 """
 
-from sqlalchemy import Select, select
-from sqlalchemy.orm import Session
+from typing import Any
+
+from sqlalchemy import Row, Select, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app.core.models import User
+from app.core.security import normalize_email
 from app.modules.subscriptions.models import (
     CreditMovement,
     CreditMovementType,
@@ -22,9 +25,77 @@ from app.modules.subscriptions.models import (
     SubscriptionType,
 )
 
+Member = aliased(User, name="member")
+Creator = aliased(User, name="creator")
+
+# Staff list (GET /subscriptions): allowed `sort` keys.
+SORT_FIELDS = {
+    "created_at": Subscription.created_at,
+    "starts_on": Subscription.starts_on,
+    "ends_on": Subscription.ends_on,
+    "member_name": Member.full_name,
+}
+
 
 def _maybe_locked(statement: Select, locking: bool) -> Select:
     return statement.with_for_update(read=True) if locking else statement
+
+
+# --- Staff list and detail -------------------------------------------------------------------
+
+
+def _with_names() -> Select[Any]:
+    """Subscription rows with the member's name and e-mail and the creator's name."""
+    return (
+        select(Subscription, Member.full_name, Member.email, Creator.full_name)
+        .join(Member, Member.user_id == Subscription.member_user_id)
+        .join(Creator, Creator.user_id == Subscription.created_by)
+    )
+
+
+def subscriptions_query(
+    *,
+    q: str | None = None,
+    member_user_id: int | None = None,
+    subscription_type: SubscriptionType | None = None,
+    status: SubscriptionStatus | None = None,
+) -> Select[Any]:
+    """Filtered staff list (without order). The name search uses the column's turkish_ci
+    collation; e-mail addresses are stored lower-case (same as the users list)."""
+    statement = _with_names()
+    term = (q or "").strip()
+    if term:
+        statement = statement.where(
+            or_(
+                Member.full_name.contains(term, autoescape=True),
+                Member.email.contains(normalize_email(term), autoescape=True),
+            )
+        )
+    if member_user_id is not None:
+        statement = statement.where(Subscription.member_user_id == member_user_id)
+    if subscription_type is not None:
+        statement = statement.where(Subscription.subscription_type == subscription_type)
+    if status is not None:
+        statement = statement.where(Subscription.status == status)
+    return statement
+
+
+def subscription_with_names(session: Session, subscription_id: int) -> Row[Any] | None:
+    return session.execute(
+        _with_names().where(Subscription.subscription_id == subscription_id)
+    ).first()
+
+
+def subscription_movements(session: Session, subscription_id: int) -> list[Row[Any]]:
+    """One package's credit movements with the name of whoever wrote them (None: the system),
+    newest first."""
+    statement = (
+        select(CreditMovement, User.full_name)
+        .outerjoin(User, User.user_id == CreditMovement.created_by)
+        .where(CreditMovement.subscription_id == subscription_id)
+        .order_by(CreditMovement.movement_id.desc())
+    )
+    return list(session.execute(statement).all())
 
 
 def get_user(session: Session, user_id: int, *, for_update: bool = False) -> User | None:

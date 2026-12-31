@@ -1,0 +1,172 @@
+/**
+ * Container tests: SubscriptionsPage with react-query and the real endpoint paths, answered by
+ * mockApi (fetch is replaced). The page is not routed yet, so it is rendered directly with the
+ * app's providers. Isolated tests, not end-to-end browser tests.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it } from 'vitest'
+import { apiError, jsonResponse, mockApi } from '../../test/api-mock'
+import { ToastProvider } from '../../shared/ui/Toast'
+import { SubscriptionsPage } from './SubscriptionsPage'
+import { detail, listItem, page } from './test-data'
+
+function member(user_id: number, full_name: string, is_active = true) {
+  return {
+    user_id,
+    full_name,
+    email: `${user_id}@test.local`,
+    role: { role_id: 4, role_name: 'UYE' },
+    is_active,
+    locked_until: null,
+    created_at: '2027-01-01T08:00:00Z',
+    phone: '05320000000',
+    person_id: user_id,
+  }
+}
+
+function open(routes: Parameters<typeof mockApi>[0]) {
+  const api = mockApi(routes)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <MemoryRouter>
+          <SubscriptionsPage />
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
+  )
+  return api
+}
+
+describe('SubscriptionsPage (container)', () => {
+  it('loads the list and sends the filters to GET /subscriptions', async () => {
+    const api = open({
+      'GET /api/v1/subscriptions': ({ query }) =>
+        query.get('subscription_type') === 'PAKET'
+          ? page([listItem({ subscription_id: 2, member_name: 'Can Demir' })])
+          : page([listItem()]),
+    })
+
+    expect(await screen.findByText('Elif Şahin')).toBeInTheDocument()
+    expect(api.calls[0].query.get('page')).toBe('1')
+    expect(api.calls[0].query.has('subscription_type')).toBe(false)
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Abonelik türü' }), 'PAKET')
+
+    expect(await screen.findByText('Can Demir')).toBeInTheDocument()
+    const last = api.calls.at(-1)!
+    expect(last.query.get('subscription_type')).toBe('PAKET')
+    expect(last.query.get('page_size')).toBe('20')
+  })
+
+  it("shows the server's message and retries", async () => {
+    let fail = true
+    open({
+      'GET /api/v1/subscriptions': () =>
+        fail ? apiError(500, 'INTERNAL_ERROR', 'Beklenmeyen bir hata oluştu.') : page([listItem()]),
+    })
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Beklenmeyen bir hata oluştu.')
+    fail = false
+    await userEvent.click(within(alert).getByRole('button', { name: 'Tekrar Dene' }))
+    expect(await screen.findByText('Elif Şahin')).toBeInTheDocument()
+  })
+
+  it('opens the detail with its movements and goes back', async () => {
+    const api = open({
+      'GET /api/v1/subscriptions': page([listItem({ subscription_id: 7 })]),
+      'GET /api/v1/subscriptions/:id': ({ params }) =>
+        detail({ subscription_id: Number(params.id) }),
+    })
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Elif Şahin: abonelik ayrıntısı' }),
+    )
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Abonelik Ayrıntısı' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('Randevuda kullanıldı')).toBeInTheDocument()
+    expect(api.calls.at(-1)!.path).toBe('/api/v1/subscriptions/7')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Listeye Dön' }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Abonelikler' }),
+    ).toBeInTheDocument()
+  })
+
+  it('creates a package subscription through POST /subscriptions', async () => {
+    let listed = [listItem()]
+    const api = open({
+      'GET /api/v1/subscriptions': () => page(listed),
+      'GET /api/v1/members': page([member(9, 'Elif Şahin'), member(10, 'Elif Pasif', false)]),
+      'GET /api/v1/facilities': page([]),
+      'POST /api/v1/subscriptions': ({ body }) => {
+        const saved = detail({ subscription_id: 2, member_name: 'Elif Şahin' })
+        listed = [...listed, listItem({ subscription_id: 2, member_name: 'Elif Yeni' })]
+        return jsonResponse({ ...saved, ...(body as object) }, 201)
+      },
+    })
+    await screen.findByText('Elif Şahin')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni Abonelik' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Yeni Abonelik' }))
+    await userEvent.type(dialog.getByRole('searchbox', { name: 'Üye ara' }), 'Elif')
+    const memberSelect = dialog.getByRole('combobox', { name: 'Üye' })
+    await within(memberSelect).findByRole('option', { name: /Elif Şahin/ })
+    // A passive account is not offered.
+    expect(within(memberSelect).queryByRole('option', { name: /Elif Pasif/ })).toBeNull()
+    await userEvent.selectOptions(memberSelect, '9')
+    await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'Abonelik türü' }), 'PAKET')
+    await userEvent.type(dialog.getByLabelText('Başlangıç tarihi'), '2027-01-04')
+    await userEvent.type(dialog.getByLabelText('Bitiş tarihi'), '2027-02-03')
+    await userEvent.type(dialog.getByLabelText('Saat hakkı'), '8')
+    await userEvent.click(screen.getByRole('button', { name: 'Aboneliği Oluştur' }))
+
+    expect(await screen.findByText('Abonelik tanımlandı: Elif Şahin.')).toBeInTheDocument()
+    const post = api.calls.find((call) => call.method === 'POST')!
+    expect(post.body).toEqual({
+      member_user_id: 9,
+      subscription_type: 'PAKET',
+      starts_on: '2027-01-04',
+      ends_on: '2027-02-03',
+      package_hours: 8,
+    })
+    expect(screen.queryByRole('dialog', { name: 'Yeni Abonelik' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Elif Yeni')).toBeInTheDocument() // the list was refreshed
+  })
+
+  it("shows the server's field error in the form and keeps it open", async () => {
+    open({
+      'GET /api/v1/subscriptions': page([]),
+      'GET /api/v1/members': page([member(9, 'Elif Şahin')]),
+      'GET /api/v1/facilities': page([]),
+      'POST /api/v1/subscriptions': apiError(
+        400,
+        'VALIDATION_ERROR',
+        'Girilen bilgiler geçersiz.',
+        {
+          details: { fields: { member_user_id: 'Pasif üye hesabına abonelik tanımlanamaz.' } },
+        },
+      ),
+    })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Yeni Abonelik' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Yeni Abonelik' }))
+    await userEvent.type(dialog.getByRole('searchbox', { name: 'Üye ara' }), 'Elif')
+    const memberSelect = dialog.getByRole('combobox', { name: 'Üye' })
+    await within(memberSelect).findByRole('option', { name: /Elif Şahin/ })
+    await userEvent.selectOptions(memberSelect, '9')
+    await userEvent.type(dialog.getByLabelText('Başlangıç tarihi'), '2027-01-04')
+    await userEvent.type(dialog.getByLabelText('Bitiş tarihi'), '2027-02-03')
+    await userEvent.click(screen.getByRole('button', { name: 'Aboneliği Oluştur' }))
+
+    expect(await dialog.findByText('Pasif üye hesabına abonelik tanımlanamaz.')).toBeVisible()
+    expect(screen.getByRole('dialog', { name: 'Yeni Abonelik' })).toBeInTheDocument()
+  })
+})

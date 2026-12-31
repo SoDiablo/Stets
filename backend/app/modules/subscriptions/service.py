@@ -17,14 +17,29 @@ from datetime import date, datetime, time
 
 from sqlalchemy.orm import Session
 
-from app.core.errors import ValidationFailedError
+from app.core import audit
+from app.core.audit import AuditAction
+from app.core.errors import NotFoundError, ValidationFailedError
 from app.core.models import RoleName, User
+from app.core.pagination import Page, PageParams, apply_sort, paginate
+from app.core.time import today_local
 from app.modules.subscriptions import repository
-from app.modules.subscriptions.models import CreditMovement, CreditPool, Subscription
+from app.modules.subscriptions.models import (
+    CreditMovement,
+    CreditPool,
+    Subscription,
+    SubscriptionStatus,
+)
 from app.modules.subscriptions.models import CreditMovementType as CreditMovementType  # re-export
 from app.modules.subscriptions.models import PaymentStatus as PaymentStatus
 from app.modules.subscriptions.models import SubscriptionType as SubscriptionType
-from app.modules.subscriptions.schemas import SubscriptionCreate
+from app.modules.subscriptions.periods import SubscriptionPeriod, grace_ends_on, period_on
+from app.modules.subscriptions.schemas import (
+    CreditMovementOut,
+    SubscriptionCreate,
+    SubscriptionDetailOut,
+    SubscriptionOut,
+)
 
 MEMBER_NOT_FOUND = "Üye hesabı bulunamadı."
 NOT_A_MEMBER = "Abonelik yalnızca üye hesabına tanımlanır."
@@ -49,11 +64,29 @@ def _lock_member_credit(session: Session, member_user_id: int) -> None:
 # --- Pending business decisions (isolated on purpose, see the #125 report) ------------------------
 
 
-def _usable_packages(packages: list[Subscription]) -> list[Subscription]:
-    """PROVISIONAL - not the final validity rule. Packages a reservation may use: only the
-    subscription status (AKTIF) is checked. Whether a start in the future, the end date, the grace
-    period or credit expiry limit the use is not decided yet (open question on #125)."""
-    return packages
+# PROVISIONAL: the approved scope gives the grace period (KAPSAM decision 7) but does not say
+# whether package hours may still be used in it. Until it is decided they may (Kusai's contract
+# counts the grace period as AKTIF). Changing this flag is the whole change.
+PACKAGE_USABLE_IN_GRACE = True
+
+
+def _period(subscription: Subscription, day: date) -> SubscriptionPeriod:
+    return period_on(subscription.starts_on, subscription.ends_on, subscription.grace_days, day)
+
+
+def _open_packages(packages: list[Subscription], day: date) -> list[Subscription]:
+    """AKTIF packages that are not past their grace period. A package past it closes (decision 7)
+    even if the daily closing job (P3-L3) has not set KAPANDI yet, so it counts as closed."""
+    return [item for item in packages if _period(item, day) != SubscriptionPeriod.BITTI]
+
+
+def _usable_packages(packages: list[Subscription], day: date) -> list[Subscription]:
+    """Packages whose hours can be used on `day`: valid (started, not ended), and in the grace
+    period only while PACKAGE_USABLE_IN_GRACE. A package that has not started is not usable yet."""
+    usable = {SubscriptionPeriod.GECERLI}
+    if PACKAGE_USABLE_IN_GRACE:
+        usable.add(SubscriptionPeriod.EK_SURE)
+    return [item for item in packages if _period(item, day) in usable]
 
 
 def _choose_package(candidates: list[Subscription]) -> Subscription:
@@ -77,9 +110,12 @@ def consume_credit(session: Session, member_user_id: int, reservation_id: int) -
 
     The caller passes the reservation's own member: this module may not read the reservations
     table (test_import_graph.py), so it cannot check that the reservation belongs to that member.
-    Which packages count is provisional (_usable_packages, _choose_package); a member with an
-    AKTIF package that is empty gets False even if they also hold another subscription type
-    (the contract's 'without a package' read literally; open question on #125).
+
+    Dates are checked against today (Europe/Istanbul), the day the hour is used: a package past
+    its grace period counts as closed; a package that has not started, or is empty, cannot pay,
+    so a member whose open packages cannot pay gets False. Still provisional: the grace period
+    (PACKAGE_USABLE_IN_GRACE), which package pays (_choose_package), and that an open package
+    that cannot pay means False even next to another subscription type (open questions on #125).
     """
     _lock_member_credit(session, member_user_id)
     already_used = repository.reservation_usage(
@@ -99,9 +135,13 @@ def consume_credit(session: Session, member_user_id: int, reservation_id: int) -
         )
         return True
 
-    packages = _usable_packages(repository.active_packages(session, member_user_id, locking=True))
-    if not packages:
+    today = today_local()
+    open_packages = _open_packages(
+        repository.active_packages(session, member_user_id, locking=True), today
+    )
+    if not open_packages:
         return True
+    packages = _usable_packages(open_packages, today)
     balances = repository.package_balances(
         session, [item.subscription_id for item in packages], locking=True
     )
@@ -258,14 +298,141 @@ def add_subscription(session: Session, actor: User, data: SubscriptionCreate) ->
             subscription_id=subscription.subscription_id,
             created_by=actor.user_id,
         )
+    _audit_created(session, actor, subscription)
     return subscription
+
+
+def _audit_created(session: Session, actor: User, subscription: Subscription) -> None:
+    """Audit entry for a new subscription (critical operation, #125 general rules).
+
+    BLOCKED on Kusai (core/audit.py is shared): `audit.log` accepts only `AuditAction` members and
+    SUBSCRIPTION_CREATED does not exist yet, so nothing is written today. As soon as the member is
+    added, the entry is written here in the same transaction; the strict-xfail test
+    `test_creating_a_subscription_writes_an_audit_entry` then fails as "XPASS" so this guard is
+    removed on purpose, not forgotten.
+    """
+    action = getattr(AuditAction, "SUBSCRIPTION_CREATED", None)
+    if action is None:
+        return
+    audit.log(
+        session,
+        actor.user_id,
+        action,
+        "subscription",
+        subscription.subscription_id,
+        details={
+            "member_user_id": subscription.member_user_id,
+            "subscription_type": subscription.subscription_type,
+            "starts_on": subscription.starts_on,
+            "ends_on": subscription.ends_on,
+            "package_hours": subscription.package_hours,
+        },
+    )
 
 
 def create_subscription(session: Session, actor: User, data: SubscriptionCreate) -> Subscription:
-    """`add_subscription` in its own transaction (one commit)."""
+    """`add_subscription` in its own transaction (one commit). On any error nothing is committed;
+    the request's session is closed and the database rolls everything back."""
     subscription = add_subscription(session, actor, data)
     session.commit()
     return subscription
+
+
+# --- Staff list and detail (GET /subscriptions, GET /subscriptions/{id}) ------------------------
+
+SUBSCRIPTION_NOT_FOUND = "Abonelik bulunamadı."
+
+
+def _out(row, remaining: int | None, today: date) -> dict:
+    item, member_name, member_email, created_by_name = row
+    return {
+        "subscription_id": item.subscription_id,
+        "member_user_id": item.member_user_id,
+        "member_name": member_name,
+        "member_email": member_email,
+        "subscription_type": item.subscription_type,
+        "facility_id": item.facility_id,
+        "starts_on": item.starts_on,
+        "ends_on": item.ends_on,
+        "grace_days": item.grace_days,
+        "grace_ends_on": grace_ends_on(item.ends_on, item.grace_days),
+        "period": _period(item, today),
+        "package_hours": item.package_hours,
+        "remaining_hours": remaining,
+        "fixed_weekday": item.fixed_weekday,
+        "fixed_start_time": item.fixed_start_time,
+        "payment_status": item.payment_status,
+        "status": item.status,
+        "created_at": item.created_at,
+        "created_by_name": created_by_name,
+    }
+
+
+def _package_ids(rows) -> list[int]:
+    return [
+        row[0].subscription_id for row in rows if row[0].subscription_type == SubscriptionType.PAKET
+    ]
+
+
+def list_subscriptions(
+    session: Session,
+    params: PageParams,
+    *,
+    q: str | None = None,
+    member_user_id: int | None = None,
+    subscription_type: SubscriptionType | None = None,
+    status: SubscriptionStatus | None = None,
+    sort: str | None = None,
+) -> Page[SubscriptionOut]:
+    """Staff list, newest first by default. Read only."""
+    statement = apply_sort(
+        repository.subscriptions_query(
+            q=q, member_user_id=member_user_id, subscription_type=subscription_type, status=status
+        ),
+        sort,
+        repository.SORT_FIELDS,
+        default="-created_at",
+    ).order_by(Subscription.subscription_id.desc())
+    page = paginate(session, statement, params)
+    balances = repository.package_balances(session, _package_ids(page.items))
+    today = today_local()
+    return Page[SubscriptionOut](
+        items=[
+            SubscriptionOut(**_out(row, balances.get(row[0].subscription_id), today))
+            for row in page.items
+        ],
+        total=page.total,
+        page=page.page,
+        page_size=page.page_size,
+    )
+
+
+def get_subscription(session: Session, subscription_id: int) -> SubscriptionDetailOut:
+    """One subscription with the package's credit movements (404 if it does not exist)."""
+    row = repository.subscription_with_names(session, subscription_id)
+    if row is None:
+        raise NotFoundError(SUBSCRIPTION_NOT_FOUND)
+    balances = repository.package_balances(session, _package_ids([row]))
+    item = row[0]
+    return SubscriptionDetailOut(
+        **_out(row, balances.get(item.subscription_id), today_local()),
+        member_makeup_hours=repository.makeup_balance(session, item.member_user_id),
+        movements=[
+            CreditMovementOut(
+                movement_id=movement.movement_id,
+                movement_type=movement.movement_type,
+                pool=movement.pool,
+                hours=movement.hours,
+                reservation_id=movement.reservation_id,
+                note=movement.note,
+                created_at=movement.created_at,
+                created_by_name=creator_name,
+            )
+            for movement, creator_name in repository.subscription_movements(
+                session, item.subscription_id
+            )
+        ],
+    )
 
 
 # --- Read interfaces for other modules ------------------------------------------------------------
@@ -280,7 +447,7 @@ class SubscriptionSummary:
     facility_id: int | None  # the area of SABIT_SAAT, optional for SINIRSIZ
     starts_on: date
     ends_on: date
-    grace_days: int  # usable this many days after ends_on, then it closes (P3-L3)
+    grace_days: int  # grace period after ends_on, then it closes (KAPSAM decision 7, P3-L3)
     package_hours: int | None = None  # PAKET only: hours of the period
     remaining_hours: int | None = None  # PAKET only: balance of its credit movements
     fixed_weekday: int | None = None  # SABIT_SAAT only, 0 = Monday
@@ -291,12 +458,19 @@ class SubscriptionSummary:
 def get_active_for_user(session: Session, member_user_id: int) -> list[SubscriptionSummary]:
     """The member's AKTIF subscriptions (the grace period included), earliest `ends_on` first.
 
-    A list: a member can hold, for example, an unlimited and a fixed-hour subscription.
-    Read only. PROVISIONAL: filters by status only, not by date, so a subscription past its end
-    stays listed until it is closed (closing after the grace period is P3-L3, #127); this is not
-    the final validity rule.
+    A list: a member can hold, for example, an unlimited and a fixed-hour subscription. Read only.
+    This is what the member *holds* (display), not what they may use now: it includes a
+    subscription that has not started yet, and one in its grace period. A subscription past its
+    grace period is left out even while its status is still AKTIF: it closes then (KAPSAM decision
+    7); setting KAPANDI is the daily job of P3-L3 (#127). Callers that decide eligibility check
+    the dates themselves (`period_on` in subscriptions/periods.py).
     """
-    subscriptions = repository.active_subscriptions(session, member_user_id)
+    today = today_local()
+    subscriptions = [
+        item
+        for item in repository.active_subscriptions(session, member_user_id)
+        if _period(item, today) != SubscriptionPeriod.BITTI
+    ]
     balances = repository.package_balances(
         session,
         [
