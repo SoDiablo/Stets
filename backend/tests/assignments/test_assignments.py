@@ -119,6 +119,57 @@ def test_br09_manager_exception_is_one_use_and_audited(
     assert second.json()["error"]["rule"] == "BR-09"
 
 
+def test_br09_a_new_grant_after_a_used_one_allows_exactly_one_more_assignment(
+    depo_client, yonetici_client, db_session, monkeypatch
+):
+    """#144: the second grant answered 200, but the next assignment still got 409."""
+    _inventory_stubs(monkeypatch)
+    person = make_person(db_session)
+    overdue = make_assignment(
+        db_session,
+        person=person,
+        issued_by=depo_client.user,
+        issue_date=today_local() - timedelta(days=10),
+        due_date=today_local() - timedelta(days=1),
+    )
+    equipment = make_equipment(db_session, name="İkinci Ekipman")
+    mark_overdue(db_session)
+    db_session.commit()
+
+    def grant(reason: str):
+        return yonetici_client.post(
+            f"/api/v1/persons/{person.person_id}/assignment-exceptions", json={"reason": reason}
+        )
+
+    def assign():
+        return yonetici_client.post(
+            "/api/v1/assignments",
+            json={
+                "person_id": person.person_id,
+                "equipment_id": equipment.equipment_id,
+                "quantity": 1,
+            },
+        )
+
+    reasons = ["Birinci istisna", "İkinci istisna"]
+    for reason in reasons:
+        assert grant(reason).status_code == 200
+        assert grant("Açık istisna varken").status_code == 409  # one open exception at a time
+        assert assign().status_code == 201
+        refused = assign()
+        assert refused.status_code == 409
+        assert refused.json()["error"]["rule"] == "BR-09"
+
+    granted = db_session.scalars(
+        select(AuditLog)
+        .where(AuditLog.action == "ASSIGNMENT_EXCEPTION_GRANTED")
+        .order_by(AuditLog.audit_id)
+    ).all()
+    assert [(row.entity_id, row.details["reason"]) for row in granted] == [
+        (overdue.assignment_id, reason) for reason in reasons
+    ]
+
+
 def test_assignment_exception_requires_manager_and_reason(
     depo_client, teknik_client, yonetici_client, db_session
 ):
