@@ -8,12 +8,15 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+import pytest
 from sqlalchemy.orm import Session
 
+from app.core.errors import NotFoundError
 from app.modules.access import entry_rules
 from app.modules.facilities.facilities import service as facilities
 from app.modules.reservations import service as reservations
 from app.modules.subscriptions import service as subscriptions
+from tests.factories import make_member
 
 APP_DIR = Path(__file__).resolve().parents[2] / "app"
 START = datetime(2027, 1, 5, 18)
@@ -23,7 +26,9 @@ END = datetime(2027, 1, 5, 19)
 EXPECTED_STUBS = {
     ("modules/facilities/facilities/service.py", "P3-Hi3 (#132)"),
     ("modules/reservations/service.py", "P3-H1 (#121)"),
+    ("modules/reservations/service.py", "P3-H2 (#122)"),
     ("modules/subscriptions/service.py", "P3-L1 (#125)"),
+    ("modules/subscriptions/service.py", "P3-L2 (#126)"),
     ("modules/access/entry_rules.py", "P3-H4 (#124)"),
 }
 
@@ -48,6 +53,14 @@ def test_stubs_allow_by_default(db_session: Session):
         subscriptions.grant_credit(db_session, 1, subscriptions.CreditMovementType.TELAFI) is None
     )
     assert reservations.list_for_user(db_session, 1) == []
+    with pytest.raises(NotFoundError):
+        reservations.cancel(db_session, make_member(db_session), 1)
+    assert subscriptions.get_active_for_user(db_session, 1) == []
+    assert subscriptions.get_makeup_hours(db_session, 1) == 0
+    assert (
+        subscriptions.get_payment_status(db_session, 1)
+        is subscriptions.PaymentStatus.ODEME_BEKLENIYOR
+    )
     assert entry_rules.entry_decision(db_session, 1, 1).accepted is True
     assert entry_rules.exit_decision(db_session, 1, 1).accepted is True
 

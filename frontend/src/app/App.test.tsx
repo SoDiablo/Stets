@@ -174,7 +174,10 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
   })
 
   it('a member starts at Randevularım and sees only the member menu (P3-K1)', async () => {
-    const mock = mockApi({ 'GET /api/v1/auth/me': sessionUser('UYE') })
+    const mock = mockApi({
+      'GET /api/v1/auth/me': sessionUser('UYE'),
+      'GET /api/v1/me/reservations': { upcoming: [], past: [] },
+    })
 
     openApp('/', 'UYE')
 

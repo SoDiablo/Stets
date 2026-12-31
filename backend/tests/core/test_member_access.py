@@ -27,6 +27,9 @@ MEMBER_ENDPOINTS = {
     ("PATCH", "/api/v1/notifications/read-all"),
     ("GET", "/api/v1/access/my-qr"),
     ("POST", "/api/v1/access/scan"),
+    ("GET", "/api/v1/me/reservations"),
+    ("POST", "/api/v1/me/reservations/{reservation_id}/cancel"),
+    ("GET", "/api/v1/me/subscriptions"),
     ("PATCH", "/api/v1/notifications/{notification_id}/read"),
 }
 ALL_ENDPOINTS = {
