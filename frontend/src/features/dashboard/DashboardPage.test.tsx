@@ -22,6 +22,7 @@ const FULL: DashboardSummary = {
   open_faults: 5,
   upcoming_maintenance: 2,
   overdue_maintenance: 1,
+  role_counts: {},
   recent_alerts: [],
 }
 
@@ -34,6 +35,7 @@ const NOTHING_READY: DashboardSummary = {
   open_faults: null,
   upcoming_maintenance: null,
   overdue_maintenance: null,
+  role_counts: {},
   recent_alerts: [],
 }
 
@@ -90,6 +92,38 @@ describe('Genel Bakış (FR-38, K1)', () => {
     expect(products).toHaveTextContent('Veri hazırlanıyor')
     expect(within(products).getByLabelText('Veri hazırlanıyor')).toBeInTheDocument()
     expect(screen.getAllByText('Veri hazırlanıyor')).toHaveLength(4)
+  })
+
+  it('shows a Proje 3 count only when the server sends it for the role (P3-K5)', async () => {
+    openDashboard({ ...FULL, role_counts: { pending_equipment_requests: 6 } })
+
+    expect(await indicator('Bekleyen Ekipman Talepleri')).toHaveTextContent('6')
+    for (const label of [
+      'Bugünkü Randevular',
+      'Şu An İçeride',
+      'Ödeme Bekleyen Abonelikler',
+      'Ertelenen Randevular',
+    ]) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument()
+    }
+  })
+
+  it('shows the counts of the reception; one that is not ready has no number', async () => {
+    openDashboard({
+      ...FULL,
+      role_counts: {
+        todays_reservations: 9,
+        inside_now: 0,
+        payment_pending: 3,
+        postponed_reservations: null,
+      },
+    })
+
+    expect(await indicator('Bugünkü Randevular')).toHaveTextContent('9')
+    expect(await indicator('Şu An İçeride')).toHaveTextContent('0')
+    expect(await indicator('Ödeme Bekleyen Abonelikler')).toHaveTextContent('3')
+    expect(await indicator('Ertelenen Randevular')).toHaveTextContent('Veri hazırlanıyor')
+    expect(await indicator('Toplam Ürün')).toHaveTextContent('5.000') // the first six stay
   })
 
   it('lists the open alerts with their type, message and age', async () => {

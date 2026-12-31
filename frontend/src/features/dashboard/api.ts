@@ -12,6 +12,15 @@ export interface RecentAlert {
   created_at: string
 }
 
+/** Proje 3 counts (P3-K5). The server leaves out a count the role may not see. */
+export interface RoleCounts {
+  todays_reservations?: number | null
+  inside_now?: number | null
+  payment_pending?: number | null
+  postponed_reservations?: number | null
+  pending_equipment_requests?: number | null
+}
+
 export interface DashboardSummary {
   total_products: number | null
   total_quantity: number | null
@@ -21,6 +30,7 @@ export interface DashboardSummary {
   open_faults: number | null
   upcoming_maintenance: number | null
   overdue_maintenance: number | null
+  role_counts: RoleCounts
   recent_alerts: RecentAlert[]
 }
 

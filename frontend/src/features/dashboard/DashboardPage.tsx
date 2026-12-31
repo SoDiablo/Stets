@@ -1,7 +1,7 @@
 /**
  * Genel Bakış — screen 9.2, route / (FR-38). Owner: Kusai (SoDiablo). K1 / M2-KUS-05.
  *
- * Six counts (D-15) and the open alerts for the user's role (D-19). A count whose module is not
+ * Six counts (D-15), the Proje 3 counts of the user's role (P3-K5) and the open alerts for the user's role (D-19). A count whose module is not
  * ready yet shows "—" and "Veri hazırlanıyor" instead of a made-up number.
  * The charts of 9.2 are postponed (MVP).
  */
@@ -12,10 +12,13 @@ import { formatDateTime, formatNumber } from '../../shared/format'
 import { alertTypeLabel, alertTypeTone } from '../../shared/labels/tr'
 import { Card, StatCard } from '../../shared/ui/Card'
 import {
+  BoxIcon,
   CalendarIcon,
+  ClipboardIcon,
   ClockIcon,
   PackageIcon,
   UserCheckIcon,
+  UsersIcon,
   WarningIcon,
   WrenchIcon,
 } from '../../shared/ui/icons'
@@ -34,7 +37,8 @@ interface Indicator {
   label: string
   icon: ReactNode
   tone: Tone
-  value: (s: DashboardSummary) => number | null
+  /** `null` = not ready yet, `undefined` = not for this role (no card). */
+  value: (s: DashboardSummary) => number | null | undefined
   subtitle: (s: DashboardSummary) => string
 }
 
@@ -92,6 +96,47 @@ const INDICATORS: readonly Indicator[] = [
     subtitle: (s) =>
       s.overdue_maintenance ? `3 gün içinde · ${s.overdue_maintenance} gecikmiş` : '3 gün içinde',
   },
+  // Proje 3 (P3-K5)
+  {
+    key: 'todays-reservations',
+    label: 'Bugünkü Randevular',
+    icon: <CalendarIcon />,
+    tone: 'info',
+    value: (s) => s.role_counts.todays_reservations,
+    subtitle: () => 'iptal ve ertelenenler hariç',
+  },
+  {
+    key: 'inside',
+    label: 'Şu An İçeride',
+    icon: <UsersIcon />,
+    tone: 'success',
+    value: (s) => s.role_counts.inside_now,
+    subtitle: () => 'giriş yapmış, çıkmamış üye',
+  },
+  {
+    key: 'payment-pending',
+    label: 'Ödeme Bekleyen Abonelikler',
+    icon: <ClipboardIcon />,
+    tone: 'warning',
+    value: (s) => s.role_counts.payment_pending,
+    subtitle: () => 'aktif abonelik',
+  },
+  {
+    key: 'postponed',
+    label: 'Ertelenen Randevular',
+    icon: <ClockIcon />,
+    tone: 'warning',
+    value: (s) => s.role_counts.postponed_reservations,
+    subtitle: () => 'bugün ve sonrası için',
+  },
+  {
+    key: 'equipment-requests',
+    label: 'Bekleyen Ekipman Talepleri',
+    icon: <BoxIcon />,
+    tone: 'warning',
+    value: (s) => s.role_counts.pending_equipment_requests,
+    subtitle: () => 'Depo kararını bekliyor',
+  },
 ]
 
 export function DashboardPage() {
@@ -117,6 +162,7 @@ export function DashboardPage() {
         <section className={styles.stats} aria-label="Göstergeler">
           {INDICATORS.map((indicator) => {
             const value = indicator.value(data)
+            if (value === undefined) return null
             return (
               <StatCard
                 key={indicator.key}
