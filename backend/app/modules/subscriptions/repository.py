@@ -1,0 +1,117 @@
+"""Subscriptions and hour credits — database access. Owner: Lina (P3-L1).
+
+Queries only, no business rules. Only this module's service.py imports it.
+Nothing is deleted: credit balances are the sum of the insert-only `credit_movements` rows.
+
+`locking=True` turns a read into a locking read (SELECT ... FOR SHARE). Under MySQL's REPEATABLE
+READ a plain SELECT reads the transaction's snapshot, which can be older than a credit change
+another request committed while this one waited; a locking read always sees the latest committed
+rows. The credit functions use it after taking the member lock.
+"""
+
+from sqlalchemy import Select, select
+from sqlalchemy.orm import Session
+
+from app.core.models import User
+from app.modules.subscriptions.models import (
+    CreditMovement,
+    CreditMovementType,
+    CreditPool,
+    Subscription,
+    SubscriptionStatus,
+    SubscriptionType,
+)
+
+
+def _maybe_locked(statement: Select, locking: bool) -> Select:
+    return statement.with_for_update(read=True) if locking else statement
+
+
+def get_user(session: Session, user_id: int, *, for_update: bool = False) -> User | None:
+    """The member's account (core table). `for_update` locks the row until the transaction ends;
+    the credit functions use it to handle one member's credit at a time (same pattern as the
+    access module's entry check)."""
+    return session.get(User, user_id, with_for_update=for_update)
+
+
+def add_subscription(session: Session, subscription: Subscription) -> Subscription:
+    session.add(subscription)
+    session.flush()
+    session.refresh(subscription)
+    return subscription
+
+
+def add_movement(session: Session, movement: CreditMovement) -> CreditMovement:
+    session.add(movement)
+    session.flush()
+    return movement
+
+
+def active_subscriptions(
+    session: Session, member_user_id: int, *, locking: bool = False
+) -> list[Subscription]:
+    """The member's AKTIF subscriptions, earliest `ends_on` first (then oldest first)."""
+    statement = (
+        select(Subscription)
+        .where(
+            Subscription.member_user_id == member_user_id,
+            Subscription.status == SubscriptionStatus.AKTIF,
+        )
+        .order_by(Subscription.ends_on, Subscription.subscription_id)
+    )
+    return list(session.scalars(_maybe_locked(statement, locking)))
+
+
+def active_packages(
+    session: Session, member_user_id: int, *, locking: bool = False
+) -> list[Subscription]:
+    return [
+        item
+        for item in active_subscriptions(session, member_user_id, locking=locking)
+        if item.subscription_type == SubscriptionType.PAKET
+    ]
+
+
+def makeup_balance(session: Session, member_user_id: int, *, locking: bool = False) -> int:
+    """Sum of the member's TELAFI pool."""
+    statement = select(CreditMovement.hours).where(
+        CreditMovement.member_user_id == member_user_id,
+        CreditMovement.pool == CreditPool.TELAFI,
+    )
+    return sum(session.scalars(_maybe_locked(statement, locking)))
+
+
+def package_balances(
+    session: Session, subscription_ids: list[int], *, locking: bool = False
+) -> dict[int, int]:
+    """Sum of each package subscription's PAKET pool (0 for a package without movements)."""
+    balances = dict.fromkeys(subscription_ids, 0)
+    if not subscription_ids:
+        return balances
+    statement = select(CreditMovement.subscription_id, CreditMovement.hours).where(
+        CreditMovement.pool == CreditPool.PAKET,
+        CreditMovement.subscription_id.in_(subscription_ids),
+    )
+    for subscription_id, hours in session.execute(_maybe_locked(statement, locking)):
+        balances[subscription_id] += hours
+    return balances
+
+
+def reservation_usage(
+    session: Session, member_user_id: int, reservation_id: int, *, locking: bool = False
+) -> list[CreditMovement]:
+    """What one reservation used and got back: the member's KULLANIM and IADE movements linked to
+    it, oldest first. A TELAFI grant linked to the same reservation (a make-up right after a
+    postponement, P3-Hi3) is a new right, not a refund, so it is not part of the usage."""
+    statement = (
+        select(CreditMovement)
+        .where(
+            CreditMovement.member_user_id == member_user_id,
+            CreditMovement.reservation_id == reservation_id,
+            CreditMovement.movement_type.in_(
+                [CreditMovementType.KULLANIM, CreditMovementType.IADE]
+            ),
+        )
+        .order_by(CreditMovement.movement_id)
+    )
+    return list(session.scalars(_maybe_locked(statement, locking)))
