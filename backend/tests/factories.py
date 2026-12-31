@@ -447,8 +447,14 @@ def make_fault_report(
 # --- Proje 3 (P3-F0): closures, reservations, subscriptions, access, notifications ----------
 
 
+def make_member(session: Session, person: Person | None = None, **overrides: Any) -> User:
+    """Member account linked to its own person record (person type UYE)."""
+    person = person or make_person(session, person_type=PersonType.UYE, team_unit=None)
+    return make_user(session, RoleName.UYE, person_id=person.person_id, **overrides)
+
+
 def _member(session: Session, member: User | None) -> User:
-    return member or make_user(session, RoleName.UYE)
+    return member or make_member(session)
 
 
 def _next_hour_slot() -> datetime:

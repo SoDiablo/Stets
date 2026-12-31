@@ -18,6 +18,7 @@ from app.core.database import MYSQL_TABLE_OPTIONS, Base, IdType, enum_type, rest
 class PersonType(enum.StrEnum):
     PERSONEL = "PERSONEL"
     SPORCU = "SPORCU"
+    UYE = "UYE"  # Proje 3: the person record behind a member account
 
 
 class AssignmentStatus(enum.StrEnum):

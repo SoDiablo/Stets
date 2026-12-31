@@ -10,7 +10,8 @@ Rules checked for every file under `backend/app/core/` and `backend/app/modules/
 | assignments (Hussam) | core, inventory, facilities (only `facilities.faults.service`) |
 | dashboard, reports (Kusai) | core, inventory, assignments, facilities, reservations, |
 | | subscriptions, access |
-| auth, users, alerts, audit (Kusai) | core |
+| auth, alerts, audit (Kusai) | core |
+| users (Kusai) | core, assignments (P3-K1: the person record of a member account) |
 | notifications (Kusai, P3) | core |
 | subscriptions (Lina, P3) | core, notifications |
 | reservations (Hussam, P3) | core, inventory, facilities, assignments, subscriptions, |
@@ -62,6 +63,7 @@ ALLOWED: dict[str, frozenset[str]] = {
         for name in READ_LAYER
     },
     **{name: frozenset({"core"}) for name in KUSAI_SERVICE_PACKAGES},
+    "users": frozenset({"core", "assignments"}),
     # Proje 3 (P3-F0). Lower layers never import higher ones, so the graph stays acyclic.
     "notifications": frozenset({"core"}),
     "subscriptions": frozenset({"core", "notifications"}),
@@ -384,7 +386,10 @@ def test_checker_accepts_the_allowed_calls(tmp_path: Path):
             "from app.modules.assignments.service import get_assigned_qty_by_equipment\n"
         ),
         "modules/reports/service.py": "from app.modules.facilities.faults import report_queries\n",
-        "modules/users/service.py": "from app.core.security import hash_password\n",
+        "modules/users/service.py": (
+            "from app.core.security import hash_password\n"
+            "from app.modules.assignments import service\n"
+        ),
     }
 
     assert problems_in(tmp_path, files) == []

@@ -1,9 +1,10 @@
 """Migration history tests (M1-KUS-02): upgrade/downgrade and model ↔ database consistency."""
 
+import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import Connection, Engine, text
+from sqlalchemy import Connection, Engine, inspect, text
 
 import app.models  # noqa: F401  (registers every table)
 from app.core.database import Base
@@ -109,6 +110,24 @@ def test_0004_down_and_up_keeps_proje2_data_and_maps_area_types(migrated_engine:
 
     assert area_types == {"M1": "HALI_SAHA", "M2": "BASKETBOL", "M3": "TENIS"}
     assert roles == EXPECTED_ROLES
+
+
+def test_0004_downgrade_refuses_to_run_while_members_exist(migrated_engine: Engine):
+    """The check comes before any DDL, so a refused downgrade leaves the schema whole."""
+    with migrated_engine.begin() as connection:
+        connection.execute(
+            text("INSERT INTO persons (full_name, person_type) VALUES ('Üye M4', 'UYE')")
+        )
+    try:
+        with (
+            pytest.raises(RuntimeError, match="member accounts or persons exist"),
+            migrated_engine.begin() as connection,
+        ):
+            command.downgrade(alembic_config(connection), "0003")
+        assert set(inspect(migrated_engine).get_table_names()) >= EXPECTED_TABLES
+    finally:
+        with migrated_engine.begin() as connection:
+            connection.execute(text("DELETE FROM persons WHERE full_name = 'Üye M4'"))
 
 
 def test_models_match_migrated_database(migrated_engine: Engine):

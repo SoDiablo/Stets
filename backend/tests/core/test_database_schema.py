@@ -350,6 +350,16 @@ CASES: dict[str, Case] = {
         ROW_IS_REFERENCED,
     ),
     # --- Proje 3 (P3-F0) ---
+    "valid: P3 member person": Case(
+        "INSERT INTO persons (full_name, person_type) VALUES ('Üye Kişi', 'UYE')",
+        lambda r: {},
+        None,
+    ),
+    "P3 unknown person type": Case(
+        "INSERT INTO persons (full_name, person_type) VALUES ('X Y', 'MISAFIR')",
+        lambda r: {},
+        DATA_TRUNCATED,
+    ),
     "P3 facility closes before it opens": Case(
         "UPDATE facilities SET opens_at = '22:00:00', closes_at = '08:00:00'"
         " WHERE facility_id = :id",
