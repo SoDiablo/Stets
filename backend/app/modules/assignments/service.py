@@ -275,6 +275,7 @@ def grant_assignment_exception(
     overdue.exception_by_user_id = actor.user_id
     overdue.exception_reason = reason.strip()
     overdue.exception_at = utc_now()
+    overdue.exception_consumed_at = None  # a used exception must not block the new one (#144)
     audit.log(
         session,
         actor.user_id,
