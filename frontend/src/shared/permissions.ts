@@ -5,19 +5,25 @@
  */
 import type { RoleName } from './labels/tr'
 
-export const ALL_ROLES: readonly RoleName[] = ['YONETICI', 'DEPO_SORUMLUSU', 'TEKNIK_PERSONEL']
+/** Every role except the member (Üye). */
+export const STAFF_ROLES: readonly RoleName[] = ['YONETICI', 'DEPO_SORUMLUSU', 'TEKNIK_PERSONEL']
 
 export const PAGE_ROLES = {
-  dashboard: ALL_ROLES,
-  stok: ALL_ROLES, // Y read, D write, T read
+  dashboard: STAFF_ROLES,
+  stok: STAFF_ROLES, // Y read, D write, T read
   zimmet: ['YONETICI', 'DEPO_SORUMLUSU'], // D write, Y read
-  sahalar: ALL_ROLES,
+  sahalar: STAFF_ROLES,
   bakim: ['YONETICI', 'TEKNIK_PERSONEL'], // T write, Y read
-  arizalar: ALL_ROLES,
-  raporlar: ALL_ROLES, // each role sees its own report types
+  arizalar: STAFF_ROLES,
+  raporlar: STAFF_ROLES, // each role sees its own report types
+  uyeler: ['YONETICI', 'TEKNIK_PERSONEL'],
   kullanicilar: ['YONETICI'],
   denetim: ['YONETICI'],
-  ayarlar: ALL_ROLES,
+  ayarlar: [...STAFF_ROLES, 'UYE'],
+  // Member screens (P3-K2)
+  randevularim: ['UYE'],
+  aboneligim: ['UYE'],
+  bildirimlerim: ['UYE'],
 } as const satisfies Record<string, readonly RoleName[]>
 
 export type PageKey = keyof typeof PAGE_ROLES

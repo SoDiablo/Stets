@@ -7,11 +7,17 @@ import { apiError, mockApi } from '../test/api-mock'
 import { App } from './App'
 import { MAIN_NAV, SETTINGS_NAV } from './navigation'
 
-const ROLE_IDS: Record<RoleName, number> = { YONETICI: 1, DEPO_SORUMLUSU: 2, TEKNIK_PERSONEL: 3 }
+const ROLE_IDS: Record<RoleName, number> = {
+  YONETICI: 1,
+  DEPO_SORUMLUSU: 2,
+  TEKNIK_PERSONEL: 3,
+  UYE: 4,
+}
 const NAMES: Record<RoleName, string> = {
   YONETICI: 'Ayşe Yılmaz',
   DEPO_SORUMLUSU: 'Ahmet Demir',
   TEKNIK_PERSONEL: 'Zeynep Arslan',
+  UYE: 'Elif Şahin',
 }
 
 function sessionUser(role: RoleName) {
@@ -125,6 +131,7 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
         'Bakım & Onarım',
         'Arıza Takibi',
         'Raporlar',
+        'Üyeler',
         'Kullanıcı Yönetimi',
         'Denetim Kayıtları',
         'Ayarlar',
@@ -151,6 +158,7 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
         'Bakım & Onarım',
         'Arıza Takibi',
         'Raporlar',
+        'Üyeler',
         'Ayarlar',
       ],
     ],
@@ -162,6 +170,30 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
 
     expect(sidebarItems()).toEqual(items)
   })
+
+  it('a member starts at Randevularım and sees only the member menu (P3-K1)', async () => {
+    const mock = mockApi({ 'GET /api/v1/auth/me': sessionUser('UYE') })
+
+    openApp('/', 'UYE')
+
+    expect(await screen.findByRole('heading', { name: 'Randevularım' })).toBeInTheDocument()
+    expect(sidebarItems()).toEqual(['Randevularım', 'Aboneliğim', 'Bildirimlerim', 'Ayarlar'])
+    expect(screen.queryByRole('search')).not.toBeInTheDocument()
+    expect(mock.unhandled).toEqual([]) // no staff endpoint is called
+  })
+
+  it.each(['/stok', '/zimmet', '/sahalar', '/arizalar', '/raporlar', '/kullanicilar', '/uyeler'])(
+    'a member may not open %s',
+    async (path) => {
+      mockApi({ 'GET /api/v1/auth/me': sessionUser('UYE') })
+
+      openApp(path, 'UYE')
+
+      expect(
+        await screen.findByRole('heading', { name: 'Bu sayfaya erişim yetkiniz yok' }),
+      ).toBeInTheDocument()
+    },
+  )
 
   it('a page the role may not open says so and offers the dashboard', async () => {
     mockApi({ 'GET /api/v1/auth/me': sessionUser('TEKNIK_PERSONEL') })
@@ -206,10 +238,25 @@ describe('module pages (M1-KUS-07)', () => {
     ['/bakim', 'Bakım & Onarım'],
     ['/arizalar', 'Arıza Takibi'],
     ['/raporlar', 'Raporlar'],
+    ['/uyeler', 'Üyeler'],
     ['/kullanicilar', 'Kullanıcı Yönetimi'],
     ['/denetim', 'Denetim Kayıtları'],
     ['/ayarlar', 'Ayarlar'],
   ]
+
+  const MEMBER_PAGES: [string, string][] = [
+    ['/randevularim', 'Randevularım'],
+    ['/aboneligim', 'Aboneliğim'],
+    ['/bildirimlerim', 'Bildirimlerim'],
+  ]
+
+  it.each(MEMBER_PAGES)('%s loads for a member', async (path, title) => {
+    mockApi({ 'GET /api/v1/auth/me': sessionUser('UYE') })
+
+    openApp(path, 'UYE')
+
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+  })
 
   it.each(AREA_PAGES)('%s loads its feature page', async (path, title) => {
     mockApi({ 'GET /api/v1/auth/me': sessionUser('YONETICI') })
@@ -220,7 +267,7 @@ describe('module pages (M1-KUS-07)', () => {
   })
 
   it('every sidebar item leads to a mounted page', () => {
-    const paths = AREA_PAGES.map(([path]) => path)
+    const paths = [...AREA_PAGES, ...MEMBER_PAGES].map(([path]) => path)
     for (const item of [...MAIN_NAV, SETTINGS_NAV]) expect(paths).toContain(item.path)
   })
 
@@ -229,6 +276,9 @@ describe('module pages (M1-KUS-07)', () => {
     ['DEPO_SORUMLUSU', '/bakim', false],
     ['TEKNIK_PERSONEL', '/bakim', true],
     ['TEKNIK_PERSONEL', '/zimmet', false],
+    ['TEKNIK_PERSONEL', '/uyeler', true],
+    ['DEPO_SORUMLUSU', '/uyeler', false],
+    ['YONETICI', '/randevularim', false],
   ])('%s opening %s: allowed=%s', async (role, path, allowed) => {
     mockApi({ 'GET /api/v1/auth/me': sessionUser(role) })
 

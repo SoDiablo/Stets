@@ -6,17 +6,19 @@
  */
 import type { Tone } from '../ui/tone'
 
-export type RoleName = 'YONETICI' | 'DEPO_SORUMLUSU' | 'TEKNIK_PERSONEL'
+export type RoleName = 'YONETICI' | 'DEPO_SORUMLUSU' | 'TEKNIK_PERSONEL' | 'UYE'
 export const roleLabel: Record<RoleName, string> = {
   YONETICI: 'Yönetici',
   DEPO_SORUMLUSU: 'Depo Sorumlusu',
   TEKNIK_PERSONEL: 'Teknik Personel',
+  UYE: 'Üye',
 }
 
-export type PersonType = 'PERSONEL' | 'SPORCU'
+export type PersonType = 'PERSONEL' | 'SPORCU' | 'UYE'
 export const personTypeLabel: Record<PersonType, string> = {
   PERSONEL: 'Personel',
   SPORCU: 'Sporcu',
+  UYE: 'Üye',
 }
 
 export type FacilityStatus = 'ACIK' | 'BAKIMDA' | 'ARIZALI' | 'KAPALI'

@@ -19,6 +19,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import CHARSET, COLLATION, build_url, create_db_engine, get_db
 from app.core.models import RoleName, User
 from app.main import app
+from app.modules.users import service as users_service
 from tests.clients import ApiClient, new_client
 from tests.factories import make_user
 
@@ -121,6 +122,12 @@ def _api_on_test_db(db_session: Session) -> Iterator[None]:
         yield
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_registration_limit() -> None:
+    """Every test client has the same IP; the limit must not carry over between tests."""
+    users_service._register_attempts.clear()
 
 
 @pytest.fixture

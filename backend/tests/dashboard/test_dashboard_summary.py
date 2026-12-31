@@ -18,7 +18,7 @@ from app.main import app
 from app.modules.dashboard import service
 from app.modules.dashboard.service import Providers
 from tests.clients import ApiClient
-from tests.factories import make_alert
+from tests.factories import STAFF_ROLES, make_alert
 
 URL = "/api/v1/dashboard/summary"
 COUNT_FIELDS = (
@@ -154,7 +154,8 @@ def test_zero_counts_stay_zero(yonetici_client: ApiClient, use_providers):
     assert {field: body[field] for field in COUNT_FIELDS} == dict.fromkeys(COUNT_FIELDS, 0)
 
 
-def test_every_role_may_open_the_dashboard(role_client: ApiClient, use_providers):
+@pytest.mark.parametrize("role_client", STAFF_ROLES, indirect=True)
+def test_every_staff_role_may_open_the_dashboard(role_client: ApiClient, use_providers):
     use_providers(stub_providers())
 
     assert role_client.get(URL).status_code == 200

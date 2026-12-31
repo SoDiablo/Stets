@@ -103,7 +103,8 @@ export function LoginPage() {
 
         {sessionExpired && !problem ? (
           <InlineAlert tone="info" title="Oturumunuz sona erdi">
-            30 dakika işlem yapılmadığı için çıkış yapıldı. Devam etmek için tekrar giriş yapın.
+            30 dakika işlem yapılmadı veya hesabınıza başka bir yerden giriş yapıldı. Devam etmek
+            için tekrar giriş yapın.
           </InlineAlert>
         ) : null}
 
@@ -146,6 +147,13 @@ export function LoginPage() {
         <Button type="submit" size="lg" block busy={isSubmitting} busyText="Giriş yapılıyor…">
           Giriş Yap
         </Button>
+
+        <p>
+          Üye hesabınız yok mu?{' '}
+          <Link className={styles.link} to="/kayit">
+            Hesap oluştur
+          </Link>
+        </p>
 
         {problem ? (
           <InlineAlert tone="danger" title={problem.title} rule={problem.rule}>

@@ -69,7 +69,7 @@ class User(Base):
     person_id: Mapped[int | None] = mapped_column(
         IdType, restrict_fk("persons.person_id"), unique=True
     )
-    # P3-F0: raised on every login so only the newest session stays valid (P3-K1).
+    # P3-F0: raised on every member login so only the newest session stays valid (P3-K1).
     session_version: Mapped[int] = mapped_column(
         sa.Integer, nullable=False, server_default=sa.text("0")
     )

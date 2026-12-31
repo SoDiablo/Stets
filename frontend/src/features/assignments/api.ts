@@ -1,6 +1,8 @@
 import { api, type Page } from '../../shared/api/client'
+import type { PersonType } from '../../shared/labels/tr'
 
-export type PersonType = 'PERSONEL' | 'SPORCU'
+export type { PersonType }
+
 export interface Person {
   person_id: number
   full_name: string

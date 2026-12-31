@@ -33,7 +33,7 @@ import { UserFormModal } from './UserFormModal'
 import styles from './UsersPage.module.css'
 
 const NO_FILTERS: UserFilters = { q: '', role: '', status: '', page: 1 }
-const ROLE_ORDER: readonly RoleName[] = ['YONETICI', 'DEPO_SORUMLUSU', 'TEKNIK_PERSONEL']
+const ROLE_ORDER: readonly RoleName[] = ['YONETICI', 'DEPO_SORUMLUSU', 'TEKNIK_PERSONEL', 'UYE']
 
 type FormTarget = { mode: 'create' } | { mode: 'edit'; user: User }
 

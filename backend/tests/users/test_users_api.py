@@ -303,19 +303,26 @@ def test_anonymous_gets_401(client: ApiClient, db_session: Session):
         assert client.request(method, url, json=body).status_code == 401, (method, url)
 
 
-def test_every_users_endpoint_is_yonetici_only():
+def test_users_endpoints_are_yonetici_only_and_members_are_for_yonetici_and_teknik():
     from app.main import app
     from app.modules.users.router import router
 
     routes = router.routes
     endpoints = {(method, route.path) for route in routes for method in route.methods}
-    assert endpoints == {
-        ("GET", "/roles"),
-        ("GET", "/users"),
-        ("POST", "/users"),
-        ("PATCH", "/users/{user_id}"),
-        ("PATCH", "/users/{user_id}/status"),
+    yonetici = [frozenset({RoleName.YONETICI})]
+    member_staff = [frozenset({RoleName.YONETICI, RoleName.TEKNIK_PERSONEL})]
+    expected = {
+        ("GET", "/roles"): yonetici,
+        ("GET", "/users"): yonetici,
+        ("POST", "/users"): yonetici,
+        ("PATCH", "/users/{user_id}"): yonetici,
+        ("PATCH", "/users/{user_id}/status"): yonetici,
+        ("GET", "/members"): member_staff,
+        ("POST", "/members"): member_staff,
+        ("GET", "/members/linkable-persons"): member_staff,
+        ("POST", "/members/register"): [],  # public self-registration (P3-K1)
     }
+    assert endpoints == set(expected)
     documented = app.openapi()["paths"]
     assert {(method, path) for method, path in endpoints} <= {
         (method.upper(), path.removeprefix("/api/v1"))
@@ -328,7 +335,8 @@ def test_every_users_endpoint_is_yonetici_only():
             for dependency in route.dependant.dependencies
             if hasattr(dependency.call, "allowed_roles")
         ]
-        assert allowed == [frozenset({RoleName.YONETICI})], route.path
+        for method in route.methods:
+            assert allowed == expected[method, route.path], (method, route.path)
 
 
 # --- Validation and not found --------------------------------------------------------------------

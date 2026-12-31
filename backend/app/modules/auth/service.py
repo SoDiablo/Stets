@@ -7,7 +7,8 @@ Order of checks in `login` (system-architecture §4.4):
                               locked for AUTH_LOCK_MINUTES (15) → 423, otherwise 401
 4. passive user             → 403 ACCOUNT_INACTIVE (BR-16) — only after a correct password, so
                               the answer does not reveal the account status to a guesser
-5. success                  → counter and lock cleared, LOGIN_SUCCESS audited
+5. success                  → counter and lock cleared, LOGIN_SUCCESS audited; a member's earlier
+                              session ends (one active session per member, P3-K1)
 
 Every outcome is audited and committed before the error is raised.
 """
@@ -28,7 +29,7 @@ from app.core.errors import (
     InvalidCredentialsError,
     ValidationFailedError,
 )
-from app.core.models import User
+from app.core.models import RoleName, User
 from app.core.security import (
     dummy_password_hash,
     hash_password,
@@ -130,6 +131,8 @@ def login(session: Session, email: str, password: str) -> User:
 
     user.failed_attempts = 0
     user.locked_until = None
+    if user.role.role_name == RoleName.UYE:
+        user.session_version += 1
     audit.log(session, user.user_id, AuditAction.LOGIN_SUCCESS, ENTITY, user.user_id)
     session.commit()
     logger.info("Login: user_id=%s", user.user_id)

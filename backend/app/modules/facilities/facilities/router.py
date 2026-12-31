@@ -4,7 +4,7 @@ Owner: Hilana (hilananassar). Filled by: M2-HIL-01.
 
 Paths: /facilities (api-contracts §6).
 Registered in app/main.py — do not edit main.py; add endpoints only in this file.
-Every endpoint declares require_roles(...) or current_user (system-architecture §5).
+Every endpoint declares require_roles(...) or staff_user (system-architecture §5).
 No DELETE: facilities are closed with the status KAPALI (team policy P-04).
 """
 
@@ -16,8 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, page_params
-from app.core.rbac import require_roles
-from app.core.security import current_user
+from app.core.rbac import require_roles, staff_user
 from app.modules.facilities.facilities import service
 from app.modules.facilities.facilities.models import Facility, FacilityStatus
 from app.modules.facilities.facilities.schemas import (
@@ -55,7 +54,7 @@ def list_facilities(
     available_only: bool = Query(False, description="true: yalnız Kullanıma Açık sahalar."),
     sort: str | None = Query(None, description="Sıralama alanı, ör. `name`, `-capacity`."),
     page: PageParams = Depends(page_params),
-    _user: User = Depends(current_user),
+    _user: User = Depends(staff_user),
     session: Session = Depends(get_db),
 ) -> Page[Any]:
     return service.list_facilities(
@@ -98,7 +97,7 @@ def create_facility(
     responses={401: {}, 404: {}},
 )
 def get_facility(
-    facility_id: int, _user: User = Depends(current_user), session: Session = Depends(get_db)
+    facility_id: int, _user: User = Depends(staff_user), session: Session = Depends(get_db)
 ) -> dict[str, Any]:
     return service.get_facility_detail(session, facility_id)
 
@@ -156,7 +155,7 @@ def change_facility_status(
 def list_status_history(
     facility_id: int,
     page: PageParams = Depends(page_params),
-    _user: User = Depends(current_user),
+    _user: User = Depends(staff_user),
     session: Session = Depends(get_db),
 ) -> Page[Any]:
     return service.list_status_history(session, facility_id, page)

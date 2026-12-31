@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import { formatDate, formatNumber } from '../../shared/format'
+import { personTypeLabel } from '../../shared/labels/tr'
 import { Badge } from '../../shared/ui/Badge'
 import { Card, StatCard } from '../../shared/ui/Card'
 import { PackageIcon, UserCheckIcon, WarningIcon } from '../../shared/ui/icons'
@@ -164,7 +165,7 @@ export function PersonDetailPage() {
             <div className={styles.personTitleRow}>
               <h2 className={styles.personName}>{person.full_name}</h2>
               <Badge tone={person.person_type === 'SPORCU' ? 'info' : 'neutral'}>
-                {person.person_type === 'SPORCU' ? 'Sporcu' : 'Personel'}
+                {personTypeLabel[person.person_type]}
               </Badge>
               <Badge tone={person.is_active ? 'success' : 'neutral'}>
                 {person.is_active ? 'Aktif' : 'Pasif'}

@@ -5,14 +5,14 @@ import { z } from 'zod'
 export const PASSWORD_MIN_LENGTH = 8
 const PASSWORD_MAX_BYTES = 72
 
-const fullName = z
+export const fullName = z
   .string()
   .transform((value) => value.trim().replace(/\s+/g, ' '))
   .pipe(
     z.string().min(1, 'Ad soyad zorunludur.').max(120, 'Ad soyad en fazla 120 karakter olabilir.'),
   )
 
-const email = z
+export const email = z
   .string()
   .trim()
   .min(1, 'E-posta adresi zorunludur.')
@@ -20,7 +20,7 @@ const email = z
   .pipe(z.email('Geçerli bir e-posta adresi girin.'))
   .transform((value) => value.toLowerCase())
 
-const password = z
+export const password = z
   .string()
   .min(PASSWORD_MIN_LENGTH, `Parola en az ${PASSWORD_MIN_LENGTH} karakter olmalıdır.`)
   .refine(

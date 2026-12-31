@@ -48,6 +48,20 @@ def get_person(session: Session, person_id: int, *, for_update: bool = False) ->
     return session.scalar(statement.with_for_update() if for_update else statement)
 
 
+def person_has_account(session: Session, person_id: int) -> bool:
+    return session.scalar(select(User.user_id).where(User.person_id == person_id)) is not None
+
+
+def linkable_persons(session: Session, q: str, limit: int) -> list[Person]:
+    statement = (
+        persons_query(q=q, is_active=True)
+        .where(~select(User.user_id).where(User.person_id == Person.person_id).exists())
+        .order_by(Person.full_name, Person.person_id)
+        .limit(limit)
+    )
+    return list(session.scalars(statement))
+
+
 def add_person(session: Session, person: Person) -> Person:
     session.add(person)
     session.flush()

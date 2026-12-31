@@ -1,4 +1,4 @@
-"""User management (FR-04, BR-16, BR-17, FR-42). Owner: Kusai — M2-KUS-01.
+"""User management (FR-04, BR-16, BR-17, FR-42) and member accounts (P3-K1). Owner: Kusai.
 
 - Users are never deleted, only made passive (BR-16). A passive user cannot log in, and an open
   session ends on the next request (`core.security.current_user`).
@@ -7,18 +7,30 @@
 - Each change writes one audit row per action in the same transaction (integration-map §5).
 """
 
+import math
+from collections import defaultdict
+from datetime import datetime, timedelta
+from threading import Lock
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from app.core import audit
-from app.core.audit import AuditAction
-from app.core.errors import BusinessRuleError, ConflictError, NotFoundError, ValidationFailedError
+from app.core.audit import AuditAction, current_client_ip
+from app.core.errors import (
+    BusinessRuleError,
+    ConflictError,
+    NotFoundError,
+    TooManyRequestsError,
+    ValidationFailedError,
+)
 from app.core.models import Role, RoleName, User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
 from app.core.security import hash_password
+from app.core.time import utc_now
+from app.modules.assignments import service as assignments
 from app.modules.users import repository
-from app.modules.users.schemas import UserCreate, UserUpdate
+from app.modules.users.schemas import MemberCreate, MemberRegister, UserCreate, UserUpdate
 
 ENTITY = "user"
 
@@ -27,10 +39,11 @@ OWN_STATUS = "Kendi hesabınızı pasife alamazsınız."
 OWN_ROLE = "Kendi rolünüzü değiştiremezsiniz."
 USER_NOT_FOUND = "Kullanıcı bulunamadı."
 MEMBER_ROLE_NOT_HERE = "Üye hesapları bu ekrandan açılamaz."
+MEMBER_ROLE_FIXED = "Üye hesabının rolü değiştirilemez."
 
 
 def list_roles(session: Session) -> list[Role]:
-    """Staff roles only: member accounts are opened by the member flow (P3-K1), not here."""
+    """Staff roles only: member accounts are opened with `create_member`, not here."""
     return [r for r in repository.list_roles(session) if r.role_name != RoleName.UYE]
 
 
@@ -56,7 +69,7 @@ def _role_or_400(session: Session, role_id: int) -> Role:
     role = repository.get_role(session, role_id)
     if role is None:
         raise ValidationFailedError({"role_id": "Geçersiz rol."})
-    # Until P3-K1 locks the "any logged-in user" endpoints, no member account may exist.
+    # A member account needs a phone and a person record: only `create_member` opens one.
     if role.role_name == RoleName.UYE:
         raise ValidationFailedError({"role_id": MEMBER_ROLE_NOT_HERE})
     return role
@@ -114,6 +127,8 @@ def update_user(session: Session, actor: User, user_id: int, data: UserUpdate) -
     if "role_id" in sent and data.role_id != user.role_id:
         if user.user_id == actor.user_id:
             raise BusinessRuleError("BR-17", OWN_ROLE)
+        if user.role.role_name == RoleName.UYE:
+            raise ValidationFailedError({"role_id": MEMBER_ROLE_FIXED})
         new_role = _role_or_400(session, data.role_id)  # type: ignore[arg-type]
 
     if changes:
@@ -150,5 +165,90 @@ def set_user_status(session: Session, actor: User, user_id: int, is_active: bool
             user.user_id,
             {"is_active": is_active},
         )
+    session.commit()
+    return user
+
+
+# --- Members (P3-K1) ---------------------------------------------------------------------------
+
+
+REGISTER_LIMIT = 5
+REGISTER_WINDOW = timedelta(hours=1)
+# shortcut: kept in this process's memory, move to the database if the API gets a second worker
+_register_attempts: defaultdict[str, list[datetime]] = defaultdict(list)
+_register_lock = Lock()
+
+
+def limit_registrations(ip: str) -> None:
+    """At most REGISTER_LIMIT well-formed registration requests per IP in REGISTER_WINDOW → 429.
+
+    Requests for a taken e-mail count too, so the form cannot be used to test many addresses.
+    """
+    now = utc_now()
+    with _register_lock:
+        for key in list(_register_attempts):  # also forgets old addresses, so it cannot grow
+            recent = [at for at in _register_attempts[key] if at > now - REGISTER_WINDOW]
+            if recent:
+                _register_attempts[key] = recent
+            else:
+                _register_attempts.pop(key)
+        attempts = _register_attempts[ip]
+        if len(attempts) < REGISTER_LIMIT:
+            attempts.append(now)
+            return
+        minutes = math.ceil((attempts[0] + REGISTER_WINDOW - now).total_seconds() / 60)
+    raise TooManyRequestsError(
+        f"Bu ağdan çok fazla kayıt denemesi yapıldı. {minutes} dakika sonra tekrar deneyin.",
+        details={"remaining_minutes": minutes},
+    )
+
+
+def register_member(session: Session, data: MemberRegister) -> User:
+    """Self-registration: always a new person; an existing record is never matched or linked."""
+    limit_registrations(current_client_ip() or "")
+    return _add_member(session, None, data, person_id=None)
+
+
+def create_member(session: Session, actor: User, data: MemberCreate) -> User:
+    return _add_member(session, actor, data, person_id=data.person_id)
+
+
+def _add_member(
+    session: Session, actor: User | None, data: MemberRegister, *, person_id: int | None
+) -> User:
+    """Account, person record and audit rows in one transaction."""
+    _ensure_email_free(session, data.email)
+    role = repository.get_role_by_name(session, RoleName.UYE)
+    user = repository.add_user(
+        session,
+        User(
+            full_name=data.full_name,
+            email=data.email,
+            phone=data.phone,
+            role_id=role.role_id,
+            password_hash=hash_password(data.password),
+            is_active=True,
+        ),
+    )
+    actor_id = actor.user_id if actor else user.user_id
+    if person_id is None:
+        person = assignments.create_member_person(session, actor_id, data.full_name, data.phone)
+    else:
+        person = assignments.link_member_person(session, actor_id, person_id, data.phone)
+    user.person_id = person.person_id
+    audit.log(
+        session,
+        actor_id,
+        AuditAction.USER_CREATED,
+        ENTITY,
+        user.user_id,
+        {
+            "email": user.email,
+            "role": role.role_name,
+            "person_id": person.person_id,
+            "existing_person": person_id is not None,
+            "self_registered": actor is None,
+        },
+    )
     session.commit()
     return user

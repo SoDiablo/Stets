@@ -7,6 +7,7 @@ names):
     has_overdue(session, person_id) -> bool
     open_assignment_exists_for_unit(session, equipment_id) -> bool
     get_assigned_qty_by_equipment(session, equipment_ids=None) -> dict[int, int]
+    create_member_person / link_member_person / linkable_persons  (P3-K1, called by users)
 
 Other modules import only this file — never repository.py or models.py.
 """
@@ -18,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.core import alerts, audit
 from app.core.audit import AuditAction
-from app.core.errors import BusinessRuleError, ForbiddenError, NotFoundError
+from app.core.errors import BusinessRuleError, ConflictError, ForbiddenError, NotFoundError
 from app.core.models import AlertType, RoleName, User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
 from app.core.time import today_local, utc_now
@@ -28,6 +29,7 @@ from app.modules.assignments.models import (
     AssignmentReturn,
     AssignmentStatus,
     Person,
+    PersonType,
     ReturnCondition,
 )
 from app.modules.assignments.schemas import (
@@ -38,6 +40,8 @@ from app.modules.assignments.schemas import (
 )
 
 PERSON_NOT_FOUND = "Kişi bulunamadı."
+PERSON_ALREADY_LINKED = "Bu kişi kaydı başka bir üye hesabına bağlı."
+PERSON_PASSIVE = "Pasif kişi kaydına üye hesabı bağlanamaz."
 
 
 def _equipment_field(equipment: object, name: str) -> Any:
@@ -162,6 +166,47 @@ def set_person_status(session: Session, actor: User, person_id: int, is_active: 
         )
     session.commit()
     return person
+
+
+def create_member_person(session: Session, actor_id: int, full_name: str, phone: str) -> Person:
+    """P3-K1: the person record of a new member. In the caller's transaction (no commit)."""
+    person = repository.add_person(
+        session, Person(full_name=full_name, person_type=PersonType.UYE, phone=phone)
+    )
+    audit.log(
+        session,
+        actor_id,
+        AuditAction.PERSON_CREATED,
+        "person",
+        person.person_id,
+        {"full_name": person.full_name, "person_type": person.person_type},
+    )
+    return person
+
+
+def link_member_person(session: Session, actor_id: int, person_id: int, phone: str) -> Person:
+    """P3-K1: an existing active person without an account, for a new member account.
+
+    The record stays as it is; only a missing phone is filled in. No commit.
+    """
+    person = _person_or_404(session, person_id)
+    if repository.person_has_account(session, person_id):
+        raise ConflictError(
+            PERSON_ALREADY_LINKED, details={"fields": {"person_id": PERSON_ALREADY_LINKED}}
+        )
+    if not person.is_active:
+        raise ConflictError(PERSON_PASSIVE, details={"fields": {"person_id": PERSON_PASSIVE}})
+    if not person.phone:
+        person.phone = phone
+        audit.log(
+            session, actor_id, AuditAction.PERSON_UPDATED, "person", person_id, {"phone": phone}
+        )
+    return person
+
+
+def linkable_persons(session: Session, q: str, limit: int = 20) -> list[Person]:
+    """P3-K1: active persons without an account whose name contains `q`."""
+    return repository.linkable_persons(session, q, limit)
 
 
 def create_assignment(session: Session, actor: User, data: AssignmentCreate) -> Assignment:

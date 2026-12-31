@@ -7,6 +7,12 @@ import { facilitiesRoutes } from '../features/facilities/routes'
 import { faultsRoutes } from '../features/faults/routes'
 import { inventoryRoutes } from '../features/inventory/routes'
 import { maintenanceRoutes } from '../features/maintenance/routes'
+import {
+  membersRoutes,
+  myNotificationsRoutes,
+  myReservationsRoutes,
+  mySubscriptionRoutes,
+} from '../features/members/routes'
 import { reportsRoutes } from '../features/reports/routes'
 import { settingsRoutes } from '../features/settings/routes'
 import { usersRoutes } from '../features/users/routes'
@@ -37,9 +43,13 @@ const AREAS: readonly Area[] = [
   { path: 'bakim', page: 'bakim', routes: maintenanceRoutes }, // Hilana
   { path: 'arizalar', page: 'arizalar', routes: faultsRoutes }, // Hilana
   { path: 'raporlar', page: 'raporlar', routes: reportsRoutes }, // Kusai
+  { path: 'uyeler', page: 'uyeler', routes: membersRoutes }, // Kusai
   { path: 'kullanicilar', page: 'kullanicilar', routes: usersRoutes }, // Kusai
   { path: 'denetim', page: 'denetim', routes: auditRoutes }, // Hussam
   { path: 'ayarlar', page: 'ayarlar', routes: settingsRoutes }, // Kusai
+  { path: 'randevularim', page: 'randevularim', routes: myReservationsRoutes }, // Kusai
+  { path: 'aboneligim', page: 'aboneligim', routes: mySubscriptionRoutes }, // Kusai
+  { path: 'bildirimlerim', page: 'bildirimlerim', routes: myNotificationsRoutes }, // Kusai
 ]
 
 const areaRoutes: RouteObject[] = AREAS.map(({ path, page, routes }) => ({
@@ -64,6 +74,10 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
 
 export const routes: RouteObject[] = [
   { path: '/giris', element: <LoginPage /> },
+  {
+    path: '/kayit',
+    ...lazyPage(() => import('../features/members/RegisterPage').then((m) => m.RegisterPage)),
+  },
   {
     path: '/parola-sifirla',
     ...lazyPage(() =>
