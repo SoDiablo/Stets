@@ -6,7 +6,7 @@
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import { formatDate, formatDateTime, formatNumber } from '../../shared/format'
 import { usePermission } from '../../shared/hooks/useAuth'
@@ -32,6 +32,7 @@ import {
   type FacilityDetail,
   type FacilityStatusChangeEntry,
 } from './api'
+import { areaTypeLabel, isSupportArea } from './area-types'
 import { FacilityFormModal } from './FacilityFormModal'
 import { StatusChangeModal } from './StatusChangeModal'
 import styles from './Facilities.module.css'
@@ -128,7 +129,12 @@ export function FacilityDetailPage() {
             idPrefix={TAB_PREFIX}
           />
           <TabPanel idPrefix={TAB_PREFIX} tabKey={tab}>
-            {tab === 'genel' ? <GeneralInfo facility={facility} /> : null}
+            {tab === 'genel' ? (
+              <>
+                <GeneralInfo facility={facility} />
+                {isSupportArea(facility.area_type) ? null : <SupportAreas facility={facility} />}
+              </>
+            ) : null}
             {tab === 'gecmis' ? <MaintenanceHistory facility={facility} /> : null}
             {tab === 'planlar' ? <PlannedMaintenance facility={facility} /> : null}
             {tab === 'durum' ? <StatusHistory facilityId={facility.facility_id} /> : null}
@@ -172,6 +178,28 @@ function FacilityCard({ facility }: { facility: FacilityDetail }) {
             <dt>Konum</dt>
             <dd>{facility.location ?? '—'}</dd>
           </div>
+          <div>
+            <dt>Alan türü</dt>
+            <dd>{areaTypeLabel[facility.area_type] ?? facility.area_type}</dd>
+          </div>
+          <div>
+            <dt>QR/turnike</dt>
+            <dd>{facility.qr_enabled ? 'Etkin' : 'Kapalı'}</dd>
+          </div>
+          {isSupportArea(facility.area_type) ? (
+            <div>
+              <dt>Bağlı olduğu spor alanı</dt>
+              <dd>
+                {facility.parent_facility_id != null ? (
+                  <Link className={styles.link} to={`/sahalar/${facility.parent_facility_id}`}>
+                    {facility.parent_facility_name}
+                  </Link>
+                ) : (
+                  'Bağlı spor alanı yok'
+                )}
+              </dd>
+            </div>
+          ) : null}
         </dl>
       </div>
     </Card>
@@ -202,6 +230,34 @@ function GeneralInfo({ facility }: { facility: FacilityDetail }) {
         <dd>{formatNumber(facility.open_fault_count)}</dd>
       </div>
     </dl>
+  )
+}
+
+/** P3-Hi1 (#130): changing rooms, showers and common areas linked to this sport area. */
+function SupportAreas({ facility }: { facility: FacilityDetail }) {
+  return (
+    <section className={styles.supportAreas} aria-labelledby="destek-alanlari">
+      <h3 id="destek-alanlari">Destek alanları</h3>
+      {facility.support_areas.length === 0 ? (
+        <p className={styles.muted}>
+          Bu spor alanına bağlı soyunma odası, duş veya ortak alan yok.
+        </p>
+      ) : (
+        <ul className={styles.supportList}>
+          {facility.support_areas.map((area) => (
+            <li key={area.facility_id}>
+              <Link className={styles.link} to={`/sahalar/${area.facility_id}`}>
+                {area.name}
+              </Link>
+              <span className={styles.muted}>{areaTypeLabel[area.area_type]}</span>
+              <Badge tone={facilityStatusTone[area.status]}>
+                {facilityStatusLabel[area.status]}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 
