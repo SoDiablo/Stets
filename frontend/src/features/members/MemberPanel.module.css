@@ -1,0 +1,92 @@
+/* The member's own screens (P3-K2); mostly used on a phone. */
+
+.quick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 200px));
+  gap: var(--s-3);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-5);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.rowText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.rowText h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.rowText span {
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--s-4);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.facts + * {
+  margin-top: var(--s-4);
+}
+
+.makeup {
+  margin: 0;
+}
+
+.makeup strong {
+  display: block;
+}
+
+@media (max-width: 640px) {
+  .quick {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .row {
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-3);
+  }
+
+  .rowText {
+    flex-basis: 100%;
+  }
+
+  .row > button {
+    margin-left: auto;
+  }
+}

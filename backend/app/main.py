@@ -33,6 +33,7 @@ from app.modules.facilities.facilities.router import router as facilities_router
 from app.modules.facilities.faults.router import router as faults_router
 from app.modules.facilities.maintenance.router import router as maintenance_router
 from app.modules.inventory.router import router as inventory_router
+from app.modules.member_panel.router import router as member_panel_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.reports.router import router as reports_router
 from app.modules.users.router import router as users_router
@@ -54,6 +55,7 @@ MODULE_ROUTERS = (
     audit_router,  # Hussam — FR-42
     notifications_router,  # Kusai — P3-K3
     access_router,  # Kusai — P3-K4
+    member_panel_router,  # Kusai — P3-K2
 )
 
 # Every module with scheduled jobs (architecture §4.7). Their register_jobs() adds the jobs.

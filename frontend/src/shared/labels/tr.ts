@@ -181,3 +181,44 @@ export const planDueStateTone: Record<PlanDueState, Tone> = {
 
 export const userActiveLabel = { true: 'Aktif', false: 'Pasif' } as const
 export const userActiveTone: Record<'true' | 'false', Tone> = { true: 'success', false: 'neutral' }
+
+export type ReservationStatus = 'AKTIF' | 'IPTAL' | 'ERTELENDI' | 'TAMAMLANDI' | 'GELMEDI'
+export const reservationStatusLabel: Record<ReservationStatus, string> = {
+  AKTIF: 'Aktif',
+  IPTAL: 'İptal',
+  ERTELENDI: 'Ertelendi',
+  TAMAMLANDI: 'Tamamlandı',
+  GELMEDI: 'Gelmedi',
+}
+export const reservationStatusTone: Record<ReservationStatus, Tone> = {
+  AKTIF: 'success',
+  IPTAL: 'neutral',
+  ERTELENDI: 'warning',
+  TAMAMLANDI: 'info',
+  GELMEDI: 'danger',
+}
+
+export type EquipmentRequestStatus = 'BEKLIYOR' | 'ATANDI' | 'REDDEDILDI' | 'IPTAL'
+export const equipmentRequestStatusLabel: Record<EquipmentRequestStatus, string> = {
+  BEKLIYOR: 'Bekliyor',
+  ATANDI: 'Atandı',
+  REDDEDILDI: 'Reddedildi',
+  IPTAL: 'İptal',
+}
+
+export type SubscriptionType = 'SINIRSIZ' | 'PAKET' | 'SABIT_SAAT'
+export const subscriptionTypeLabel: Record<SubscriptionType, string> = {
+  SINIRSIZ: 'Sınırsız Aylık',
+  PAKET: 'Paket',
+  SABIT_SAAT: 'Sabit Saat',
+}
+
+export type PaymentStatus = 'ODEME_BEKLENIYOR' | 'ODENDI'
+export const paymentStatusLabel: Record<PaymentStatus, string> = {
+  ODEME_BEKLENIYOR: 'Ödeme bekleniyor',
+  ODENDI: 'Ödendi',
+}
+export const paymentStatusTone: Record<PaymentStatus, Tone> = {
+  ODEME_BEKLENIYOR: 'warning',
+  ODENDI: 'success',
+}
