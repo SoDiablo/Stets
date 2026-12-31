@@ -5,7 +5,7 @@ Owner: Hilana (hilananassar). Filled by: M2-HIL-02 (plans), M2-HIL-03 (records).
 Paths: /maintenance-plans, /maintenance-records (api-contracts §6). This module serves several
 resources, so the router has no common prefix: write the full path on each endpoint.
 Registered in app/main.py — do not edit main.py; add endpoints only in this file.
-Every endpoint declares require_roles(...) or current_user (system-architecture §5).
+Every endpoint declares require_roles(...) or staff_user (system-architecture §5).
 No DELETE: plans are deactivated, maintenance records are never deleted (BR-15).
 """
 
@@ -19,8 +19,7 @@ from app.core.database import get_db
 from app.core.errors import ForbiddenError
 from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, page_params
-from app.core.rbac import require_roles
-from app.core.security import current_user
+from app.core.rbac import require_roles, staff_user
 from app.modules.facilities.maintenance import service
 from app.modules.facilities.maintenance.models import MaintenanceType
 from app.modules.facilities.maintenance.schemas import (
@@ -141,7 +140,7 @@ def list_records(
     date_to: date | None = Query(None, description="Bu tarihe kadar (dahil)."),
     sort: str | None = Query(None, description="Sıralama, ör. `-maintenance_date`."),
     page: PageParams = Depends(page_params),
-    user: User = Depends(current_user),
+    user: User = Depends(staff_user),
     session: Session = Depends(get_db),
 ) -> Page[Any]:
     if facility_id is None and RoleName(user.role.role_name) not in READ_ALL_RECORDS:

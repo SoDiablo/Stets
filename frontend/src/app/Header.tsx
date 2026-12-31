@@ -1,5 +1,5 @@
 import { useState, type RefObject } from 'react'
-import { useAuth } from '../shared/hooks/useAuth'
+import { useAuth, usePermission } from '../shared/hooks/useAuth'
 import { roleLabel } from '../shared/labels/tr'
 import { initials } from '../shared/format'
 import { IconButton } from '../shared/ui/Button'
@@ -16,6 +16,7 @@ interface HeaderProps {
 
 export function Header({ drawerId, drawerOpen, onOpenDrawer, menuButtonRef }: HeaderProps) {
   const { user, logout } = useAuth()
+  const { hasRole } = usePermission()
   const toast = useToast()
   const [loggingOut, setLoggingOut] = useState(false)
 
@@ -39,18 +40,20 @@ export function Header({ drawerId, drawerOpen, onOpenDrawer, menuButtonRef }: He
       >
         <MenuIcon />
       </IconButton>
-      {/* Global search (desktop only). No search endpoint exists yet in the API contract. */}
-      <form
-        className={styles.search}
-        role="search"
-        onSubmit={(event) => {
-          event.preventDefault()
-          toast.show('Genel arama henüz kullanılamıyor.')
-        }}
-      >
-        <SearchIcon />
-        <input type="search" name="q" placeholder="Arama yap" aria-label="Genel arama" />
-      </form>
+      {/* Global search (desktop, staff). No search endpoint exists yet in the API contract. */}
+      {hasRole('UYE') ? null : (
+        <form
+          className={styles.search}
+          role="search"
+          onSubmit={(event) => {
+            event.preventDefault()
+            toast.show('Genel arama henüz kullanılamıyor.')
+          }}
+        >
+          <SearchIcon />
+          <input type="search" name="q" placeholder="Arama yap" aria-label="Genel arama" />
+        </form>
+      )}
       <div className={styles.headerRight}>
         {/* Notification list arrives with the alerts endpoint (FR-13). */}
         <button

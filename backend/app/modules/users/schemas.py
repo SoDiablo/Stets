@@ -5,7 +5,8 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from app.core.security import BCRYPT_MAX_BYTES, normalize_email
+from app.core.phone import Phone
+from app.core.security import BCRYPT_MAX_BYTES, check_new_password, normalize_email
 from app.core.time import UtcDateTime
 
 # Team policy P-01 (approved): passwords have at least 8 characters. bcrypt reads at most 72 bytes.
@@ -42,6 +43,11 @@ Password = Annotated[
     str,
     Field(min_length=PASSWORD_MIN_LENGTH, max_length=BCRYPT_MAX_BYTES),
     AfterValidator(_password),
+]
+MemberPassword = Annotated[
+    str,
+    Field(min_length=PASSWORD_MIN_LENGTH, max_length=BCRYPT_MAX_BYTES),
+    AfterValidator(check_new_password),
 ]
 
 
@@ -99,3 +105,38 @@ class UserStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     is_active: bool
+
+
+# --- Members (P3-K1) ---------------------------------------------------------------------------
+
+
+class MemberRegister(BaseModel):
+    """`POST /members/register`. No role field: the account is always UYE (extra → 400)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: FullName
+    email: Email
+    phone: Phone
+    password: MemberPassword
+
+
+class MemberCreate(MemberRegister):
+    """`POST /members` (staff). Without `person_id` a new person record is created."""
+
+    person_id: int | None = Field(default=None, ge=1)
+
+
+class MemberOut(UserOut):
+    phone: str | None
+    person_id: int | None
+
+
+class LinkablePersonOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    person_id: int
+    full_name: str
+    person_type: str
+    team_unit: str | None
+    phone: str | None

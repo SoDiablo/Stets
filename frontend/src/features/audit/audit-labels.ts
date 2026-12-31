@@ -165,6 +165,8 @@ const KEY_LABELS: Record<string, string> = {
   stock_qty: 'Stok',
   unit: 'Birim',
   role: 'Rol',
+  existing_person: 'Mevcut kişiye bağlandı',
+  self_registered: 'Kendisi kaydoldu',
   status: 'Durum',
 }
 

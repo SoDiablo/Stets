@@ -4,7 +4,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from app.core.security import BCRYPT_MAX_BYTES
+from app.core.security import BCRYPT_MAX_BYTES, check_new_password
 from app.core.time import UtcDateTime
 
 # Team policy P-01 (approved): at least 8 characters; bcrypt reads at most 72 bytes. A new password
@@ -12,18 +12,10 @@ from app.core.time import UtcDateTime
 PASSWORD_MIN_LENGTH = 8
 
 
-def _new_password(value: str) -> str:
-    if len(value.encode("utf-8")) > BCRYPT_MAX_BYTES:
-        raise ValueError("Parola çok uzun (en fazla 72 bayt).")
-    if not any(char.isalpha() for char in value) or not any(char.isdigit() for char in value):
-        raise ValueError("Parola en az bir harf ve bir rakam içermelidir.")
-    return value
-
-
 NewPassword = Annotated[
     str,
     Field(min_length=PASSWORD_MIN_LENGTH, max_length=BCRYPT_MAX_BYTES),
-    AfterValidator(_new_password),
+    AfterValidator(check_new_password),
 ]
 
 

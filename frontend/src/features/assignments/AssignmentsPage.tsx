@@ -484,6 +484,7 @@ export function AssignmentsPage() {
                 <option value="">Tümü</option>
                 <option value="PERSONEL">Personel</option>
                 <option value="SPORCU">Sporcu</option>
+                <option value="UYE">Üye</option>
               </Select>
               <Input
                 aria-label="Filtre: Takım / birim"

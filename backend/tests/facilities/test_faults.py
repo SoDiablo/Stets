@@ -16,6 +16,7 @@ from app.modules.inventory.models import EquipmentStatus
 from tests.clients import ApiClient
 from tests.facilities.inventory_stub import InventoryStub
 from tests.factories import (
+    STAFF_ROLES,
     make_assignment,
     make_equipment,
     make_facility,
@@ -63,8 +64,8 @@ def audit_actions(session: Session, fault_id: int) -> list[str]:
 # --- FR-33: report (every role, exactly one target) -----------------------------------------------
 
 
-@pytest.mark.parametrize("role", list(RoleName))
-def test_at_fr_33_every_role_reports_a_facility_fault(
+@pytest.mark.parametrize("role", STAFF_ROLES)
+def test_at_fr_33_every_staff_role_reports_a_facility_fault(
     role: RoleName, client_as, db_session: Session
 ):
     api = client_as(role)

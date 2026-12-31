@@ -1,6 +1,7 @@
-"""/roles and /users endpoints (api-contracts §3). Owner: Kusai — M2-KUS-01.
+"""/roles, /users and /members endpoints. Owner: Kusai — M2-KUS-01, P3-K1.
 
-Yönetici only (FR-04, BR-17; system-architecture §5). No DELETE: users are made passive (BR-16).
+/roles and /users: Yönetici only (FR-04, BR-17). /members: Yönetici and Teknik Personel;
+/members/register is public (self-registration). No DELETE: users are made passive (BR-16).
 """
 
 from typing import Any
@@ -12,8 +13,13 @@ from app.core.database import get_db
 from app.core.models import Role, RoleName, User
 from app.core.pagination import Page, PageParams, page_params
 from app.core.rbac import require_roles
+from app.modules.assignments import service as assignments
 from app.modules.users import service
 from app.modules.users.schemas import (
+    LinkablePersonOut,
+    MemberCreate,
+    MemberOut,
+    MemberRegister,
     RoleOut,
     UserCreate,
     UserOut,
@@ -24,13 +30,14 @@ from app.modules.users.schemas import (
 router = APIRouter(tags=["Kullanıcı Yönetimi"])
 
 yonetici = require_roles(RoleName.YONETICI)
+member_staff = require_roles(RoleName.YONETICI, RoleName.TEKNIK_PERSONEL)
 
 
 @router.get(
     "/roles",
     response_model=list[RoleOut],
     summary="Rolleri listele",
-    description="Sistemdeki üç rol: Yönetici, Depo Sorumlusu, Teknik Personel (FR-04).",
+    description="Personel rolleri: Yönetici, Depo Sorumlusu, Teknik Personel (FR-04).",
     responses={401: {}, 403: {}},
 )
 def list_roles(_user: User = Depends(yonetici), session: Session = Depends(get_db)) -> list[Role]:
@@ -112,3 +119,69 @@ def set_user_status(
     session: Session = Depends(get_db),
 ) -> User:
     return service.set_user_status(session, user, user_id, body.is_active)
+
+
+# --- Members (P3-K1) ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/members/register",
+    response_model=MemberOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Üye kaydı oluştur",
+    description=(
+        "Oturum gerektirmez. Hesabın rolü her zaman Üye'dir ve yeni bir kişi kaydı açılır; "
+        "mevcut kişilerle otomatik eşleştirme yapılmaz. Aynı e-posta varsa 409."
+    ),
+    responses={400: {}, 409: {}},
+)
+def register_member(body: MemberRegister, session: Session = Depends(get_db)) -> User:
+    return service.register_member(session, body)
+
+
+@router.get(
+    "/members",
+    response_model=Page[MemberOut],
+    summary="Üyeleri listele",
+    description="Üye hesapları; ad soyad veya e-postada arama (`q`), sayfalı.",
+    responses={401: {}, 403: {}},
+)
+def list_members(
+    q: str | None = Query(None, max_length=100, description="Ad soyad veya e-posta içinde ara."),
+    page: PageParams = Depends(page_params),
+    _user: User = Depends(member_staff),
+    session: Session = Depends(get_db),
+) -> Page[Any]:
+    return service.list_users(session, page, q=q, role=RoleName.UYE)
+
+
+@router.post(
+    "/members",
+    response_model=MemberOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Üye hesabı oluştur",
+    description=(
+        "Yönetici veya Teknik Personel üye adına hesap açar. `person_id` verilirse hesap mevcut "
+        "kişiye bağlanır, verilmezse yeni kişi kaydı açılır. Kişi başka hesaba bağlıysa 409."
+    ),
+    responses={400: {}, 401: {}, 403: {}, 404: {}, 409: {}},
+)
+def create_member(
+    body: MemberCreate, user: User = Depends(member_staff), session: Session = Depends(get_db)
+) -> User:
+    return service.create_member(session, user, body)
+
+
+@router.get(
+    "/members/linkable-persons",
+    response_model=list[LinkablePersonOut],
+    summary="Hesaba bağlanabilecek kişileri ara",
+    description="Üye hesabı olmayan aktif kişiler; ada göre en fazla 20 sonuç.",
+    responses={400: {}, 401: {}, 403: {}},
+)
+def linkable_persons(
+    q: str = Query(min_length=2, max_length=120, description="Ad soyad içinde ara."),
+    _user: User = Depends(member_staff),
+    session: Session = Depends(get_db),
+) -> list[Any]:
+    return assignments.linkable_persons(session, q)

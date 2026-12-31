@@ -26,6 +26,10 @@ def get_role(session: Session, role_id: int) -> Role | None:
     return session.get(Role, role_id)
 
 
+def get_role_by_name(session: Session, role: RoleName) -> Role:
+    return session.scalars(select(Role).where(Role.role_name == role.value)).one()
+
+
 def get_user(session: Session, user_id: int, *, for_update: bool = False) -> User | None:
     return session.get(User, user_id, with_for_update=for_update)
 

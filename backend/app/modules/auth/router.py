@@ -29,7 +29,8 @@ router = APIRouter(prefix="/auth", tags=["Kimlik Doğrulama"])
 )
 def login(body: LoginRequest, response: Response, session: Session = Depends(get_db)) -> User:
     user = service.login(session, body.email, body.password)
-    set_session_cookie(response, create_session_token(user.user_id, user.role.role_name))
+    token = create_session_token(user.user_id, user.role.role_name, user.session_version)
+    set_session_cookie(response, token)
     return user
 
 

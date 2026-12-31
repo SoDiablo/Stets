@@ -27,7 +27,9 @@ export function RequireAuth() {
 
 /** Shows "Bu sayfaya erişim yetkiniz yok" when the role may not open the page (FR-03). */
 export function RequireRole({ page, children }: { page: PageKey; children: ReactNode }) {
-  const { canOpenPage } = usePermission()
+  const { canOpenPage, hasRole } = usePermission()
+  // "/" is the staff dashboard; a member starts at their own first screen.
+  if (page === 'dashboard' && hasRole('UYE')) return <Navigate to="/randevularim" replace />
   return canOpenPage(page) ? (
     children
   ) : (

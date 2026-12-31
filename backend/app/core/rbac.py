@@ -11,7 +11,8 @@ Every endpoint declares who may call it; the backend check is authoritative:
         user: User = Depends(require_roles(RoleName.DEPO_SORUMLUSU)),
     ): ...
 
-Endpoints open to every logged-in role use `Depends(current_user)` (app.core.security).
+Endpoints for every staff role use `Depends(staff_user)`. `Depends(current_user)` also lets members
+(UYE) in: use it only for a user's own session or data (tests/core/test_member_access.py).
 """
 
 from collections.abc import Callable
@@ -23,6 +24,7 @@ from app.core.models import RoleName, User
 from app.core.security import current_user
 
 ALL_ROLES: tuple[RoleName, ...] = tuple(RoleName)
+STAFF_ROLES: tuple[RoleName, ...] = tuple(role for role in RoleName if role != RoleName.UYE)
 
 
 def require_roles(*roles: RoleName) -> Callable[..., User]:
@@ -41,3 +43,7 @@ def require_roles(*roles: RoleName) -> Callable[..., User]:
 
     dependency.allowed_roles = allowed  # type: ignore[attr-defined]  # read by the RBAC matrix test
     return dependency
+
+
+# Any staff role; members get 403 (P3-K1).
+staff_user = require_roles(*STAFF_ROLES)

@@ -24,5 +24,6 @@ def new_client(user: User | None = None) -> ApiClient:
     api = ApiClient(app, base_url="https://testserver")
     if user is not None:
         api.user = user
-        api.cookies.set(SESSION_COOKIE, create_session_token(user.user_id, user.role.role_name))
+        token = create_session_token(user.user_id, user.role.role_name, user.session_version)
+        api.cookies.set(SESSION_COOKIE, token)
     return api

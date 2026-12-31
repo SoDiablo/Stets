@@ -43,6 +43,8 @@ export function UserFormModal({ mode, user, roles, isSelf, onClose }: UserFormMo
   const toast = useToast()
   const queryClient = useQueryClient()
   const [failure, setFailure] = useState<ApiError | null>(null)
+  const isMember = user?.role.role_name === 'UYE'
+  const roleFixed = isSelf || isMember
 
   const {
     register,
@@ -65,10 +67,10 @@ export function UserFormModal({ mode, user, roles, isSelf, onClose }: UserFormMo
       if (mode === 'create') {
         return usersApi.create({ full_name, email, role_id: Number(role_id), password })
       }
-      // Own account: the role is shown but never sent (D-29).
+      // Own account (D-29) and member accounts (P3-K1): the role is shown but never sent.
       return usersApi.update(
         user!.user_id,
-        isSelf ? { full_name, email } : { full_name, email, role_id: Number(role_id) },
+        roleFixed ? { full_name, email } : { full_name, email, role_id: Number(role_id) },
       )
     },
     onSuccess: (saved) => {
@@ -142,10 +144,17 @@ export function UserFormModal({ mode, user, roles, isSelf, onClose }: UserFormMo
         <Field
           label="Rol"
           error={errors.role_id?.message}
-          hint={isSelf ? 'Kendi rolünüzü değiştiremezsiniz.' : undefined}
+          hint={
+            isSelf
+              ? 'Kendi rolünüzü değiştiremezsiniz.'
+              : isMember
+                ? 'Üye hesabının rolü değiştirilemez.'
+                : undefined
+          }
         >
-          <Select disabled={isSelf} {...register('role_id')}>
+          <Select disabled={roleFixed} {...register('role_id')}>
             <option value="">Rol seçin</option>
+            {isMember ? <option value={user.role.role_id}>{roleLabel.UYE}</option> : null}
             {roles.map((role) => (
               <option key={role.role_id} value={role.role_id}>
                 {roleLabel[role.role_name] ?? role.role_name}

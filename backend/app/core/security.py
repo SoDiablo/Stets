@@ -9,6 +9,9 @@ the session ends only after 30 minutes *without* requests (sliding expiry).
     @router.get("/alerts")
     def list_alerts(user: User = Depends(current_user)): ...   # any logged-in role
 
+A member (UYE) has one active session: login raises `users.session_version`, the token carries it as
+`sv`, and an older token gets 401 (P3-K1). Staff may use several devices.
+
 Role checks: `app.core.rbac.require_roles`.
 """
 
@@ -27,7 +30,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import UnauthenticatedError
-from app.core.models import User
+from app.core.models import RoleName, User
 from app.core.time import utc_now
 
 # Team policy (proposal P-03, approved): bcrypt cost factor 12, JWT signed with HS256.
@@ -72,6 +75,15 @@ def verify_password(password: str, password_hash: str) -> bool:
     return bcrypt.checkpw(encoded, password_hash.encode("ascii"))
 
 
+def check_new_password(value: str) -> str:
+    """Rule for a password the user chooses: at most 72 bytes, a letter and a digit (UI-5)."""
+    if len(value.encode("utf-8")) > BCRYPT_MAX_BYTES:
+        raise ValueError("Parola çok uzun (en fazla 72 bayt).")
+    if not any(char.isalpha() for char in value) or not any(char.isdigit() for char in value):
+        raise ValueError("Parola en az bir harf ve bir rakam içermelidir.")
+    return value
+
+
 @lru_cache
 def dummy_password_hash() -> str:
     """A hash to verify against when the e-mail is unknown, so the response takes as long."""
@@ -87,15 +99,17 @@ class SessionClaims:
     role: str
     issued_at: datetime
     expires_at: datetime
+    session_version: int
 
 
-def create_session_token(user_id: int, role: str) -> str:
-    """JWT with `sub` (user id), `role`, `iat`, `exp` (now + JWT_EXPIRE_MINUTES)."""
+def create_session_token(user_id: int, role: str, session_version: int = 0) -> str:
+    """JWT with `sub` (user id), `role`, `sv`, `iat`, `exp` (now + JWT_EXPIRE_MINUTES)."""
     settings = get_settings()
     now = utc_now().replace(tzinfo=UTC)
     payload = {
         "sub": str(user_id),
         "role": role,
+        "sv": session_version,
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(minutes=settings.jwt_expire_minutes)).timestamp()),
     }
@@ -124,6 +138,7 @@ def decode_session_token(token: str) -> SessionClaims | None:
             role=str(payload["role"]),
             issued_at=datetime.fromtimestamp(int(payload["iat"]), UTC).replace(tzinfo=None),
             expires_at=datetime.fromtimestamp(int(payload["exp"]), UTC).replace(tzinfo=None),
+            session_version=int(payload.get("sv", 0)),
         )
     except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError):
         return None
@@ -199,7 +214,8 @@ def current_user(request: Request, session: Session = Depends(get_db)) -> User:
     """The logged-in user, reloaded from the database on every request.
 
     401 UNAUTHENTICATED when the cookie is missing, invalid or expired, when the user no longer
-    exists, or when the user has been made passive (BR-16: access ends on the next request).
+    exists, when the user has been made passive (BR-16: access ends on the next request), or when a
+    member has logged in again elsewhere (P3-K1).
     On success the session cookie is refreshed (sliding 30-minute expiry, NFR-05).
     """
     token = request.cookies.get(SESSION_COOKIE)
@@ -209,7 +225,9 @@ def current_user(request: Request, session: Session = Depends(get_db)) -> User:
     user = session.get(User, claims.user_id)
     if user is None or not user.is_active:
         raise UnauthenticatedError()
+    if user.role.role_name == RoleName.UYE and claims.session_version != user.session_version:
+        raise UnauthenticatedError()
     request.scope.setdefault("state", {})[_REFRESH_STATE_KEY] = create_session_token(
-        user.user_id, user.role.role_name
+        user.user_id, user.role.role_name, user.session_version
     )
     return user

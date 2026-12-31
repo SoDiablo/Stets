@@ -3,7 +3,7 @@
 Owner: Hilana (hilananassar). Filled by: [F5] #21 (M2-HIL-05), [F6] #22 (repair, M2-HIL-06).
 
 Paths: /faults (api-contracts §6). Registered in app/main.py — do not edit main.py.
-Every endpoint declares require_roles(...) or current_user (system-architecture §5).
+Every endpoint declares require_roles(...) or staff_user (system-architecture §5).
 No DELETE: fault reports are kept (team policy P-04). Scrap request/approval and the unusable
 equipment list are postponed in the MVP (MVP_PLAN §2).
 """
@@ -16,8 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, page_params
-from app.core.rbac import require_roles
-from app.core.security import current_user
+from app.core.rbac import require_roles, staff_user
 from app.modules.facilities.faults import service
 from app.modules.facilities.faults.models import FaultSeverity, FaultStatus
 from app.modules.facilities.faults.schemas import (
@@ -55,7 +54,7 @@ def list_faults(
     equipment_id: int | None = Query(None, gt=0, description="Yalnız bu ekipmanın arızaları."),
     sort: str | None = Query(None, description="Sıralama, ör. `-reported_at`, `severity`."),
     page: PageParams = Depends(page_params),
-    _user: User = Depends(current_user),
+    _user: User = Depends(staff_user),
     session: Session = Depends(get_db),
 ) -> Page[Any]:
     return service.list_faults(
@@ -83,7 +82,7 @@ def list_unusable_equipment(
     reason: str | None = Query(None),
     sort: str = Query("name"),
     page: PageParams = Depends(page_params),
-    _user: User = Depends(current_user),
+    _user: User = Depends(staff_user),
     session: Session = Depends(get_db),
 ) -> Page[Any]:
     return service.list_unusable_equipment(
@@ -111,7 +110,7 @@ def list_unusable_equipment(
     responses={400: {}, 401: {}, 404: {}, 409: {}},
 )
 def report_fault(
-    body: FaultCreate, user: User = Depends(current_user), session: Session = Depends(get_db)
+    body: FaultCreate, user: User = Depends(staff_user), session: Session = Depends(get_db)
 ) -> dict[str, Any]:
     return service.report_fault(session, user, body)
 
@@ -180,7 +179,7 @@ def reject_scrap(
     responses={401: {}, 404: {}},
 )
 def get_fault(
-    fault_id: int, _user: User = Depends(current_user), session: Session = Depends(get_db)
+    fault_id: int, _user: User = Depends(staff_user), session: Session = Depends(get_db)
 ) -> dict[str, Any]:
     return service.get_fault(session, fault_id)
 

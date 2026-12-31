@@ -21,6 +21,7 @@ from app.modules.facilities.facilities.models import (
 from app.modules.facilities.faults.models import FaultStatus
 from tests.clients import ApiClient
 from tests.factories import (
+    STAFF_ROLES,
     make_facility,
     make_fault_report,
     make_maintenance_plan,
@@ -223,7 +224,10 @@ def test_facility_endpoints_need_a_session(client: ApiClient):
 # --- FR-24, FR-26: list, statuses, availability -----------------------------------------------
 
 
-def test_at_fr_24_every_role_sees_the_four_statuses(role_client: ApiClient, db_session: Session):
+@pytest.mark.parametrize("role_client", STAFF_ROLES, indirect=True)
+def test_at_fr_24_every_staff_role_sees_the_four_statuses(
+    role_client: ApiClient, db_session: Session
+):
     created = {
         status: make_facility(db_session, name=f"Durum {status.value}", status=status)
         for status in FacilityStatus
