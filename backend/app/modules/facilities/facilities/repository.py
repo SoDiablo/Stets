@@ -67,15 +67,19 @@ def facilities_query(
     return statement
 
 
-def support_areas(session: Session, parent_facility_id: int) -> list[Facility]:
-    """Support areas linked to a sport area, by name (P3-Hi1)."""
-    return list(
-        session.scalars(
-            select(Facility)
-            .where(Facility.parent_facility_id == parent_facility_id)
-            .order_by(Facility.name, Facility.facility_id)
-        )
+def support_areas(
+    session: Session, parent_facility_id: int, *, for_update: bool = False
+) -> list[Facility]:
+    """Support areas linked to a sport area, by name (P3-Hi1). `for_update` locks them and reads
+    their latest committed state (a plain read in MySQL sees the transaction's first snapshot)."""
+    statement = (
+        select(Facility)
+        .where(Facility.parent_facility_id == parent_facility_id)
+        .order_by(Facility.name, Facility.facility_id)
     )
+    if for_update:
+        statement = statement.with_for_update().execution_options(populate_existing=True)
+    return list(session.scalars(statement))
 
 
 def closures_query(facility_id: int) -> Select[Any]:
