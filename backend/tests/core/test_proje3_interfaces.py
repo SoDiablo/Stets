@@ -30,11 +30,9 @@ EXPECTED_STUBS = {
     # Dashboard counts (P3-K5)
     ("modules/reservations/stats.py", "P3-H1 (#121)"),
     ("modules/reservations/stats.py", "P3-H3 (#123)"),
-    ("modules/reservations/stats.py", "P3-Hi3 (#132)"),
     ("modules/subscriptions/stats.py", "P3-L2 (#126)"),
     ("modules/access/stats.py", "P3-H4 (#124)"),
     # Services
-    ("modules/facilities/facilities/service.py", "P3-Hi3 (#132)"),
     ("modules/reservations/service.py", "P3-H1 (#121)"),
     ("modules/reservations/service.py", "P3-H2 (#122)"),
     ("modules/subscriptions/service.py", "P3-L1 (#125)"),
@@ -57,7 +55,6 @@ def test_every_stub_marker_is_listed():
 
 def test_stubs_allow_by_default(db_session: Session):
     assert reservations.is_slot_free(db_session, 1, START, END) is True
-    assert facilities.is_closed(db_session, 1, START, END) is False
     assert subscriptions.consume_credit(db_session, 1, 1) is True
     assert (
         subscriptions.grant_credit(db_session, 1, subscriptions.CreditMovementType.TELAFI) is None
@@ -78,7 +75,6 @@ def test_stubs_allow_by_default(db_session: Session):
 def test_unfilled_dashboard_counts_are_none_not_zero(db_session: Session):
     assert reservation_stats.count_today(db_session) is None
     assert reservation_stats.count_pending_equipment_requests(db_session) is None
-    assert reservation_stats.count_postponed(db_session) is None
     assert subscription_stats.count_payment_pending(db_session) is None
     assert access_stats.count_inside(db_session) is None
 
