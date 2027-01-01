@@ -81,6 +81,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             running.shutdown(wait=False)
 
 
+# The browser asks for these again every time, so a new deploy is seen at once (P3-K6). The files
+# under /assets have a hash in their name and need no rule.
+NO_CACHE = {"Cache-Control": "no-cache"}
+PWA_MEDIA_TYPES = {
+    "sw.js": "text/javascript",
+    "manifest.webmanifest": "application/manifest+json",
+}
+
+
 def mount_frontend(app: FastAPI, dist_path: Path) -> None:
     """Serve the built React app from the API, so the whole app lives on one URL.
 
@@ -112,8 +121,11 @@ def mount_frontend(app: FastAPI, dist_path: Path) -> None:
         # A real file in the build (favicon, manifest, ...) is served as it is.
         candidate = (dist_path / full_path).resolve()
         if candidate.is_file() and candidate.is_relative_to(dist_path.resolve()):
-            return FileResponse(candidate)
-        return FileResponse(index_file)
+            # The type is given, not guessed: the guess depends on the machine (Windows registry).
+            media_type = PWA_MEDIA_TYPES.get(candidate.name)
+            headers = NO_CACHE if media_type or candidate == index_file.resolve() else None
+            return FileResponse(candidate, media_type=media_type, headers=headers)
+        return FileResponse(index_file, headers=NO_CACHE)
 
 
 def create_app() -> FastAPI:
