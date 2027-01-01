@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy.orm import Session
 
-from app.core.errors import NotFoundError
+from app.core.errors import ConflictError, NotFoundError
 from app.modules.access import entry_rules
 from app.modules.access import stats as access_stats
 from app.modules.facilities.facilities import service as facilities
@@ -73,6 +73,32 @@ def test_stubs_allow_by_default(db_session: Session):
     )
     assert entry_rules.entry_decision(db_session, 1, 1).accepted is True
     assert entry_rules.exit_decision(db_session, 1, 1).accepted is True
+
+
+def test_reservation_contracts_for_other_flows(db_session: Session):
+    """P3-H1 (#121) fills these; P3-L1 (#125), P3-L5 (#129) and P3-Hi3 (#132) call them."""
+    slots = [(START, END)]
+    assert reservations.find_conflicts(db_session, 1, slots) == []
+    # Not []: the caller would report reservations that were never saved.
+    with pytest.raises(ConflictError):
+        reservations.create_reservations_bulk(
+            db_session,
+            member_user_id=1,
+            facility_id=1,
+            slots=slots,
+            created_by=1,
+            subscription_id=1,
+            source="fixed_slots",
+        )
+    assert reservations.release_reservations(db_session, subscription_id=1, reason="Test") == 0
+    assert reservations.release_reservations(db_session, reservation_ids=[1], reason="Test") == 0
+    assert (
+        reservations.postpone_reservations(
+            db_session, facility_id=1, starts_at=START, ends_at=END, reason="Test"
+        )
+        == []
+    )
+    assert reservations.list_for_report(db_session, reservations.ReservationReportFilters()) == []
 
 
 def test_unfilled_dashboard_counts_are_none_not_zero(db_session: Session):
