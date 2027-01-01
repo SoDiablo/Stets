@@ -17,6 +17,7 @@ from app.modules.facilities.facilities.models import (
     SUPPORT_AREA_TYPES,
     AreaType,
     Facility,
+    FacilityClosure,
     FacilityStatus,
     FacilityStatusHistory,
 )
@@ -75,6 +76,20 @@ def support_areas(session: Session, parent_facility_id: int) -> list[Facility]:
             .order_by(Facility.name, Facility.facility_id)
         )
     )
+
+
+def active_closure_overlaps(
+    session: Session, facility_id: int, starts_at: datetime, ends_at: datetime
+) -> bool:
+    """An active closure of the facility overlaps [starts_at, ends_at): both ranges half-open, so
+    ranges that only touch (one ends when the other starts) do not overlap (P3-Hi3)."""
+    statement = select(FacilityClosure.closure_id).where(
+        FacilityClosure.facility_id == facility_id,
+        FacilityClosure.is_active.is_(True),
+        FacilityClosure.starts_at < ends_at,
+        FacilityClosure.ends_at > starts_at,
+    )
+    return session.scalar(statement.limit(1)) is not None
 
 
 def has_support_areas(session: Session, facility_id: int) -> bool:
