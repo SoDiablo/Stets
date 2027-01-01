@@ -28,7 +28,7 @@ from app.core.config import get_settings
 from app.core.database import get_sessionmaker
 from app.core.models import RoleName, User
 from app.core.time import today_local
-from app.demo import data
+from app.demo import data, reservations
 from app.demo.readiness import not_ready
 from app.modules.assignments import jobs as assignments_jobs
 from app.modules.assignments import service as assignments_service
@@ -352,6 +352,7 @@ STEPS: tuple[Step, ...] = (
     Step("İadeler: Sağlam, Hasarlı (arıza açar), Kayıp", ("H3", "F0", "F5"), _returns),
     Step("Depoda arıza ve onarım", ("F5", "F6"), _faults),
     Step("Gecikme ve bakım uyarıları (günlük işler)", ("H4", "F4"), _alerts),
+    Step("Üyeler, randevular, ekipman talepleri, giriş/çıkış", (), reservations.load),
 )
 
 

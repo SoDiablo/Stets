@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.models import Alert, AlertType, AuditLog, User
 from app.demo import __main__ as demo
-from app.demo import data
+from app.demo import data, reservations
 from app.demo.readiness import DELIVERABLES
 from app.modules.assignments.models import Assignment, AssignmentReturn, Person
 from app.modules.facilities.facilities.models import Facility
@@ -74,16 +74,16 @@ def test_the_demo_data_is_loaded_like_a_user_would(db_session: Session):
     demo.run(db_session, "Demo-Parola-2026")
     got = counts(db_session)
 
-    assert got["users"] == 3  # one per role
-    assert got["equipment"] == len(data.PRODUCTS)
-    assert got["persons"] == len(data.PERSONS)
+    assert got["users"] == 3 + len(reservations.MEMBERS)  # one per staff role
+    assert got["equipment"] == len(data.PRODUCTS) + 1  # the rackets of the reservations
+    assert got["persons"] == len(data.PERSONS) + len(reservations.MEMBERS)
     assert got["facilities"] == len(data.FACILITIES)
     qr_areas = db_session.scalars(select(Facility.name).where(Facility.qr_enabled.is_(True)))
     assert list(qr_areas) == [data.QR_FACILITY]
     assert got["plans"] == len(data.PLANS)
     assert got["records"] == len(data.RECORDS)
-    assert got["assignments"] == len(data.LOANS)
-    assert got["returns"] == sum(1 for loan in data.LOANS if loan.return_condition)
+    assert got["assignments"] == len(data.LOANS) + 4  # the equipment of the reservations
+    assert got["returns"] == sum(1 for loan in data.LOANS if loan.return_condition) + 1
     # two warehouse faults + one fault opened by the damaged return
     assert got["faults"] == len(data.FAULTS) + 1
 
@@ -174,7 +174,7 @@ def test_the_assignments_have_the_expected_states(db_session: Session):
 
     assert by_status["ACIK"] >= 2  # the open one and the one due tomorrow
     assert by_status["GECIKMIS"] == 1  # the late one, marked by the daily job
-    assert by_status["KAPANDI"] == 3  # the Sağlam, the Hasarlı and the Kayıp one
+    assert by_status["KAPANDI"] == 4  # the Sağlam, the Hasarlı, the Kayıp one and the rackets
 
 
 def test_the_faults_have_the_expected_states(db_session: Session):
@@ -258,6 +258,7 @@ def all_names() -> list[str]:
         [p.full_name for p in data.PERSONS]
         + [p.name for p in data.PRODUCTS]
         + [f.name for f in data.FACILITIES]
+        + [name for name, _, _ in reservations.MEMBERS]
     )
 
 
