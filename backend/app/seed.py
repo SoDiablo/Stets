@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+import app.models  # noqa: F401  (registers every table on Base.metadata)
 from app.core.config import Settings, get_settings
 from app.core.database import get_sessionmaker
 from app.core.models import Role, RoleName, User
