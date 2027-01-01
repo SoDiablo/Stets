@@ -225,7 +225,10 @@ describe('Randevular (personel)', () => {
     expect(lists()[1].query.get('facility_id')).toBe('1')
   })
 
-  it('cancels a reservation that has not started, after a confirmation', async () => {
+  it.each([
+    [true, 'Randevu iptal edildi, üyenin saat hakkı iade edildi.'],
+    [false, 'Randevu iptal edildi.'],
+  ])('cancels after a confirmation (hour returned: %s)', async (credit_returned, message) => {
     const row = (id: number, member: string, canCancel: boolean) => ({
       reservation_id: id,
       facility_id: 1,
@@ -248,7 +251,7 @@ describe('Randevular (personel)', () => {
         page: 1,
         page_size: 20,
       },
-      'POST /api/v1/reservations/:id/cancel': { credit_returned: true },
+      'POST /api/v1/reservations/:id/cancel': { credit_returned },
     })
 
     await userEvent.click(await screen.findByRole('button', { name: /^Elif Şahin.*iptal et$/ }))
@@ -256,7 +259,7 @@ describe('Randevular (personel)', () => {
     expect(api.calls.some((call) => call.method === 'POST')).toBe(false)
     await userEvent.click(screen.getByRole('button', { name: 'Randevuyu İptal Et' }))
 
-    expect(await screen.findByText(/^Randevu iptal edildi/)).toBeInTheDocument()
+    expect(await screen.findByText(message)).toBeInTheDocument()
     expect(api.calls.find((call) => call.method === 'POST')?.path).toBe(
       '/api/v1/reservations/5/cancel',
     )

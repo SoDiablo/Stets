@@ -90,7 +90,12 @@ export function ReservationsPage() {
   })
   const cancel = useMutation({
     mutationFn: reservationsApi.cancel,
-    onSuccess: () => toast.show('Randevu iptal edildi, üyeye bildirim gönderildi.'),
+    onSuccess: ({ credit_returned }) =>
+      toast.show(
+        credit_returned
+          ? 'Randevu iptal edildi, üyenin saat hakkı iade edildi.'
+          : 'Randevu iptal edildi.',
+      ),
     onError: (error) =>
       toast.show(error instanceof ApiError ? error.message : 'Randevu iptal edilemedi.', 'error'),
     onSettled: () => {
@@ -207,8 +212,8 @@ export function ReservationsPage() {
           onConfirm={() => cancel.mutate(cancelling.reservation_id)}
           onCancel={() => setCancelling(null)}
         >
-          {cancelling.member_name}: {cancelling.facility_name}, {slotText(cancelling)}. Kullanılan
-          saat hakkı varsa iade edilir ve üyeye bildirim gönderilir.
+          {cancelling.member_name}: {cancelling.facility_name}, {slotText(cancelling)}. Paket
+          aboneliği varsa kullanılan saat hakkı iade edilir. Üyeye bildirim gönderilir.
         </ConfirmDialog>
       ) : null}
     </Page>

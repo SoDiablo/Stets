@@ -1,6 +1,6 @@
 """P3-H2 (#122): cancelling a reservation, and who may book (phone, BR-09)."""
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -59,6 +59,27 @@ def refunds(monkeypatch):
     return calls
 
 
+def hold(monkeypatch, *types):
+    """Every member holds these active subscriptions."""
+    held = [
+        subscriptions.SubscriptionSummary(
+            subscription_id=n,
+            subscription_type=kind,
+            facility_id=None,
+            starts_on=date(2027, 1, 1),
+            ends_on=date(2027, 1, 31),
+            grace_days=5,
+        )
+        for n, kind in enumerate(types, start=1)
+    ]
+    monkeypatch.setattr(subscriptions, "get_active_for_user", lambda *_: held)
+
+
+@pytest.fixture
+def package(monkeypatch):
+    hold(monkeypatch, subscriptions.SubscriptionType.SINIRSIZ, subscriptions.SubscriptionType.PAKET)
+
+
 def reserve(session, court, member, start=SLOT, **values):
     return make_reservation(session, court, member, starts_at=start, ends_at=start + HOUR, **values)
 
@@ -79,7 +100,7 @@ def staff_cancel(client, reservation):
     [(6 * HOUR + SECOND, True), (6 * HOUR, False), (6 * HOUR - SECOND, False)],
 )
 def test_the_hour_goes_back_only_more_than_six_hours_before(
-    client_as, member, court, db_session, refunds, before_start, returned
+    client_as, member, court, db_session, refunds, package, before_start, returned
 ):
     row = reserve(db_session, court, member, NOW + before_start)
     request = make_reservation_equipment_request(db_session, row)
@@ -100,7 +121,7 @@ def test_the_hour_goes_back_only_more_than_six_hours_before(
 
 @pytest.mark.parametrize("role", [RoleName.YONETICI, RoleName.TEKNIK_PERSONEL])
 def test_staff_cancel_until_the_start_and_always_give_the_hour_back(
-    client_as, member, court, db_session, refunds, role
+    client_as, member, court, db_session, refunds, package, role
 ):
     staff = client_as(role)
     row = reserve(db_session, court, member, NOW + SECOND)
@@ -113,6 +134,19 @@ def test_staff_cancel_until_the_start_and_always_give_the_hour_back(
     assert log.user_id == staff.user.user_id
     (note,) = db_session.scalars(select(Notification)).all()
     assert (note.user_id, note.title) == (member.user_id, "Randevunuz iptal edildi")
+
+
+@pytest.mark.parametrize("held", [(), ("SINIRSIZ",), ("SABIT_SAAT",)])
+def test_without_a_package_no_hour_goes_back(
+    client_as, teknik_client, member, court, db_session, refunds, monkeypatch, held
+):
+    hold(monkeypatch, *(subscriptions.SubscriptionType(kind) for kind in held))
+    own = member_cancel(client_as(user=member), reserve(db_session, court, member))
+    by_staff = staff_cancel(teknik_client, reserve(db_session, court, member, SLOT + HOUR))
+
+    for response in (own, by_staff):
+        assert (response.status_code, response.json()) == (200, {"credit_returned": False})
+    assert refunds == []
 
 
 def test_who_may_cancel(client_as, depo_client, member, court, db_session, refunds):
@@ -145,7 +179,9 @@ def test_started_or_closed_reservations_cannot_be_cancelled(
     assert refunds == []
 
 
-def test_a_failed_refund_keeps_the_reservation(client_as, member, court, db_session, monkeypatch):
+def test_a_failed_refund_keeps_the_reservation(
+    client_as, member, court, db_session, package, monkeypatch
+):
     row = reserve(db_session, court, member)
     db_session.commit()
 
