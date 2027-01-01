@@ -361,7 +361,7 @@ def test_staff_creates_and_the_gate_uses_a_pass(teknik_client, db_session, court
 
     assert created.status_code == 201, created.text
     body = created.json()
-    assert (body["member_name"], body["max_uses"]) == ("Elif Şahin", 2)
+    assert (body["member_name"], body["max_uses"]) == ("Elif Şahin", 1)
     row = db_session.get(AccessPass, body["pass_id"])
     assert row.created_by == teknik_client.user.user_id
     [audit_row] = audit_rows(db_session, "ACCESS_PASS_CREATED")
@@ -369,13 +369,13 @@ def test_staff_creates_and_the_gate_uses_a_pass(teknik_client, db_session, court
 
     assert read(teknik_client, court, row.code)["accepted"] is True
     assert read(teknik_client, court, row.code, "CIKIS")["accepted"] is True
-    third = read(teknik_client, court, row.code)
+    third = read(teknik_client, court, row.code)  # only the entry was a use
 
     assert (third["accepted"], third["reason"]) == (False, service.STAFF_QR_USED_UP)
     db_session.refresh(row)
-    assert row.used_count == 2
+    assert row.used_count == 1
     used = audit_rows(db_session, "ACCESS_PASS_USED")
-    assert [entry.details["used_count"] for entry in used] == [1, 2]
+    assert [entry.details["used_count"] for entry in used] == [1, 1]
     assert [log.pass_id for log in logs(db_session)] == [row.pass_id] * 3
 
 
@@ -409,6 +409,12 @@ def test_an_expired_pass_blocks_the_entry_but_not_the_exit(
 
     assert read(teknik_client, court, "E-1")["reason"] == service.STAFF_QR_EXPIRED
     assert read(teknik_client, court, "E-1", "CIKIS")["accepted"] is True
+
+
+def test_an_inactive_pass_refuses_the_exit_too(teknik_client, db_session, court, member):
+    make_access_pass(db_session, member, code="E-1", is_active=False)
+
+    assert read(teknik_client, court, "E-1", "CIKIS")["reason"] == service.STAFF_QR_INACTIVE
 
 
 @pytest.mark.parametrize(
@@ -476,7 +482,11 @@ def test_pass_for_a_reservation(teknik_client, db_session, court, member, booked
 
     created = teknik_client.post(
         f"{URL}/passes",
-        json={"member_user_id": member.user_id, "reservation_id": booked.reservation_id},
+        json={
+            "member_user_id": member.user_id,
+            "reservation_id": booked.reservation_id,
+            "max_uses": 2,
+        },
     )
 
     assert created.status_code == 201, created.text

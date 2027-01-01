@@ -121,7 +121,13 @@ describe('Randevularım', () => {
       true,
       'Randevunuz iptal edildi, saat hakkınız iade edildi.',
     ],
-    ['no-package', inHours(2), /paket aboneliğiniz varsa/i, false, 'Randevunuz iptal edildi.'],
+    [
+      'no-package',
+      inHours(2),
+      /saat hakkı kullanıldıysa iade edilir/i,
+      false,
+      'Randevunuz iptal edildi.',
+    ],
     ['late', inHours(-2), /iade edilmez/, false, 'Randevunuz iptal edildi.'],
   ])('asks before a %s cancel', async (_name, until, consequence, credit_returned, message) => {
     let rows = [booking({ free_cancel_until: until })]

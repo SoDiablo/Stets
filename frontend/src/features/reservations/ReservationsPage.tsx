@@ -212,8 +212,8 @@ export function ReservationsPage() {
           onConfirm={() => cancel.mutate(cancelling.reservation_id)}
           onCancel={() => setCancelling(null)}
         >
-          {cancelling.member_name}: {cancelling.facility_name}, {slotText(cancelling)}. Paket
-          aboneliği varsa kullanılan saat hakkı iade edilir. Üyeye bildirim gönderilir.
+          {cancelling.member_name}: {cancelling.facility_name}, {slotText(cancelling)}. Bu randevu
+          için saat hakkı kullanıldıysa iade edilir. Üyeye bildirim gönderilir.
         </ConfirmDialog>
       ) : null}
     </Page>

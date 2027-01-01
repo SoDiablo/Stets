@@ -390,7 +390,8 @@ def scan_at_reader(
         check = check_in if direction == AccessDirection.GIRIS else check_out
         decision = check(session, member.user_id, facility_id, method, **source)
     if access_pass and decision.accepted:
-        access_pass.used_count += 1
+        if direction == AccessDirection.GIRIS:
+            access_pass.used_count += 1
         audit.log(
             session,
             reader.user_id,
@@ -428,16 +429,16 @@ def _member_of_pass(
     facility_id: int,
     direction: AccessDirection,
 ) -> tuple[User | None, str | None]:
-    """Time range and reservation only limit the entry: nobody is kept inside by an old code."""
+    """Uses, time range and reservation only limit the entry: an old code keeps nobody inside."""
     if access_pass is None:
         return None, UNKNOWN_CODE
     member = repository.get_user(session, access_pass.member_user_id)
     if not access_pass.is_active:
         return member, STAFF_QR_INACTIVE
-    if access_pass.used_count >= access_pass.max_uses:
-        return member, STAFF_QR_USED_UP
     if direction == AccessDirection.CIKIS:
         return member, None
+    if access_pass.used_count >= access_pass.max_uses:
+        return member, STAFF_QR_USED_UP
     now = utc_now()
     if now < access_pass.valid_from:
         return member, STAFF_QR_NOT_YET
@@ -551,7 +552,7 @@ def pass_pdf(session: Session, pass_id: int) -> bytes:
         lines=[
             f"Geçerlilik: {format_datetime(access_pass.valid_from)} – "
             f"{format_datetime(access_pass.valid_until)}",
-            f"Kullanım hakkı: {access_pass.max_uses} okutma (giriş ve çıkış ayrı sayılır).",
+            f"Kullanım hakkı: {access_pass.max_uses} giriş (çıkış sayılmaz).",
             "Kapıdaki kameraya gösterin.",
         ],
     )

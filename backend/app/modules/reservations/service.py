@@ -440,7 +440,7 @@ def cancel(session: Session, actor: User, reservation_id: int) -> bool:
     """Cancel an AKTIF reservation that has not started; True if the used hour is given back.
 
     A member may cancel only their own (another member's is 404), Yönetici and Teknik Personel any.
-    Only a member with an active package gets the hour back: when staff cancel, or when more than
+    Only an hour that was really used for it goes back: when staff cancel, or when more than
     FREE_CANCEL_BEFORE is left.
     Owns the transaction: status, credit, equipment, notification and audit log, one commit.
     ConflictError when it is not AKTIF any more or has already started.
@@ -458,10 +458,8 @@ def cancel(session: Session, actor: User, reservation_id: int) -> bool:
     if row.starts_at <= now:
         raise ConflictError(ALREADY_STARTED)
 
-    refund = (not by_member or row.starts_at - now > FREE_CANCEL_BEFORE) and any(
-        item.subscription_type == subscriptions.SubscriptionType.PAKET
-        for item in subscriptions.get_active_for_user(session, row.member_user_id)
-    )
+    used = subscriptions.used_credit_for_reservation(session, reservation_id)
+    refund = used is not None and (not by_member or row.starts_at - now > FREE_CANCEL_BEFORE)
     _close(
         session,
         [row],
@@ -474,7 +472,10 @@ def cancel(session: Session, actor: User, reservation_id: int) -> bool:
         subscriptions.grant_credit(
             session,
             row.member_user_id,
-            subscriptions.CreditMovementType.IADE,
+            # A package hour goes back to its package as IADE; PAKET would be a new package.
+            used
+            if used == subscriptions.CreditMovementType.TELAFI
+            else subscriptions.CreditMovementType.IADE,
             reservation_id=row.reservation_id,
         )
     if not by_member:
