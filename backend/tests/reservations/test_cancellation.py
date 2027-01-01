@@ -1,6 +1,6 @@
 """P3-H2 (#122): cancelling a reservation, and who may book (phone, BR-09)."""
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -59,25 +59,18 @@ def refunds(monkeypatch):
     return calls
 
 
-def hold(monkeypatch, *types):
-    """Every member holds these active subscriptions."""
-    held = [
-        subscriptions.SubscriptionSummary(
-            subscription_id=n,
-            subscription_type=kind,
-            facility_id=None,
-            starts_on=date(2027, 1, 1),
-            ends_on=date(2027, 1, 31),
-            grace_days=5,
-        )
-        for n, kind in enumerate(types, start=1)
-    ]
-    monkeypatch.setattr(subscriptions, "get_active_for_user", lambda *_: held)
-
-
 @pytest.fixture
-def package(monkeypatch):
-    hold(monkeypatch, subscriptions.SubscriptionType.SINIRSIZ, subscriptions.SubscriptionType.PAKET)
+def used(monkeypatch):
+    """used("TELAFI"): the hour every reservation was paid with (a stub until P3-L1)."""
+
+    def run(kind):
+        hour = kind and subscriptions.CreditMovementType(kind)
+        monkeypatch.setattr(subscriptions, "used_credit_for_reservation", lambda *_: hour)
+
+    return run
+
+
+PAID_AND_RETURNED = [("PAKET", "IADE"), ("TELAFI", "TELAFI")]
 
 
 def reserve(session, court, member, start=SLOT, **values):
@@ -95,20 +88,22 @@ def staff_cancel(client, reservation):
 # --- Cancelling -----------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize(("paid", "given"), PAID_AND_RETURNED)
 @pytest.mark.parametrize(
     ("before_start", "returned"),
     [(6 * HOUR + SECOND, True), (6 * HOUR, False), (6 * HOUR - SECOND, False)],
 )
 def test_the_hour_goes_back_only_more_than_six_hours_before(
-    client_as, member, court, db_session, refunds, package, before_start, returned
+    client_as, member, court, db_session, refunds, used, before_start, returned, paid, given
 ):
+    used(paid)
     row = reserve(db_session, court, member, NOW + before_start)
     request = make_reservation_equipment_request(db_session, row)
 
     response = member_cancel(client_as(user=member), row)
 
     assert (response.status_code, response.json()) == (200, {"credit_returned": returned})
-    assert refunds == ([(member.user_id, "IADE", row.reservation_id)] if returned else [])
+    assert refunds == ([(member.user_id, given, row.reservation_id)] if returned else [])
     db_session.refresh(row)
     db_session.refresh(request)
     assert (row.status, row.status_changed_by) == (ReservationStatus.IPTAL, member.user_id)
@@ -119,28 +114,29 @@ def test_the_hour_goes_back_only_more_than_six_hours_before(
     assert service.is_slot_free(db_session, court.facility_id, row.starts_at, row.ends_at)
 
 
+@pytest.mark.parametrize(("paid", "given"), PAID_AND_RETURNED)
 @pytest.mark.parametrize("role", [RoleName.YONETICI, RoleName.TEKNIK_PERSONEL])
 def test_staff_cancel_until_the_start_and_always_give_the_hour_back(
-    client_as, member, court, db_session, refunds, package, role
+    client_as, member, court, db_session, refunds, used, role, paid, given
 ):
+    used(paid)
     staff = client_as(role)
     row = reserve(db_session, court, member, NOW + SECOND)
 
     response = staff_cancel(staff, row)
 
     assert (response.status_code, response.json()) == (200, {"credit_returned": True})
-    assert refunds == [(member.user_id, "IADE", row.reservation_id)]
+    assert refunds == [(member.user_id, given, row.reservation_id)]
     log = db_session.scalar(select(AuditLog).where(AuditLog.action == "RESERVATION_CANCELLED"))
     assert log.user_id == staff.user.user_id
     (note,) = db_session.scalars(select(Notification)).all()
     assert (note.user_id, note.title) == (member.user_id, "Randevunuz iptal edildi")
 
 
-@pytest.mark.parametrize("held", [(), ("SINIRSIZ",), ("SABIT_SAAT",)])
-def test_without_a_package_no_hour_goes_back(
-    client_as, teknik_client, member, court, db_session, refunds, monkeypatch, held
+def test_no_hour_goes_back_when_none_was_used(
+    client_as, teknik_client, member, court, db_session, refunds, used
 ):
-    hold(monkeypatch, *(subscriptions.SubscriptionType(kind) for kind in held))
+    used(None)
     own = member_cancel(client_as(user=member), reserve(db_session, court, member))
     by_staff = staff_cancel(teknik_client, reserve(db_session, court, member, SLOT + HOUR))
 
@@ -180,8 +176,9 @@ def test_started_or_closed_reservations_cannot_be_cancelled(
 
 
 def test_a_failed_refund_keeps_the_reservation(
-    client_as, member, court, db_session, package, monkeypatch
+    client_as, member, court, db_session, used, monkeypatch
 ):
+    used("PAKET")
     row = reserve(db_session, court, member)
     db_session.commit()
 

@@ -24,6 +24,15 @@ def consume_credit(session: Session, member_user_id: int, reservation_id: int) -
     return True
 
 
+def used_credit_for_reservation(session: Session, reservation_id: int) -> CreditMovementType | None:
+    """Which hour this reservation used and still holds: TELAFI or PAKET; None if none.
+
+    `reservations.cancel` gives back exactly that hour (P3-H2).
+    """
+    # STUB: P3-L1 (#125)
+    return None
+
+
 def grant_credit(
     session: Session,
     member_user_id: int,
