@@ -1,4 +1,4 @@
-/** "Abonelikler" report (P3-L5): subscriptions by type, state and payment status. */
+/** "Abonelikler" report (P3-L5): subscriptions by type, state, payment status and end date. */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { formatDate, formatNumber } from '../../shared/format'
@@ -18,18 +18,21 @@ import type { Column } from '../../shared/ui/Table'
 import { Toolbar } from '../../shared/ui/Toolbar'
 import {
   exportFilters,
+  invalidRange,
   reportKeys,
   reportsApi,
   type SubscriptionReportFilters,
   type SubscriptionReportRow,
 } from './api'
-import { ExportButtons, ReportResult } from './ReportResult'
+import { DateRange, ExportButtons, ReportResult } from './ReportResult'
 import styles from './Reports.module.css'
 
 const NO_FILTERS: SubscriptionReportFilters = {
   subscription_type: '',
   state: '',
   payment_status: '',
+  ends_from: '',
+  ends_to: '',
   page: 1,
 }
 const TYPES = Object.keys(subscriptionTypeLabel) as SubscriptionType[]
@@ -82,6 +85,7 @@ export function SubscriptionReport() {
     queryKey: reportKeys.subscriptions(filters),
     queryFn: ({ signal }) => reportsApi.subscriptions(filters, signal),
     placeholderData: keepPreviousData,
+    enabled: !invalidRange(filters.ends_from, filters.ends_to),
   })
   const set = (change: Partial<SubscriptionReportFilters>) =>
     setFilters((current) => ({ ...current, ...change, page: change.page ?? 1 }))
@@ -127,7 +131,17 @@ export function SubscriptionReport() {
             </option>
           ))}
         </Select>
-        <ExportButtons tab="abonelikler" filters={exportFilters.abonelikler(filters)} />
+        <DateRange
+          label="Bitiş"
+          from={filters.ends_from}
+          to={filters.ends_to}
+          onChange={({ date_from, date_to }) => set({ ends_from: date_from, ends_to: date_to })}
+        />
+        <ExportButtons
+          tab="abonelikler"
+          filters={exportFilters.abonelikler(filters)}
+          disabled={invalidRange(filters.ends_from, filters.ends_to)}
+        />
       </Toolbar>
       <ReportResult
         query={subscriptions}
@@ -139,10 +153,15 @@ export function SubscriptionReport() {
         emptyTitle="Abonelik yok"
         emptyText="Üyelere tanımlanan abonelikler burada listelenir."
         filtered={
-          filters.subscription_type !== '' || filters.state !== '' || filters.payment_status !== ''
+          filters.subscription_type !== '' ||
+          filters.state !== '' ||
+          filters.payment_status !== '' ||
+          filters.ends_from !== '' ||
+          filters.ends_to !== ''
         }
         onClear={() => setFilters(NO_FILTERS)}
         onPageChange={(page) => set({ page })}
+        range={{ from: filters.ends_from, to: filters.ends_to }}
       />
     </>
   )

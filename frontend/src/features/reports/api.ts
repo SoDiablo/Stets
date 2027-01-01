@@ -87,6 +87,8 @@ export interface SubscriptionReportFilters {
   subscription_type: SubscriptionType | ''
   state: SubscriptionState | ''
   payment_status: PaymentStatus | ''
+  ends_from: string
+  ends_to: string
   page: number
 }
 
@@ -239,7 +241,15 @@ export const exportFilters = {
     subscription_type,
     state,
     payment_status,
-  }: SubscriptionReportFilters): ExportFilters => ({ subscription_type, state, payment_status }),
+    ends_from,
+    ends_to,
+  }: SubscriptionReportFilters): ExportFilters => ({
+    subscription_type,
+    state,
+    payment_status,
+    ends_from,
+    ends_to,
+  }),
 }
 
 export function downloadReport(

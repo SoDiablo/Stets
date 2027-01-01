@@ -217,13 +217,16 @@ def test_the_subscription_file_and_its_filters(yonetici_client, held):
         "state": "EK_SURE",
         "payment_status": "ODEME_BEKLENIYOR",
     }
+    period = {"ends_from": date(2027, 1, 1), "ends_to": date(2027, 1, 31)}
+    params |= {name: day.isoformat() for name, day in period.items()}
 
     yonetici_client.get(URL + "subscriptions", params=params)
     response = yonetici_client.get(URL + "subscriptions/export", params=params | {"format": "xlsx"})
 
-    assert held == [subscriptions.SubscriptionReportFilters(**params)] * 2
+    assert held == [subscriptions.SubscriptionReportFilters(**params | period)] * 2
     head, rows = sheet(response)
     assert "Tür: Paket · Durum: Ek sürede · Ödeme: Ödeme bekleniyor" in head
+    assert "Bitiş tarihi: 01.01.2027 – 31.01.2027" in head
     start = datetime(2027, 1, 1)
     assert rows == [
         ("Üye", "Tür", "Alan", "Başlangıç", "Bitiş", "Kalan saat", "Durum", "Ödeme"),
@@ -238,7 +241,33 @@ def test_the_subscription_file_and_its_filters(yonetici_client, held):
     ]
 
 
-@pytest.mark.parametrize("name", ["subscription_type", "state", "payment_status"])
+@pytest.mark.parametrize("path", ["subscriptions", "subscriptions/export"])
+def test_a_backwards_end_date_range_is_refused(yonetici_client, held, path):
+    response = yonetici_client.get(
+        URL + path, params={"ends_from": "2027-01-31", "ends_to": "2027-01-01", "format": "pdf"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["details"]["fields"] == {"ends_from": reports.DATE_RANGE}
+    assert held == []
+
+
+@pytest.mark.parametrize(
+    ("params", "line"),
+    [
+        ({"ends_from": "2027-01-10"}, "Bitiş tarihi: 10.01.2027 ve sonrası"),
+        ({"ends_to": "2027-01-10"}, "Bitiş tarihi: 10.01.2027 ve öncesi"),
+    ],
+)
+def test_one_end_date_is_enough(yonetici_client, held, params, line):
+    head, _ = sheet(
+        yonetici_client.get(URL + "subscriptions/export", params=params | {"format": "xlsx"})
+    )
+
+    assert line in head
+
+
+@pytest.mark.parametrize("name", ["subscription_type", "state", "payment_status", "ends_from"])
 def test_wrong_subscription_filters(yonetici_client, name):
     response = yonetici_client.get(URL + "subscriptions", params={name: "YOK"})
 

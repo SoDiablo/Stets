@@ -195,9 +195,15 @@ def subscription_filters(
         None, description="Bugünkü durum: AKTIF, EK_SURE veya KAPANDI."
     ),
     payment_status: PaymentStatus | None = Query(None, description="ODEME_BEKLENIYOR veya ODENDI."),
+    ends_from: date | None = Query(None, description="Bitişi bu gün veya sonrası (YYYY-AA-GG)."),
+    ends_to: date | None = Query(None, description="Bitişi bu gün veya öncesi (YYYY-AA-GG)."),
 ) -> SubscriptionReportFilters:
     return SubscriptionReportFilters(
-        subscription_type=subscription_type, state=state, payment_status=payment_status
+        subscription_type=subscription_type,
+        state=state,
+        payment_status=payment_status,
+        ends_from=ends_from,
+        ends_to=ends_to,
     )
 
 

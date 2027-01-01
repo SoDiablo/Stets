@@ -403,7 +403,7 @@ describe('Raporlar — Randevular (P3-L5)', () => {
 })
 
 describe('Raporlar — Abonelikler (P3-L5)', () => {
-  it('lists subscriptions and sends the type, state and payment status', async () => {
+  it('lists subscriptions and sends the type, state, payment status and end dates', async () => {
     const api = openReports('YONETICI')
     await openTab('Abonelikler')
     const table = await screen.findByRole('table', { name: 'Abonelik raporu' })
@@ -421,7 +421,15 @@ describe('Raporlar — Abonelikler (P3-L5)', () => {
     ]) {
       await user.selectOptions(screen.getByRole('combobox', { name }), option)
     }
+    fireEvent.change(screen.getByLabelText('Bitiş tarihi: en erken'), {
+      target: { value: '2027-01-01' },
+    })
+    fireEvent.change(screen.getByLabelText('Bitiş tarihi: en geç'), {
+      target: { value: '2027-01-31' },
+    })
     const chosen = {
+      ends_from: '2027-01-01',
+      ends_to: '2027-01-31',
       subscription_type: 'PAKET',
       state: 'EK_SURE',
       payment_status: 'ODEME_BEKLENIYOR',
@@ -432,6 +440,12 @@ describe('Raporlar — Abonelikler (P3-L5)', () => {
       ),
     )
     expectReadOnly(api)
+
+    fireEvent.change(screen.getByLabelText('Bitiş tarihi: en erken'), {
+      target: { value: '2027-02-01' },
+    })
+    expect(await screen.findByText(/Tarih aralığı geçersiz/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'PDF indir' })).toBeDisabled()
   })
 })
 
@@ -500,6 +514,9 @@ describe('Raporlar — PDF / Excel (FR-41)', () => {
     await openTab('Abonelikler')
     await screen.findByRole('table', { name: 'Abonelik raporu' })
     await user.selectOptions(screen.getByRole('combobox', { name: 'Abonelik türü' }), 'PAKET')
+    fireEvent.change(screen.getByLabelText('Bitiş tarihi: en geç'), {
+      target: { value: '2027-01-31' },
+    })
     await user.click(screen.getByRole('button', { name: 'Excel indir' }))
     await waitFor(() => expect(exportCalls(api)).toHaveLength(4))
 
@@ -509,6 +526,7 @@ describe('Raporlar — PDF / Excel (FR-41)', () => {
     expect(reservations.query.has('page')).toBe(false)
     expect(subscriptions.path).toBe('/api/v1/reports/subscriptions/export')
     expect(subscriptions.query.get('subscription_type')).toBe('PAKET')
+    expect(subscriptions.query.get('ends_to')).toBe('2027-01-31')
     expect(usage.path).toBe('/api/v1/reports/equipment-usage/export')
     expect(usage.query.get('format')).toBe('xlsx')
     expect(usage.query.get('status')).toBe('GECIKMIS')

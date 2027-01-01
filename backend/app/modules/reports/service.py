@@ -132,18 +132,22 @@ def _all_items(fetch: Callable[[PageParams], Page[Any]]) -> tuple[list[Any], int
         number += 1
 
 
-def _check_range(date_from: date | None, date_to: date | None) -> None:
+def _check_range(
+    date_from: date | None, date_to: date | None, field_name: str = "date_from"
+) -> None:
     if date_from is not None and date_to is not None and date_from > date_to:
-        raise ValidationFailedError({"date_from": DATE_RANGE})
+        raise ValidationFailedError({field_name: DATE_RANGE})
 
 
-def _range_filter(date_from: date | None, date_to: date | None) -> list[tuple[str, str]]:
+def _range_filter(
+    date_from: date | None, date_to: date | None, label: str = "Tarih"
+) -> list[tuple[str, str]]:
     if date_from and date_to:
-        return [("Tarih", f"{format_date(date_from)} – {format_date(date_to)}")]
+        return [(label, f"{format_date(date_from)} – {format_date(date_to)}")]
     if date_from:
-        return [("Tarih", f"{format_date(date_from)} ve sonrası")]
+        return [(label, f"{format_date(date_from)} ve sonrası")]
     if date_to:
-        return [("Tarih", f"{format_date(date_to)} ve öncesi")]
+        return [(label, f"{format_date(date_to)} ve öncesi")]
     return []
 
 
@@ -460,6 +464,13 @@ def reservation_report(session: Session, filters: reservations.ReservationReport
     )
 
 
+def _subscription_rows(
+    session: Session, filters: subscriptions.SubscriptionReportFilters
+) -> list[subscriptions.SubscriptionReportRow]:
+    _check_range(filters.ends_from, filters.ends_to, "ends_from")
+    return subscriptions.list_for_report(session, filters)
+
+
 def _subscription_items(
     session: Session, rows: Sequence[subscriptions.SubscriptionReportRow]
 ) -> list[SubscriptionReportItem]:
@@ -476,7 +487,7 @@ def _subscription_items(
 def list_subscriptions(
     session: Session, params: PageParams, filters: subscriptions.SubscriptionReportFilters
 ) -> Page[SubscriptionReportItem]:
-    page = _page(subscriptions.list_for_report(session, filters), params)
+    page = _page(_subscription_rows(session, filters), params)
     return Page[SubscriptionReportItem](
         items=_subscription_items(session, page.items),
         total=page.total,
@@ -488,8 +499,8 @@ def list_subscriptions(
 def subscription_report(
     session: Session, filters: subscriptions.SubscriptionReportFilters
 ) -> Report:
-    """Subscriptions by type, state and payment status, earliest end first."""
-    rows = subscriptions.list_for_report(session, filters)
+    """Subscriptions by type, state, payment status and end date, earliest end first."""
+    rows = _subscription_rows(session, filters)
     shown = [
         (name, _label(labels, value) or "")
         for name, labels, value in (
@@ -498,7 +509,7 @@ def subscription_report(
             ("Ödeme", PAYMENT_STATUS_LABELS, filters.payment_status),
         )
         if value is not None
-    ]
+    ] + _range_filter(filters.ends_from, filters.ends_to, "Bitiş tarihi")
     return Report(
         key="abonelikler",
         title="Abonelik Raporu",

@@ -95,6 +95,8 @@ class SubscriptionReportFilters:
     subscription_type: SubscriptionType | None = None
     state: SubscriptionState | None = None
     payment_status: PaymentStatus | None = None
+    ends_from: date | None = None  # ends_on on or after this day
+    ends_to: date | None = None  # ends_on on or before this day
 
 
 @dataclass(frozen=True)
@@ -117,7 +119,8 @@ def list_for_report(
 ) -> list[SubscriptionReportRow]:
     """Every subscription that matches, earliest `ends_on` first, then the lowest id. Read-only.
 
-    No paging: the report pages the rows itself. Filters are combined with AND.
+    No paging: the report pages the rows itself. Filters are combined with AND; `ends_from` and
+    `ends_to` are both included and compare `ends_on` itself, without the grace days.
     """
     # STUB: P3-L1 (#125)
     return []
