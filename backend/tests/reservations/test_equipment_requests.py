@@ -11,7 +11,7 @@ from app.modules.assignments.models import Assignment, AssignmentStatus, Person
 from app.modules.facilities.facilities.models import AreaType
 from app.modules.inventory.models import EquipmentStatus, MovementType, StockMovement
 from app.modules.notifications.models import Notification
-from app.modules.reservations import service, stats
+from app.modules.reservations import equipment, service, stats
 from app.modules.reservations.models import ReservationEquipmentRequest
 from app.modules.subscriptions import service as subscriptions
 from tests.factories import (
@@ -278,6 +278,21 @@ def test_depo_approves_another_quantity(client, depo_client, member, court, rack
     )
     assert depo_client.get(REQUESTS).json()["total"] == 0
     assert depo_client.get(REQUESTS, params={"open_only": False}).json()["total"] == 1
+
+
+def test_yonetici_rejects_but_does_not_approve(client, yonetici_client, court, racket, db_session):
+    request = waiting_request(db_session, client, court, racket)
+    (row,) = yonetici_client.get(REQUESTS).json()["items"]
+    assert (row["can_approve"], row["can_reject"]) == (False, True)
+
+    refused = decide(yonetici_client, request, "approve", quantity=1)
+    assert refused.status_code == 403
+    assert refused.json()["error"]["message"] == equipment.APPROVE_DEPO_ONLY
+    assert zimmets(db_session) == []
+
+    assert decide(yonetici_client, request, "reject", reason="Turnuva var").status_code == 204
+    db_session.refresh(request)
+    assert request.status == "REDDEDILDI"
 
 
 def test_br04_depo_cannot_approve_more_than_the_stock(

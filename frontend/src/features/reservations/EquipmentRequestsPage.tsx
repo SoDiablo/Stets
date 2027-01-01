@@ -1,4 +1,5 @@
-/** Ekipman Talepleri — /ekipman-talepleri (P3-H3, #123). Depo Sorumlusu and Yönetici. */
+/** Ekipman Talepleri — /ekipman-talepleri (P3-H3, #123). Depo Sorumlusu and Yönetici.
+ * Only Depo approves: for a Yönetici the server sends can_approve = false. */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { ApiError } from '../../shared/api/client'
