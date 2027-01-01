@@ -16,7 +16,7 @@ Other modules import only this file — never repository.py or models.py.
   and, if it ever entered BAKIMDA, a maintenance record dated on or after the day it last did.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from typing import Any
 
 from sqlalchemy import select
@@ -67,6 +67,10 @@ PARENT_NOT_FOUND = "Bağlanacak spor alanı bulunamadı."
 PARENT_NOT_SPORT = (
     "Destek alanı yalnızca bir spor alanına bağlanabilir, başka bir destek alanına bağlanamaz."
 )
+# P3-H1 (#121): working hours (local time) used when a new area is saved without them.
+DEFAULT_OPENS_AT = time(8)
+DEFAULT_CLOSES_AT = time(23)
+HOURS_ORDER = "Kapanış saati açılış saatinden sonra olmalıdır."
 HAS_SUPPORT_AREAS = (
     "Bu alana bağlı destek alanları var; destek alanı türüne çevrilemez. "
     "Önce bağlı alanları başka bir spor alanına bağlayın."
@@ -143,6 +147,8 @@ def get_facility_detail(session: Session, facility_id: int) -> dict[str, Any]:
         "area_type": facility.area_type,
         "parent_facility_id": facility.parent_facility_id,
         "qr_enabled": facility.qr_enabled,
+        "opens_at": facility.opens_at,
+        "closes_at": facility.closes_at,
         "last_maintenance_date": repository.last_maintenance_date(session, facility_id),
         "next_maintenance_date": repository.next_maintenance_date(session, facility_id),
         "open_fault_count": repository.open_fault_count(session, facility_id),
@@ -208,13 +214,20 @@ def _check_area_link(
         raise ValidationFailedError({field: PARENT_NOT_SPORT})
 
 
+def _check_hours(opens_at: time, closes_at: time) -> None:
+    if closes_at <= opens_at:
+        raise ValidationFailedError({"closes_at": HOURS_ORDER})
+
+
 def create_facility(session: Session, actor: User, data: FacilityCreate) -> Facility:
     """FR-23: a new facility; it starts as ACIK. P3-Hi1: area type and parent are checked."""
     _ensure_name_free(session, data.name)
     _check_area_link(session, data.area_type, data.parent_facility_id)
-    facility = repository.add_facility(
-        session, Facility(**data.model_dump(), status=FacilityStatus.ACIK)
-    )
+    values = data.model_dump()
+    values["opens_at"] = data.opens_at or DEFAULT_OPENS_AT
+    values["closes_at"] = data.closes_at or DEFAULT_CLOSES_AT
+    _check_hours(values["opens_at"], values["closes_at"])
+    facility = repository.add_facility(session, Facility(**values, status=FacilityStatus.ACIK))
     audit.log(
         session,
         actor.user_id,
@@ -242,7 +255,14 @@ def update_facility(
 
     cleared = [
         field
-        for field in ("name", "facility_type", "area_type", "qr_enabled")
+        for field in (
+            "name",
+            "facility_type",
+            "area_type",
+            "qr_enabled",
+            "opens_at",
+            "closes_at",
+        )
         if field in sent and sent[field] is None
     ]
     if cleared:
@@ -257,6 +277,11 @@ def update_facility(
             sent.get("area_type", facility.area_type),
             sent.get("parent_facility_id", facility.parent_facility_id),
             facility.facility_id,
+        )
+
+    if "opens_at" in sent or "closes_at" in sent:
+        _check_hours(
+            sent.get("opens_at", facility.opens_at), sent.get("closes_at", facility.closes_at)
         )
 
     changes = {

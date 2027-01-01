@@ -25,6 +25,8 @@ const DETAIL = {
   area_type: 'HALI_SAHA',
   parent_facility_id: null,
   qr_enabled: false,
+  opens_at: '08:00:00',
+  closes_at: '23:00:00',
   parent_facility_name: null,
   support_areas: [] as unknown[],
 }
