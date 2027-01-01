@@ -25,10 +25,9 @@ def count_today(session: Session) -> int:
     )
 
 
-def count_pending_equipment_requests(session: Session) -> int | None:
+def count_pending_equipment_requests(session: Session) -> int:
     """Equipment requests that wait for Depo (BEKLIYOR)."""
-    # STUB: P3-H3 (#123)
-    return None
+    return repository.count_waiting_requests(session)
 
 
 def count_postponed(session: Session) -> int:

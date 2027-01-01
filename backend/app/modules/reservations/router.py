@@ -1,7 +1,8 @@
-"""Reservations — API router (P3-H1). Owner: Hussam.
+"""Reservations — API router (P3-H1–H3). Owner: Hussam.
 
 Booking is for members (only for themselves), Yönetici and Teknik Personel (for a member); Depo
-Sorumlusu has no access (403). The slot table never shows who booked.
+Sorumlusu cannot book (403). The slot table never shows who booked. Equipment requests and their
+limits are for Depo Sorumlusu and Yönetici.
 """
 
 from datetime import date
@@ -10,13 +11,20 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import ForbiddenError
 from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, page_params
 from app.core.rbac import require_roles
-from app.modules.reservations import service
+from app.modules.reservations import equipment, service
 from app.modules.reservations.models import ReservationStatus
 from app.modules.reservations.schemas import (
     BookableArea,
+    EquipmentLimitIn,
+    EquipmentLimitOut,
+    EquipmentOption,
+    EquipmentRequestApprove,
+    EquipmentRequestOut,
+    EquipmentRequestReject,
     ReservationCancelled,
     ReservationCreate,
     ReservationCreated,
@@ -28,6 +36,14 @@ router = APIRouter(prefix="/reservations", tags=["Randevular"])
 
 booking_user = require_roles(RoleName.UYE, RoleName.YONETICI, RoleName.TEKNIK_PERSONEL)
 desk_staff = require_roles(RoleName.YONETICI, RoleName.TEKNIK_PERSONEL)
+stock_staff = require_roles(RoleName.YONETICI, RoleName.DEPO_SORUMLUSU)
+
+
+def depo_only(user: User = Depends(stock_staff)) -> User:
+    """Approving gives a zimmet, which is Depo's job (Proje 2); says so to the Yönetici."""
+    if not equipment.may_approve(user):
+        raise ForbiddenError(equipment.APPROVE_DEPO_ONLY)
+    return user
 
 
 @router.get(
@@ -100,8 +116,8 @@ def list_reservations(
     response_model=ReservationCancelled,
     summary="Randevuyu iptal et (personel)",
     description=(
-        "Başlangıca kalan süreye bakılmaz; kullanılan saat hakkı her zaman iade edilir ve üyeye "
-        "bildirim gider. Başlamış veya aktif olmayan randevu 409 döner."
+        "Başlangıca kalan süreye bakılmaz; aktif paketi olan üyenin saat hakkı iade edilir ve "
+        "üyeye bildirim gider. Başlamış veya aktif olmayan randevu 409 döner."
     ),
     responses={401: {}, 403: {}, 404: {}, 409: {}},
 )
@@ -111,3 +127,94 @@ def cancel_reservation(
     session: Session = Depends(get_db),
 ) -> ReservationCancelled:
     return ReservationCancelled(credit_returned=service.cancel(session, user, reservation_id))
+
+
+# --- Equipment (P3-H3) ----------------------------------------------------------------------------
+
+
+@router.get(
+    "/areas/{facility_id}/equipment",
+    response_model=list[EquipmentOption],
+    summary="Randevuyla istenebilen ekipman ve azami adetleri",
+    responses={401: {}, 403: {}, 404: {}},
+)
+def list_equipment_options(
+    facility_id: int,
+    _user: User = Depends(booking_user),
+    session: Session = Depends(get_db),
+) -> list[EquipmentOption]:
+    return equipment.list_options(session, facility_id)
+
+
+@router.get(
+    "/equipment-limits",
+    response_model=list[EquipmentLimitOut],
+    summary="Alan türüne göre azami ekipman adetleri",
+    responses={401: {}, 403: {}},
+)
+def list_equipment_limits(
+    _user: User = Depends(stock_staff), session: Session = Depends(get_db)
+) -> list[EquipmentLimitOut]:
+    return equipment.list_limits(session)
+
+
+@router.post(
+    "/equipment-limits",
+    response_model=EquipmentLimitOut,
+    summary="Azami adet ekle veya değiştir",
+    responses={400: {}, 401: {}, 403: {}, 404: {}},
+)
+def set_equipment_limit(
+    body: EquipmentLimitIn,
+    user: User = Depends(stock_staff),
+    session: Session = Depends(get_db),
+) -> EquipmentLimitOut:
+    return equipment.set_limit(session, user, body)
+
+
+@router.get(
+    "/equipment-requests",
+    response_model=Page[EquipmentRequestOut],
+    summary="Ekipman talepleri (Depo)",
+    description="`open_only`: bekleyenler ve notu henüz incelenmemiş atanmış talepler.",
+    responses={401: {}, 403: {}},
+)
+def list_equipment_requests(
+    open_only: bool = True,
+    page: PageParams = Depends(page_params),
+    user: User = Depends(stock_staff),
+    session: Session = Depends(get_db),
+) -> Page[EquipmentRequestOut]:
+    return equipment.list_requests(session, user, page, open_only=open_only)
+
+
+@router.post(
+    "/equipment-requests/{request_id}/approve",
+    status_code=204,
+    summary="Talebi onayla veya adedini değiştir",
+    description="Yalnızca Depo Sorumlusu. Zimmet kuralları geçerlidir: stok (BR-04), gecikmiş "
+    "zimmet (BR-09), azami adet.",
+    responses={400: {}, 401: {}, 403: {}, 404: {}, 409: {}},
+)
+def approve_equipment_request(
+    request_id: int,
+    body: EquipmentRequestApprove,
+    user: User = Depends(depo_only),
+    session: Session = Depends(get_db),
+) -> None:
+    equipment.approve(session, user, request_id, body.quantity)
+
+
+@router.post(
+    "/equipment-requests/{request_id}/reject",
+    status_code=204,
+    summary="Talebi gerekçeyle reddet",
+    responses={400: {}, 401: {}, 403: {}, 404: {}, 409: {}},
+)
+def reject_equipment_request(
+    request_id: int,
+    body: EquipmentRequestReject,
+    user: User = Depends(stock_staff),
+    session: Session = Depends(get_db),
+) -> None:
+    equipment.reject(session, user, request_id, body.reason)
