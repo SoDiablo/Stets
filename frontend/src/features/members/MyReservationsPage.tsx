@@ -41,8 +41,8 @@ export function MyReservationsPage() {
     onSuccess: ({ credit_returned }) =>
       toast.show(
         credit_returned
-          ? 'Randevu iptal edildi, saat hakkınız iade edildi.'
-          : 'Randevu iptal edildi.',
+          ? 'Randevunuz iptal edildi, saat hakkınız iade edildi.'
+          : 'Randevunuz iptal edildi.',
       ),
     onError: (error) =>
       toast.show(error instanceof ApiError ? error.message : 'Randevu iptal edilemedi.', 'error'),
@@ -153,7 +153,7 @@ export function MyReservationsPage() {
         >
           {cancelling.item.facility_name}, {timeRange(cancelling.item)}.{' '}
           {cancelling.free
-            ? 'Başlangıca 6 saatten fazla var: bu randevu için kullanılan saat hakkı iade edilir.'
+            ? 'Başlangıca 6 saatten fazla var: paket aboneliğiniz varsa kullanılan saat hakkı iade edilir.'
             : 'Başlangıca 6 saatten az kaldı: bu randevu için kullanılan saat hakkı iade edilmez.'}
         </ConfirmDialog>
       ) : null}

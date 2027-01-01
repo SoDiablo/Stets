@@ -1,5 +1,5 @@
 /** Randevular — /randevular (P3-H1, #121). Yönetici and Teknik Personel. */
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ApiError } from '../../shared/api/client'
 import {
@@ -8,13 +8,15 @@ import {
   type ReservationStatus,
 } from '../../shared/labels/tr'
 import { Badge } from '../../shared/ui/Badge'
-import { LinkButton } from '../../shared/ui/Button'
+import { Button, LinkButton } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { DateInput, Select } from '../../shared/ui/Field'
 import { CalendarIcon, PlusIcon } from '../../shared/ui/icons'
+import { ConfirmDialog } from '../../shared/ui/Modal'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
+import { useToast } from '../../shared/ui/toast-context'
 import { Toolbar } from '../../shared/ui/Toolbar'
 import { facilitiesApi, facilityKeys, type FacilityFilters } from '../facilities/api'
 import {
@@ -66,6 +68,9 @@ const COLUMNS: Column<Reservation>[] = [
 ]
 
 export function ReservationsPage() {
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const [cancelling, setCancelling] = useState<Reservation | null>(null)
   const [filters, setFilters] = useState<ReservationFilters>(() => ({
     day: todayIso(),
     facilityId: '',
@@ -83,6 +88,39 @@ export function ReservationsPage() {
     queryFn: ({ signal }) => reservationsApi.list(filters, signal),
     placeholderData: keepPreviousData,
   })
+  const cancel = useMutation({
+    mutationFn: reservationsApi.cancel,
+    onSuccess: ({ credit_returned }) =>
+      toast.show(
+        credit_returned
+          ? 'Randevu iptal edildi, üyenin saat hakkı iade edildi.'
+          : 'Randevu iptal edildi.',
+      ),
+    onError: (error) =>
+      toast.show(error instanceof ApiError ? error.message : 'Randevu iptal edilemedi.', 'error'),
+    onSettled: () => {
+      setCancelling(null)
+      return queryClient.invalidateQueries({ queryKey: reservationKeys.all })
+    },
+  })
+  const columns: Column<Reservation>[] = [
+    ...COLUMNS,
+    {
+      key: 'actions',
+      header: 'İşlemler',
+      align: 'actions',
+      render: (item) =>
+        item.can_cancel ? (
+          <Button
+            variant="ghost"
+            aria-label={`${item.member_name}, ${slotText(item)}: iptal et`}
+            onClick={() => setCancelling(item)}
+          >
+            İptal Et
+          </Button>
+        ) : null,
+    },
+  ]
 
   let body
   if (list.isPending) {
@@ -103,7 +141,7 @@ export function ReservationsPage() {
     body = (
       <div aria-busy={list.isPlaceholderData || undefined} className={styles.results}>
         <Table
-          columns={COLUMNS}
+          columns={columns}
           rows={list.data.items}
           rowKey={(item) => item.reservation_id}
           caption="Randevu listesi"
@@ -164,6 +202,20 @@ export function ReservationsPage() {
         </Toolbar>
         {body}
       </Card>
+      {cancelling ? (
+        <ConfirmDialog
+          open
+          title="Randevu iptal edilsin mi?"
+          confirmLabel="Randevuyu İptal Et"
+          tone="danger"
+          busy={cancel.isPending}
+          onConfirm={() => cancel.mutate(cancelling.reservation_id)}
+          onCancel={() => setCancelling(null)}
+        >
+          {cancelling.member_name}: {cancelling.facility_name}, {slotText(cancelling)}. Paket
+          aboneliği varsa kullanılan saat hakkı iade edilir. Üyeye bildirim gönderilir.
+        </ConfirmDialog>
+      ) : null}
     </Page>
   )
 }

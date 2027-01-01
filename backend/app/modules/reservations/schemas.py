@@ -64,6 +64,10 @@ class ReservationCreated(BaseModel):
     ends_at: UtcDateTime
 
 
+class ReservationCancelled(BaseModel):
+    credit_returned: bool
+
+
 class ReservationOut(BaseModel):
     """One row of the staff list."""
 
@@ -78,3 +82,4 @@ class ReservationOut(BaseModel):
     status: ReservationStatus
     status_reason: str | None
     is_fixed_hour: bool
+    can_cancel: bool

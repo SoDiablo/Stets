@@ -23,6 +23,7 @@ function user(id: number, fullName: string, roleId: number, isActive = true) {
     user_id: id,
     full_name: fullName,
     email: `kullanici${id}@stets.local`,
+    phone: '0532 111 22 33',
     role: { role_id: role.role_id, role_name: role.role_name },
     is_active: isActive,
     locked_until: null,
@@ -188,6 +189,7 @@ describe('Yeni Kullanıcı (FR-04)', () => {
     await userEvent.type(within(dialog).getByLabelText('Ad Soyad'), '  Elif   Şahin ')
     await userEvent.type(within(dialog).getByLabelText('E-posta adresi'), 'Elif.Sahin@STETS.local')
     await userEvent.selectOptions(within(dialog).getByLabelText('Rol'), '2')
+    await userEvent.type(within(dialog).getByLabelText('Telefon'), '0533 444 55 66')
     await userEvent.type(within(dialog).getByLabelText('İlk parola'), 'Baslangic-2026')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kullanıcıyı Oluştur' }))
 
@@ -195,6 +197,7 @@ describe('Yeni Kullanıcı (FR-04)', () => {
     expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({
       full_name: 'Elif Şahin',
       email: 'elif.sahin@stets.local',
+      phone: '0533 444 55 66',
       role_id: 2,
       password: 'Baslangic-2026',
     })
@@ -222,6 +225,7 @@ describe('Yeni Kullanıcı (FR-04)', () => {
     await userEvent.type(within(dialog).getByLabelText('Ad Soyad'), 'Ahmet Demir')
     await userEvent.type(within(dialog).getByLabelText('E-posta adresi'), 'kullanici2@stets.local')
     await userEvent.selectOptions(within(dialog).getByLabelText('Rol'), '2')
+    await userEvent.type(within(dialog).getByLabelText('Telefon'), '0533 444 55 66')
     await userEvent.type(within(dialog).getByLabelText('İlk parola'), 'Baslangic-2026')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kullanıcıyı Oluştur' }))
 
@@ -258,6 +262,7 @@ describe('Kullanıcıyı Düzenle (FR-04, D-29)', () => {
     expect(patch.body).toEqual({
       full_name: 'Ahmet Demir',
       email: 'kullanici2@stets.local',
+      phone: '0532 111 22 33',
       role_id: 3,
     })
   })
@@ -281,6 +286,7 @@ describe('Kullanıcıyı Düzenle (FR-04, D-29)', () => {
     expect(api.calls.find((call) => call.method === 'PATCH')?.body).toEqual({
       full_name: 'Ayşe Kaya',
       email: 'yonetici@stets.local',
+      phone: '0532 111 22 33',
     })
   })
 

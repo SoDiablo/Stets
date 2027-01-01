@@ -4,11 +4,17 @@ from app.modules.assignments.models import PersonType
 def test_depo_can_create_update_and_deactivate_person(depo_client):
     response = depo_client.post(
         "/api/v1/persons",
-        json={"full_name": "Ayşe Yılmaz", "person_type": "PERSONEL", "team_unit": "Depo"},
+        json={
+            "full_name": "Ayşe Yılmaz",
+            "person_type": "PERSONEL",
+            "team_unit": "Depo",
+            "phone": "+90 (532) 111-22-33",
+        },
     )
     assert response.status_code == 201
     person = response.json()
     assert person["person_type"] == PersonType.PERSONEL
+    assert person["phone"] == "0532 111 22 33"
 
     updated = depo_client.patch(
         f"/api/v1/persons/{person['person_id']}",
