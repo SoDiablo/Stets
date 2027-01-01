@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.errors import TooManyRequestsError
+from app.core.errors import ConflictError, TooManyRequestsError
 from app.core.models import AuditLog, RoleName, User
 from app.core.phone import normalize_phone
 from app.core.time import utc_now
@@ -358,3 +358,104 @@ def test_staff_may_use_two_sessions(client: ApiClient, db_session: Session):
 
     assert client.get(ME).status_code == 200
     assert second.get(ME).status_code == 200
+
+
+def test_members_are_found_by_phone(teknik_client: ApiClient, db_session: Session):
+    member = make_member(db_session, full_name="Elif Şahin", phone="0532 111 22 33")
+    make_member(db_session, full_name="Başka Üye", phone="0533 444 55 66")
+
+    found = teknik_client.get(MEMBERS, params={"q": "+90 532 111"}).json()
+
+    assert [item["user_id"] for item in found["items"]] == [member.user_id]
+
+
+# --- Editing a member (#116) ----------------------------------------------------------------------
+
+
+def audit_rows(session: Session, action: str) -> list[AuditLog]:
+    return list(session.scalars(select(AuditLog).where(AuditLog.action == action)))
+
+
+@pytest.mark.parametrize("role", [RoleName.YONETICI, RoleName.TEKNIK_PERSONEL])
+def test_desk_edits_name_and_phone_on_account_and_person(client_as, db_session: Session, role):
+    person = make_person(db_session, full_name="Elif Şahin", phone=None)
+    member = make_member(db_session, person, full_name="Elif Şahin", phone="0532 111 22 33")
+
+    response = client_as(role).patch(
+        f"{MEMBERS}/{member.user_id}",
+        json={"full_name": " Elif  Yılmaz ", "phone": "+90 (533) 444-55-66"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["phone"] == "0533 444 55 66"
+    db_session.refresh(member)
+    db_session.refresh(person)
+    assert (member.full_name, member.phone) == ("Elif Yılmaz", "0533 444 55 66")
+    assert (person.full_name, person.phone) == ("Elif Yılmaz", "0533 444 55 66")
+    (user_row,) = audit_rows(db_session, "USER_UPDATED")
+    (person_row,) = audit_rows(db_session, "PERSON_UPDATED")
+    assert user_row.entity_id == member.user_id
+    assert person_row.entity_id == person.person_id
+
+
+def test_a_member_edit_without_a_change_writes_nothing(teknik_client, db_session: Session):
+    person = make_person(db_session, phone="0532 111 22 33")
+    member = make_member(db_session, person, phone="0532 111 22 33")
+
+    response = teknik_client.patch(
+        f"{MEMBERS}/{member.user_id}", json={"full_name": member.full_name, "phone": member.phone}
+    )
+
+    assert response.status_code == 200
+    assert audit_rows(db_session, "USER_UPDATED") == audit_rows(db_session, "PERSON_UPDATED") == []
+
+
+def test_depo_and_members_cannot_edit_a_member(depo_client, client_as, db_session: Session):
+    member = make_member(db_session)
+    body = {"full_name": "Başka Ad", "phone": "0533 444 55 66"}
+
+    for client in (depo_client, client_as(user=member)):
+        assert client.patch(f"{MEMBERS}/{member.user_id}", json=body).status_code == 403
+    db_session.refresh(member)
+    assert member.full_name != "Başka Ad"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"phone": "123"}, {"phone": ""}, {"full_name": " "}, {"role_id": 1}, {"email": "a@b.co"}],
+)
+def test_member_edit_is_validated(teknik_client, db_session: Session, change):
+    member = make_member(db_session, phone="0532 111 22 33")
+    body = {"full_name": "Yeni Ad", "phone": "0533 444 55 66", **change}
+
+    assert teknik_client.patch(f"{MEMBERS}/{member.user_id}", json=body).status_code == 400
+    db_session.refresh(member)
+    assert member.phone == "0532 111 22 33"
+
+
+def test_staff_accounts_are_not_edited_as_members(teknik_client, db_session: Session):
+    staff = make_user(db_session, RoleName.DEPO_SORUMLUSU)
+    body = {"full_name": "Yeni Ad", "phone": "0533 444 55 66"}
+
+    for user_id in (staff.user_id, 999999):
+        assert teknik_client.patch(f"{MEMBERS}/{user_id}", json=body).status_code == 404
+
+
+def test_account_and_person_are_saved_together_or_not_at_all(
+    yonetici_client, db_session: Session, monkeypatch
+):
+    member = make_member(db_session, phone="0532 111 22 33")
+    db_session.commit()
+
+    def fail(*_args, **_kwargs):
+        raise ConflictError("Olmadı.")
+
+    monkeypatch.setattr("app.modules.assignments.service.update_member_person", fail)
+    response = yonetici_client.patch(
+        f"{MEMBERS}/{member.user_id}", json={"full_name": "Yeni Ad", "phone": "0533 444 55 66"}
+    )
+
+    assert response.status_code == 409
+    db_session.rollback()
+    db_session.refresh(member)
+    assert member.phone == "0532 111 22 33"

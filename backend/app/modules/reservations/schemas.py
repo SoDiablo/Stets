@@ -17,6 +17,7 @@ from pydantic import (
 from app.core.time import UtcDateTime
 from app.modules.facilities.facilities.service import AreaType
 from app.modules.reservations.models import EquipmentRequestStatus, ReservationStatus
+from app.modules.subscriptions.service import SubscriptionType
 
 # Courts are booked by the hour. Pool and fitness are open areas: unlimited subscription and QR.
 BOOKABLE_AREA_TYPES = frozenset(
@@ -40,6 +41,29 @@ class BookableArea(BaseModel):
     location: str | None
     opens_at: time
     closes_at: time
+
+
+class MemberSubscriptionInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    subscription_id: int
+    subscription_type: SubscriptionType
+    ends_on: date
+    remaining_hours: int | None  # PAKET only
+
+
+class MemberBookingInfo(BaseModel):
+    """What the desk sees about a member before booking for them. Staff only."""
+
+    user_id: int
+    full_name: str
+    email: str
+    phone: str | None  # of the person record: the booking rule checks that one
+    is_active: bool
+    has_overdue_assignment: bool
+    has_open_assignment_exception: bool
+    subscriptions: list[MemberSubscriptionInfo]
+    makeup_hours: int
 
 
 class SlotOut(BaseModel):

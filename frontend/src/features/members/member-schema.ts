@@ -14,6 +14,8 @@ const memberFields = z.object({
   password: memberPassword,
 })
 
+export const memberEditSchema = memberFields.pick({ full_name: true, phone: true })
+
 export const registerSchema = memberFields
   .extend({ repeat: z.string().min(1, 'Parolayı tekrar girin.') })
   .refine((values) => values.repeat === values.password, {
@@ -28,6 +30,8 @@ export const memberFormSchema = memberFields
     message: 'Bağlanacak kişiyi seçin.',
   })
 
+export type MemberEditInput = z.input<typeof memberEditSchema>
+export type MemberEditValues = z.output<typeof memberEditSchema>
 export type RegisterInput = z.input<typeof registerSchema>
 export type RegisterValues = z.output<typeof registerSchema>
 export type MemberFormInput = z.input<typeof memberFormSchema>
