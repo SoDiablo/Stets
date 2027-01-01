@@ -19,9 +19,24 @@ const FACILITIES = {
       location: null,
       capacity: 22,
       status: 'ACIK',
+      area_type: 'HALI_SAHA',
+      parent_facility_id: null,
+      qr_enabled: false,
+    },
+    {
+      facility_id: 5,
+      name: 'Soyunma Odası A',
+      facility_type: 'Soyunma Odası',
+      surface_type: null,
+      location: null,
+      capacity: null,
+      status: 'ACIK',
+      area_type: 'SOYUNMA_ODASI',
+      parent_facility_id: 2,
+      qr_enabled: false,
     },
   ],
-  total: 1,
+  total: 2,
   page: 1,
   page_size: 100,
 }
@@ -620,5 +635,125 @@ describe('Arıza Takibi — Kullanılamaz Ekipmanlar and Hurda Talepleri (UI-3)'
     expect(
       await screen.findByText(/onay ve ret Depo Sorumlusundadır/, undefined, PAGE_LOAD),
     ).toBeInTheDocument()
+  })
+})
+
+describe('Soyunma odası arıza derecesi (P3-Hi4, #133)', () => {
+  const created = ({ body }: ApiCall) => ({ ...FAULT, ...(body as object), fault_id: 21 })
+
+  it('asks for the degree only when a changing room is chosen', async () => {
+    openFaults('TEKNIK_PERSONEL')
+    await faultTable()
+
+    await userEvent.selectOptions(screen.getByLabelText('Ekipman / Saha seçin'), 'SAHA:2')
+    expect(screen.queryByLabelText('Arıza derecesi')).not.toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('Ekipman / Saha seçin'), 'SAHA:5')
+    const degree = screen.getByLabelText('Arıza derecesi')
+    expect(
+      within(degree)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Derece seçin', 'Küçük (oda açık kalır)', 'Büyük (oda kapanır)'])
+  })
+
+  it('a changing-room fault without a degree is not sent', async () => {
+    const api = openFaults('TEKNIK_PERSONEL', { 'POST /api/v1/faults': created })
+    await faultTable()
+
+    await userEvent.selectOptions(screen.getByLabelText('Ekipman / Saha seçin'), 'SAHA:5')
+    await userEvent.type(screen.getByLabelText('Arıza açıklaması'), 'Duşlar çalışmıyor')
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza Bildir' }))
+
+    expect(
+      await screen.findByText('Soyunma odası arızası için derece seçin: Küçük veya Büyük.'),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Arıza derecesi')).toHaveFocus()
+    expect(api.calls.filter((call) => call.method === 'POST')).toEqual([])
+  })
+
+  it('sends the degree for a changing room', async () => {
+    const api = openFaults('DEPO_SORUMLUSU', { 'POST /api/v1/faults': created })
+    await faultTable()
+
+    await userEvent.selectOptions(screen.getByLabelText('Ekipman / Saha seçin'), 'SAHA:5')
+    await userEvent.type(screen.getByLabelText('Arıza açıklaması'), 'Su bastı')
+    await userEvent.selectOptions(screen.getByLabelText('Arıza derecesi'), 'BUYUK')
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza Bildir' }))
+
+    expect(await screen.findByText('Arıza bildirildi. Arıza no: 21.')).toBeInTheDocument()
+    expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({
+      facility_id: 5,
+      description: 'Su bastı',
+      severity: 'ORTA',
+      room_fault_degree: 'BUYUK',
+    })
+  })
+
+  it('a degree chosen for a room is not sent after switching to another area', async () => {
+    const api = openFaults('TEKNIK_PERSONEL', { 'POST /api/v1/faults': created })
+    await faultTable()
+
+    await userEvent.selectOptions(screen.getByLabelText('Ekipman / Saha seçin'), 'SAHA:5')
+    await userEvent.selectOptions(screen.getByLabelText('Arıza derecesi'), 'KUCUK')
+    await userEvent.selectOptions(screen.getByLabelText('Ekipman / Saha seçin'), 'SAHA:2')
+    await userEvent.type(screen.getByLabelText('Arıza açıklaması'), 'Çizgiler silinmiş')
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza Bildir' }))
+
+    await screen.findByText('Arıza bildirildi. Arıza no: 21.')
+    expect(api.calls.find((call) => call.method === 'POST')?.body).not.toHaveProperty(
+      'room_fault_degree',
+    )
+  })
+
+  it('a server message about the degree is shown at the degree field', async () => {
+    const message = 'Soyunma odası arızası için derece seçin: Küçük veya Büyük.'
+    openFaults('TEKNIK_PERSONEL', {
+      'POST /api/v1/faults': apiError(400, 'VALIDATION_ERROR', 'Girilen bilgiler geçersiz.', {
+        details: { fields: { room_fault_degree: message } },
+      }),
+    })
+    await faultTable()
+
+    await userEvent.selectOptions(screen.getByLabelText('Ekipman / Saha seçin'), 'SAHA:5')
+    await userEvent.type(screen.getByLabelText('Arıza açıklaması'), 'Dolaplar bozuk')
+    await userEvent.selectOptions(screen.getByLabelText('Arıza derecesi'), 'KUCUK')
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza Bildir' }))
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.getByLabelText('Arıza derecesi')).toHaveAttribute('aria-invalid', 'true')
+  })
+})
+
+describe('Arıza derecesi ayrıntıda (P3-Hi4, #133)', () => {
+  const ROOM_FAULT = {
+    ...FAULT,
+    fault_id: 30,
+    facility_id: 5,
+    facility_name: 'Soyunma Odası A',
+    room_fault_degree: 'BUYUK',
+  }
+
+  it('shows the degree of a changing-room fault', async () => {
+    openFaults('TEKNIK_PERSONEL', {
+      'GET /api/v1/faults': { items: [ROOM_FAULT], total: 1, page: 1, page_size: 20 },
+      'GET /api/v1/faults/:id': ROOM_FAULT,
+    })
+    await faultTable()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza 30: detay' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Arıza 30' })
+
+    expect(within(dialog).getByText('Arıza derecesi')).toBeInTheDocument()
+    expect(within(dialog).getByText('Büyük (oda kapanır)')).toBeInTheDocument()
+  })
+
+  it('other faults show no degree', async () => {
+    openFaults('TEKNIK_PERSONEL')
+    await faultTable()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza 7: detay' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Arıza 7' })
+
+    expect(within(dialog).queryByText('Arıza derecesi')).not.toBeInTheDocument()
   })
 })

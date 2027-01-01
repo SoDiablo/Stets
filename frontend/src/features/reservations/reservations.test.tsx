@@ -60,6 +60,7 @@ function open(role: string, path: string, routes: Record<string, unknown> = {}) 
     'GET /api/v1/reservations/areas/:id/slots': ({ params, query }: ApiCall) =>
       table(Number(params.id), query.get('start') ?? TODAY),
     'GET /api/v1/me/reservations': { upcoming: [], past: [] },
+    'GET /api/v1/reservations/areas/:id/equipment': [],
     ...routes,
   } as unknown as Record<string, RouteHandler>)
   window.localStorage.setItem('stets.v1.hadSession', '1')
@@ -77,7 +78,7 @@ const shown = (day: string) => day.split('-').reverse().join('.')
 describe('Randevu Al (üye)', () => {
   it('books a free hour and returns to Randevularım', async () => {
     const api = open('UYE', '/randevularim/yeni', {
-      'POST /api/v1/reservations': jsonResponse({ reservation_id: 5 }, 201),
+      'POST /api/v1/reservations': jsonResponse({ reservation_id: 5, equipment: [] }, 201),
     })
     await pickTennis()
     await userEvent.click(await freeHour())
@@ -162,7 +163,7 @@ describe('Randevular (personel)', () => {
       },
       'GET /api/v1/reservations': { items: [], total: 0, page: 1, page_size: 20 },
       'GET /api/v1/facilities': { items: [], total: 0, page: 1, page_size: 100 },
-      'POST /api/v1/reservations': jsonResponse({ reservation_id: 5 }, 201),
+      'POST /api/v1/reservations': jsonResponse({ reservation_id: 5, equipment: [] }, 201),
     })
     await pickTennis()
     await userEvent.click(await freeHour())

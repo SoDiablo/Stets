@@ -18,7 +18,13 @@ import { NumberField } from '../../shared/ui/NumberField'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { useToast } from '../../shared/ui/toast-context'
 import { facilitiesApi, facilityKeys } from '../facilities/api'
-import { FAULT_SEVERITIES, faultKeys, faultsApi } from './api'
+import {
+  FAULT_SEVERITIES,
+  ROOM_FAULT_DEGREES,
+  faultKeys,
+  faultsApi,
+  roomFaultDegreeLabel,
+} from './api'
 import {
   faultFormSchema,
   toFaultBody,
@@ -28,7 +34,14 @@ import {
 import styles from './Faults.module.css'
 
 const FACILITY_OPTIONS = { q: '', status: '', availableOnly: false, page: 1 } as const
-const EMPTY: FaultFormInput = { target: '', description: '', severity: 'ORTA', affected_qty: '' }
+const EMPTY: FaultFormInput = {
+  target: '',
+  description: '',
+  severity: 'ORTA',
+  affected_qty: '',
+  room_fault_degree: '',
+}
+const DEGREE_REQUIRED = 'Soyunma odası arızası için derece seçin: Küçük veya Büyük.'
 
 export function FaultReportForm() {
   const formId = useId()
@@ -60,9 +73,15 @@ export function FaultReportForm() {
   })
   const target = useWatch({ control, name: 'target' })
   const forEquipment = target.startsWith('EKIPMAN:')
+  // P3-Hi4 (#133): a changing-room fault needs a degree.
+  const forRoom =
+    target.startsWith('SAHA:') &&
+    facilities.data?.items.some(
+      (item) => `SAHA:${item.facility_id}` === target && item.area_type === 'SOYUNMA_ODASI',
+    ) === true
 
   const save = useMutation({
-    mutationFn: (values: FaultFormValues) => faultsApi.create(toFaultBody(values)),
+    mutationFn: (values: FaultFormValues) => faultsApi.create(toFaultBody(values, forRoom)),
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: faultKeys.all })
       void queryClient.invalidateQueries({ queryKey: facilityKeys.all })
@@ -79,7 +98,12 @@ export function FaultReportForm() {
       for (const name of ['equipment_id', 'facility_id'] as const) {
         if (fields[name]) mapped.push(['target', fields[name]])
       }
-      for (const name of ['description', 'severity', 'affected_qty'] as const) {
+      for (const name of [
+        'description',
+        'severity',
+        'affected_qty',
+        'room_fault_degree',
+      ] as const) {
         if (fields[name]) mapped.push([name, fields[name]])
       }
       if (mapped.length > 0) {
@@ -100,6 +124,11 @@ export function FaultReportForm() {
         noValidate
         onSubmit={handleSubmit((values) => {
           setFailure(null)
+          if (forRoom && !values.room_fault_degree) {
+            setError('room_fault_degree', { message: DEGREE_REQUIRED })
+            setFocus('room_fault_degree')
+            return
+          }
           save.mutate(values)
         })}
       >
@@ -150,6 +179,23 @@ export function FaultReportForm() {
             ))}
           </Select>
         </Field>
+
+        {forRoom ? (
+          <Field
+            label="Arıza derecesi"
+            error={errors.room_fault_degree?.message}
+            hint="Büyük arızada oda kullanıma kapatılır."
+          >
+            <Select {...register('room_fault_degree')}>
+              <option value="">Derece seçin</option>
+              {ROOM_FAULT_DEGREES.map((degree) => (
+                <option key={degree} value={degree}>
+                  {roomFaultDegreeLabel[degree]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
 
         {/* UI-6 / F1: the shared quantity input. */}
         <Controller

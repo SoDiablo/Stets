@@ -25,6 +25,8 @@ const TARGETS: Record<string, Target | Target[]> = {
   reservation: [
     { page: 'randevularim', path: () => '/randevularim' },
     { page: 'randevular', path: () => '/randevular' },
+    // Depo Sorumlusu: a new equipment request (P3-H3)
+    { page: 'ekipmanTalepleri', path: () => '/ekipman-talepleri' },
   ],
   subscription: { page: 'aboneligim', path: () => '/aboneligim' },
 }

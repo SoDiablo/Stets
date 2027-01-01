@@ -6,11 +6,14 @@ Queries only, no business rules. Nothing is deleted: a reservation changes statu
 from collections.abc import Collection
 from datetime import datetime
 
-from sqlalchemy import Select, func, select, update
+from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy.dialects.mysql import insert
 from sqlalchemy.orm import Session, aliased
 
-from app.core.models import User
+from app.core.models import Role, RoleName, User
+from app.modules.facilities.facilities.service import AreaType
 from app.modules.reservations.models import (
+    AreaEquipmentLimit,
     EquipmentRequestStatus,
     Reservation,
     ReservationEquipmentRequest,
@@ -19,7 +22,8 @@ from app.modules.reservations.models import (
 
 
 def get_user(session: Session, user_id: int, *, for_update: bool = False) -> User | None:
-    return session.get(User, user_id, with_for_update=for_update)
+    # Only the user row: the joined role row is shared by every member, and would queue them all.
+    return session.get(User, user_id, with_for_update={"of": User} if for_update else None)
 
 
 def get_reservation(
@@ -30,7 +34,7 @@ def get_reservation(
     )
 
 
-def add_all(session: Session, rows: list[Reservation]) -> None:
+def add_all(session: Session, rows: list[Reservation] | list[ReservationEquipmentRequest]) -> None:
     session.add_all(rows)
     session.flush()
 
@@ -85,17 +89,135 @@ def active_not_started_for_update(
     )
 
 
-def cancel_open_equipment_requests(session: Session, reservation_ids: Collection[int]) -> None:
-    session.execute(
-        update(ReservationEquipmentRequest)
-        .where(
-            ReservationEquipmentRequest.reservation_id.in_(reservation_ids),
-            ReservationEquipmentRequest.status.in_(
-                (EquipmentRequestStatus.BEKLIYOR, EquipmentRequestStatus.ATANDI)
+OPEN_REQUEST = (EquipmentRequestStatus.BEKLIYOR, EquipmentRequestStatus.ATANDI)
+
+
+def open_requests_for_update(
+    session: Session, reservation_ids: Collection[int]
+) -> list[ReservationEquipmentRequest]:
+    """BEKLIYOR and ATANDI, ordered by product: the order in which stock rows are locked."""
+    return list(
+        session.scalars(
+            select(ReservationEquipmentRequest)
+            .where(
+                ReservationEquipmentRequest.reservation_id.in_(reservation_ids),
+                ReservationEquipmentRequest.status.in_(OPEN_REQUEST),
+            )
+            .order_by(
+                ReservationEquipmentRequest.equipment_id, ReservationEquipmentRequest.request_id
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+
+
+def get_request(
+    session: Session, request_id: int, *, for_update: bool = False
+) -> ReservationEquipmentRequest | None:
+    return session.get(
+        ReservationEquipmentRequest,
+        request_id,
+        with_for_update=for_update,
+        populate_existing=for_update,
+    )
+
+
+def requests_of(
+    session: Session, reservation_ids: Collection[int]
+) -> list[ReservationEquipmentRequest]:
+    return list(
+        session.scalars(
+            select(ReservationEquipmentRequest)
+            .where(ReservationEquipmentRequest.reservation_id.in_(reservation_ids))
+            .order_by(ReservationEquipmentRequest.request_id)
+        )
+    )
+
+
+def requests_query(
+    now: datetime, *, open_only: bool
+) -> Select[tuple[ReservationEquipmentRequest, Reservation, str]]:
+    """(request, reservation, member name), earliest reservation first."""
+    statement = (
+        select(ReservationEquipmentRequest, Reservation, User.full_name)
+        .join(Reservation, Reservation.reservation_id == ReservationEquipmentRequest.reservation_id)
+        .join(User, User.user_id == Reservation.member_user_id)
+    )
+    if not open_only:
+        return statement.order_by(
+            Reservation.starts_at.desc(), ReservationEquipmentRequest.request_id.desc()
+        )
+    return statement.where(
+        or_(
+            ReservationEquipmentRequest.status == EquipmentRequestStatus.BEKLIYOR,
+            and_(
+                ReservationEquipmentRequest.status == EquipmentRequestStatus.ATANDI,
+                ReservationEquipmentRequest.note.is_not(None),
+                ReservationEquipmentRequest.decided_at.is_(None),
+                Reservation.status == ReservationStatus.AKTIF,
+                Reservation.starts_at > now,
             ),
         )
-        .values(status=EquipmentRequestStatus.IPTAL)
+    ).order_by(Reservation.starts_at, ReservationEquipmentRequest.request_id)
+
+
+def count_waiting_requests(session: Session) -> int:
+    return (
+        session.scalar(
+            select(func.count()).where(
+                ReservationEquipmentRequest.status == EquipmentRequestStatus.BEKLIYOR
+            )
+        )
+        or 0
     )
+
+
+def active_depo_user_ids(session: Session) -> list[int]:
+    return list(
+        session.scalars(
+            select(User.user_id)
+            .join(Role, Role.role_id == User.role_id)
+            .where(Role.role_name == RoleName.DEPO_SORUMLUSU, User.is_active)
+            .order_by(User.user_id)
+        )
+    )
+
+
+def equipment_limits(
+    session: Session, area_type: AreaType | None = None
+) -> list[AreaEquipmentLimit]:
+    statement = select(AreaEquipmentLimit).order_by(
+        AreaEquipmentLimit.area_type, AreaEquipmentLimit.limit_id
+    )
+    if area_type is not None:
+        statement = statement.where(AreaEquipmentLimit.area_type == area_type)
+    return list(session.scalars(statement))
+
+
+def equipment_limit(
+    session: Session, area_type: AreaType, equipment_id: int
+) -> AreaEquipmentLimit | None:
+    return session.scalar(
+        select(AreaEquipmentLimit)
+        .where(
+            AreaEquipmentLimit.area_type == area_type,
+            AreaEquipmentLimit.equipment_id == equipment_id,
+        )
+        .execution_options(populate_existing=True)
+    )
+
+
+def save_equipment_limit(
+    session: Session, area_type: AreaType, equipment_id: int, max_qty: int
+) -> AreaEquipmentLimit:
+    """Insert or change in one statement, so two people saving at once cannot collide."""
+    session.execute(
+        insert(AreaEquipmentLimit)
+        .values(area_type=area_type, equipment_id=equipment_id, max_qty=max_qty)
+        .on_duplicate_key_update(max_qty=max_qty)
+    )
+    return equipment_limit(session, area_type, equipment_id)
 
 
 def for_member(session: Session, member_user_id: int) -> list[Reservation]:

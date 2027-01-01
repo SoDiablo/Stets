@@ -34,6 +34,7 @@ MEMBER_ENDPOINTS = {
     ("GET", "/api/v1/reservations/areas"),
     ("GET", "/api/v1/reservations/areas/{facility_id}/slots"),
     ("POST", "/api/v1/reservations"),
+    ("GET", "/api/v1/reservations/areas/{facility_id}/equipment"),  # products and limits only
     ("PATCH", "/api/v1/notifications/{notification_id}/read"),
 }
 ALL_ENDPOINTS = {

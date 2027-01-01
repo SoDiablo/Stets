@@ -16,6 +16,7 @@ import {
   roleLabel,
   trackTypeLabel,
 } from '../../shared/labels/tr'
+import { areaTypeLabel } from '../facilities/area-types'
 import { EMPTY_NAMES, type AuditLog, type NameBook } from './api'
 
 /** Every action the backend writes (backend app/core/audit.py AuditAction), in menu order. */
@@ -43,6 +44,9 @@ export const ACTION_LABELS: Record<string, string> = {
   RESERVATION_CREATED: 'Randevu oluşturuldu',
   RESERVATION_CANCELLED: 'Randevu iptal edildi',
   RESERVATION_POSTPONED: 'Randevu ertelendi',
+  EQUIPMENT_REQUEST_ASSIGNED: 'Ekipman talebi onaylandı',
+  EQUIPMENT_REQUEST_REJECTED: 'Ekipman talebi reddedildi',
+  EQUIPMENT_LIMIT_CHANGED: 'Azami ekipman adedi değişti',
   FACILITY_CREATED: 'Saha oluşturuldu',
   FACILITY_UPDATED: 'Saha güncellendi',
   FACILITY_STATUS_CHANGED: 'Saha durumu değişti',
@@ -92,6 +96,8 @@ const ENTITY_NOUN: Record<string, string> = {
   access_point: 'Kapı kodu',
   access_pass: "Erişim QR'ı",
   reservation: 'Randevu',
+  equipment_request: 'Ekipman talebi',
+  area_equipment_limit: 'Azami ekipman adedi',
 }
 
 /** Page of a record, where the app has one. */
@@ -183,6 +189,10 @@ const KEY_LABELS: Record<string, string> = {
   opens_at: 'Açılış saati',
   closes_at: 'Kapanış saati',
   reservation_id: 'Randevu',
+  equipment: 'Ürün',
+  requested_qty: 'İstenen adet',
+  area_type: 'Alan türü',
+  max_qty: 'Azami adet',
   valid_from: 'Başlangıç',
   valid_until: 'Bitiş',
   max_uses: 'Kullanım hakkı',
@@ -223,6 +233,7 @@ const VALUE_LABELS: Record<string, Record<string, string>> = {
   track_type: trackTypeLabel,
   role: roleLabel,
   source: SOURCE_LABELS,
+  area_type: areaTypeLabel,
 }
 
 /** Labels for "old/new" by action: "Durum: Açık → Bakımda". */

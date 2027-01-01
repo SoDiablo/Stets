@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 from app.modules.access import entry_rules
 from app.modules.access import stats as access_stats
 from app.modules.facilities.facilities import service as facilities
-from app.modules.reservations import stats as reservation_stats
 from app.modules.subscriptions import service as subscriptions
 from app.modules.subscriptions import stats as subscription_stats
 
@@ -24,7 +23,6 @@ END = datetime(2027, 1, 5, 19)
 # Every stub F0 left, with the issue that fills it. Owners remove their line when they do.
 EXPECTED_STUBS = {
     # Dashboard counts (P3-K5)
-    ("modules/reservations/stats.py", "P3-H3 (#123)"),
     ("modules/subscriptions/stats.py", "P3-L2 (#126)"),
     ("modules/access/stats.py", "P3-H4 (#124)"),
     # Services
@@ -62,7 +60,6 @@ def test_stubs_allow_by_default(db_session: Session):
 
 
 def test_unfilled_dashboard_counts_are_none_not_zero(db_session: Session):
-    assert reservation_stats.count_pending_equipment_requests(db_session) is None
     assert subscription_stats.count_payment_pending(db_session) is None
     assert access_stats.count_inside(db_session) is None
 

@@ -27,17 +27,19 @@ from app.core.pagination import Page, PageParams, paginate
 from app.core.time import format_datetime, to_iso_utc, today_local, utc_now
 from app.modules.assignments import service as assignments
 from app.modules.facilities.facilities import service as facilities
-from app.modules.facilities.facilities.service import AreaType
+from app.modules.inventory import service as inventory
 from app.modules.notifications import service as notifications
-from app.modules.reservations import repository
+from app.modules.reservations import equipment, repository
 from app.modules.reservations.models import (  # re-export
     EquipmentRequestStatus as EquipmentRequestStatus,
 )
 from app.modules.reservations.models import Reservation
 from app.modules.reservations.models import ReservationStatus as ReservationStatus
 from app.modules.reservations.schemas import (
+    BOOKABLE_AREA_TYPES,
     BookableArea,
     DaySlots,
+    RequestedEquipment,
     ReservationCreate,
     ReservationCreated,
     ReservationOut,
@@ -59,10 +61,6 @@ from app.modules.subscriptions import service as subscriptions
 FREE_CANCEL_BEFORE = timedelta(hours=6)
 
 ENTITY = "reservation"
-# Courts are booked by the hour. Pool and fitness are open areas: unlimited subscription and QR.
-BOOKABLE_AREA_TYPES = frozenset(
-    {AreaType.HALI_SAHA, AreaType.BASKETBOL, AreaType.TENIS, AreaType.VOLEYBOL}
-)
 TABLE_DAYS = 7
 
 NOT_BOOKABLE = "Bu alan için randevu alınamaz."
@@ -179,7 +177,7 @@ def _locked_member(session: Session, member_user_id: int) -> User:
 def create_reservation(
     session: Session, actor: User, data: ReservationCreate
 ) -> ReservationCreated:
-    """Book one hour (one transaction): reservation, 1 hour of credit, audit log, notification."""
+    """Book one hour (one transaction): reservation, credit, equipment, audit log, notification."""
     member_user_id = _booking_member_id(actor, data)
     starts_at = data.starts_at.astimezone(UTC).replace(tzinfo=None)
     slot = (starts_at, starts_at + SLOT_LENGTH)
@@ -204,6 +202,9 @@ def create_reservation(
         )
         if not subscriptions.consume_credit(session, member.user_id, reservation.reservation_id):
             raise ConflictError(NO_CREDIT)
+        requests = equipment.add_requests(
+            session, actor, area, member, reservation, data.equipment, data.equipment_note
+        )
         if for_member:
             notifications.notify_user(
                 session,
@@ -219,6 +220,9 @@ def create_reservation(
         facility_name=area.name,
         starts_at=slot[0],
         ends_at=slot[1],
+        equipment=[
+            RequestedEquipment(equipment_id=row.equipment_id, status=row.status) for row in requests
+        ],
     )
 
 
@@ -405,6 +409,16 @@ def list_for_user(session: Session, member_user_id: int) -> list[ReservationSumm
     """
     rows = repository.for_member(session, member_user_id)
     names = _facility_names(session, (row.facility_id for row in rows))
+    requests: dict[int, list[EquipmentRequestSummary]] = {}
+    for request in repository.requests_of(session, [row.reservation_id for row in rows]):
+        requests.setdefault(request.reservation_id, []).append(
+            EquipmentRequestSummary(
+                equipment_name=inventory.get_equipment(session, request.equipment_id).name,
+                requested_qty=request.requested_qty,
+                approved_qty=request.approved_qty,
+                status=request.status,
+            )
+        )
     return [
         ReservationSummary(
             reservation_id=row.reservation_id,
@@ -414,6 +428,7 @@ def list_for_user(session: Session, member_user_id: int) -> list[ReservationSumm
             ends_at=row.ends_at,
             status=row.status,
             status_reason=row.status_reason,
+            equipment=tuple(requests.get(row.reservation_id, ())),
         )
         for row in rows
     ]
@@ -554,7 +569,8 @@ def release_reservations(
     Give exactly one of `subscription_id` (all of its reservations) and `reservation_ids`
     (ValueError otherwise). Reservations in another status or already started are skipped.
     `reason` becomes `status_reason`, which the member sees. Their equipment requests are
-    cancelled too. For a member's own cancellation use `cancel`.
+    cancelled too, and equipment of a reservation that has not started returns to stock.
+    For a member's own cancellation use `cancel`.
     """
     if (subscription_id is None) == (reservation_ids is None):
         raise ValueError("give exactly one of subscription_id and reservation_ids")
@@ -585,7 +601,7 @@ def _close(
         row.status_changed_by = user_id
     session.flush()
     if rows:
-        repository.cancel_open_equipment_requests(session, [row.reservation_id for row in rows])
+        equipment.cancel_requests(session, rows, user_id, reason)
     names = _facility_names(session, (row.facility_id for row in rows))
     for row in rows:
         _audit(
@@ -606,7 +622,7 @@ def postpone_reservations(
     Fixed-hour reservations included. Returns the changed ones, earliest first; a member with
     several reservations appears once for each. `starts_at` / `ends_at` of the reservations stay,
     `reason` becomes `status_reason`, which the member sees. Their equipment requests are
-    cancelled too.
+    cancelled too, and equipment of a reservation that has not started returns to stock.
     """
     rows = repository.active_overlapping(session, facility_id, starts_at, ends_at, for_update=True)
     _close(session, rows, ReservationStatus.ERTELENDI, AuditAction.RESERVATION_POSTPONED, reason)
