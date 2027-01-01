@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.models import AuditLog
+from app.core.models import AuditLog, RoleName
 from app.modules.facilities.facilities import service as facilities
 from app.modules.facilities.facilities.models import (
     AreaType,
@@ -18,7 +18,7 @@ from app.modules.facilities.facilities.models import (
 )
 from app.modules.facilities.faults.models import FaultReport
 from tests.clients import ApiClient
-from tests.factories import make_facility
+from tests.factories import make_equipment, make_facility, make_member
 
 URL = "/api/v1/faults"
 
@@ -220,3 +220,93 @@ def test_manual_status_change_still_commits_with_history(
     assert response.status_code == 200
     assert db_session.get(Facility, field.facility_id).status == FacilityStatus.KAPALI
     assert len(history(db_session, field.facility_id)) == 1
+
+
+# --- Alternative rooms shown to the reporter (Kusai, #133 follow-up) -------------------------
+
+
+def alternatives(response) -> list[str]:
+    assert response.status_code == 201, response.text
+    return [room["name"] for room in response.json()["alternative_rooms"]]
+
+
+def test_big_fault_shows_the_open_rooms_of_the_same_sport_area(
+    teknik_client: ApiClient, db_session: Session, pool
+):
+    faulty = room(db_session, pool, name="Soyunma A")
+    room(db_session, pool, name="Soyunma C")
+    room(db_session, pool, name="Soyunma B")
+    room(db_session, pool, name="Soyunma D (kapalı)", status=FacilityStatus.KAPALI)
+    room(db_session, pool, name="Soyunma E (arızalı)", status=FacilityStatus.ARIZALI)
+    room(db_session, pool, name="Soyunma F (bakımda)", status=FacilityStatus.BAKIMDA)
+    make_facility(db_session, area_type=AreaType.DUS, parent_facility_id=pool.facility_id)
+    room(db_session, make_facility(db_session, area_type=AreaType.TENIS), name="Kort Soyunma")
+
+    response = report(teknik_client, faulty.facility_id, "BUYUK")
+
+    # Open, same sport area, not the faulty room, changing rooms only, by name.
+    assert alternatives(response) == ["Soyunma B", "Soyunma C"]
+    assert response.json()["alternative_rooms"][0]["facility_id"] > 0
+
+
+def test_big_fault_with_one_alternative(teknik_client: ApiClient, db_session: Session, pool):
+    faulty = room(db_session, pool, name="Soyunma A")
+    room(db_session, pool, name="Soyunma B")
+
+    assert alternatives(report(teknik_client, faulty.facility_id, "BUYUK")) == ["Soyunma B"]
+
+
+def test_big_fault_without_alternatives(teknik_client: ApiClient, db_session: Session, pool):
+    faulty = room(db_session, pool)
+
+    assert alternatives(report(teknik_client, faulty.facility_id, "BUYUK")) == []
+
+
+def test_small_fault_shows_no_alternatives(teknik_client: ApiClient, db_session: Session, pool):
+    faulty = room(db_session, pool, name="Soyunma A")
+    room(db_session, pool, name="Soyunma B")
+
+    assert alternatives(report(teknik_client, faulty.facility_id, "KUCUK")) == []
+
+
+def test_other_faults_show_no_alternatives(teknik_client: ApiClient, db_session: Session, pool):
+    room(db_session, pool, name="Soyunma B")
+    shower = make_facility(db_session, area_type=AreaType.DUS, parent_facility_id=pool.facility_id)
+
+    assert alternatives(report(teknik_client, pool.facility_id)) == []
+    assert alternatives(report(teknik_client, shower.facility_id)) == []
+    unit = make_equipment(db_session, stock_qty=5)
+    equipment_fault = teknik_client.post(
+        URL,
+        json={
+            "equipment_id": unit.equipment_id,
+            "affected_qty": 1,
+            "description": "Kırık",
+            "severity": "ORTA",
+        },
+    )
+    assert alternatives(equipment_fault) == []
+
+
+def test_alternatives_only_in_the_create_answer(
+    teknik_client: ApiClient, db_session: Session, pool
+):
+    faulty = room(db_session, pool, name="Soyunma A")
+    room(db_session, pool, name="Soyunma B")
+    fault_id = report(teknik_client, faulty.facility_id, "BUYUK").json()["fault_id"]
+
+    detail = teknik_client.get(f"{URL}/{fault_id}").json()
+
+    assert detail["alternative_rooms"] == []
+
+
+def test_every_staff_role_sees_alternatives_and_members_cannot_report(
+    client_as, db_session: Session, pool
+):
+    depo = client_as(RoleName.DEPO_SORUMLUSU)
+    faulty = room(db_session, pool, name="Soyunma A")
+    room(db_session, pool, name="Soyunma B")
+
+    assert alternatives(report(depo, faulty.facility_id, "BUYUK")) == ["Soyunma B"]
+    member = client_as(user=make_member(db_session))
+    assert report(member, faulty.facility_id, "BUYUK").status_code == 403
