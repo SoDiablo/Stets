@@ -1,20 +1,21 @@
 """Presentation data of the reservations: members, limits, a week of bookings. Owner: Hussam.
 
 One step of `python -m app.demo`. As in the other steps, every row is made by the service functions.
-Bookings in the past are refused, so the past ones are made with the clock set back to their day.
+Bookings in the past are refused, so all are made with the clock set back to before the first one.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, time, timedelta
+from datetime import UTC, date, time, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.models import RoleName, User
-from app.core.time import frozen_time, today_local, utc_now
+from app.core.time import frozen_time, to_local, today_local, utc_now
 from app.modules.access import jobs as access_jobs
 from app.modules.access import service as access_service
 from app.modules.access.models import AccessMethod
+from app.modules.assignments import jobs as assignments_jobs
 from app.modules.assignments import service as assignments_service
 from app.modules.assignments.schemas import AssignmentReturnCreate
 from app.modules.facilities.facilities.models import Facility
@@ -55,21 +56,24 @@ class Booking:
     hour: int  # local time
     item: str | None = None  # always 2 pieces
     note: str | None = None
-    came: bool = False  # entry, exit and return of the equipment
+    came: bool = False  # entry and exit
+    kept: bool = False  # the equipment of this past booking never came back
 
 
 BOOKINGS: tuple[Booking, ...] = (
     Booking(BURAK, "Tenis Kortu", -3, 18, RACKET, came=True),
     Booking(SELIN, "Tenis Kortu", -2, 19),  # GELMEDI
-    Booking(ONUR, "Tenis Kortu", -1, 10, came=True),
-    Booking(SELIN, "Ana Saha", -1, 20),
+    # The only overdue zimmet of a member (#134 scenario 7): BR-09 blocks Onur.
+    Booking(ONUR, "Tenis Kortu", -1, 10, RACKET, came=True, kept=True),
+    Booking(SELIN, "Ana Saha", -1, 20, "Futbol Topu"),
     Booking(BURAK, "Spor Salonu", 0, 20),
-    Booking(SELIN, "Yan Saha", 0, 21, "Futbol Topu"),
-    Booking(SELIN, "Tenis Kortu", 1, 18, RACKET),
+    Booking(SELIN, "Yan Saha", 0, 21),
+    Booking(SELIN, "Tenis Kortu", 1, 18),
     Booking(BURAK, "Tenis Kortu", 2, 11),
-    Booking(ONUR, "Tenis Kortu", 2, 18, RACKET),
+    # Open equipment only with Onur, so the others are not blocked on the days after the base day.
+    Booking(ONUR, "Tenis Kortu", 3, 18, RACKET),
     # One racket is left by now: waits for Depo (BEKLIYOR).
-    Booking(ONUR, "Tenis Kortu", 3, 18, RACKET, note="İki kişiyiz, mümkünse 2 raket rica ederiz."),
+    Booking(SELIN, "Tenis Kortu", 3, 19, RACKET, note="İki kişiyiz, mümkünse 2 raket rica ederiz."),
 )
 
 
@@ -85,19 +89,27 @@ def _equipment_id(session: Session, name: str) -> int:
     return session.scalars(select(Equipment.equipment_id).where(Equipment.name == name)).one()
 
 
+def loaded_base_date(session: Session) -> date | None:
+    """The base day of the bookings in this database: nobody can book before the first one."""
+    first = session.scalar(
+        select(func.min(Reservation.starts_at))
+        .join(User, User.user_id == Reservation.member_user_id)
+        .where(User.email.in_(email for _, email, _ in MEMBERS))
+    )
+    return first and to_local(first).date() - timedelta(days=min(b.day for b in BOOKINGS))
+
+
 def load(session: Session, demo_password: str) -> None:
     with frozen_time(local_to_utc(today_local() - timedelta(days=7), time(9))):
         _members_and_equipment(session, demo_password)
     # shortcut: all bookings or none, because their days move with the loading day; after a run
     # that failed half-way, load into a clean database.
-    member_ids = select(User.user_id).where(User.email.in_(email for _, email, _ in MEMBERS))
-    if session.scalars(
-        select(Reservation.reservation_id).where(Reservation.member_user_id.in_(member_ids))
-    ).first():
+    if loaded_base_date(session):
         return
     for booking in BOOKINGS:
         _book(session, booking)
     access_jobs.finish_reservations(session)
+    assignments_jobs.mark_overdue(session)
 
 
 def _members_and_equipment(session: Session, demo_password: str) -> None:
@@ -146,7 +158,7 @@ def _book(session: Session, booking: Booking) -> None:
     items = []
     if booking.item:
         items = [EquipmentItem(equipment_id=_equipment_id(session, booking.item), quantity=2)]
-    with frozen_time(min(utc_now(), starts_at - timedelta(days=1))):
+    with frozen_time(utc_now() - timedelta(days=4)):
         created = reservations_service.create_reservation(
             session,
             member,
@@ -157,14 +169,16 @@ def _book(session: Session, booking: Booking) -> None:
                 equipment_note=booking.note,
             ),
         )
-    if not booking.came:
+    if booking.came:
+        with frozen_time(starts_at - timedelta(minutes=10)):
+            access_service.check_in(session, member.user_id, area_id, AccessMethod.QR_OKUT)
+            session.commit()
+        with frozen_time(starts_at + timedelta(minutes=55)):
+            access_service.check_out(session, member.user_id, area_id, AccessMethod.QR_OKUT)
+            session.commit()
+    if booking.day >= 0 or booking.kept:
         return
-    with frozen_time(starts_at - timedelta(minutes=10)):
-        access_service.check_in(session, member.user_id, area_id, AccessMethod.QR_OKUT)
-        session.commit()
     with frozen_time(starts_at + timedelta(minutes=55)):
-        access_service.check_out(session, member.user_id, area_id, AccessMethod.QR_OKUT)
-        session.commit()
         for assignment_id in session.scalars(
             select(ReservationEquipmentRequest.assignment_id).where(
                 ReservationEquipmentRequest.reservation_id == created.reservation_id

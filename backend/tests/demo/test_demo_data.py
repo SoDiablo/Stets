@@ -83,7 +83,7 @@ def test_the_demo_data_is_loaded_like_a_user_would(db_session: Session):
     assert got["plans"] == len(data.PLANS)
     assert got["records"] == len(data.RECORDS)
     assert got["assignments"] == len(data.LOANS) + 4  # the equipment of the reservations
-    assert got["returns"] == sum(1 for loan in data.LOANS if loan.return_condition) + 1
+    assert got["returns"] == sum(1 for loan in data.LOANS if loan.return_condition) + 2
     # two warehouse faults + one fault opened by the damaged return
     assert got["faults"] == len(data.FAULTS) + 1
 
@@ -158,7 +158,7 @@ def test_the_alerts_of_the_demo_data(db_session: Session):
     }
 
     assert by_type[AlertType.DUSUK_STOK] >= 1  # FR-12: the product at its minimum
-    assert by_type[AlertType.IADE_GECIKTI] == 1  # FR-21: the late assignment
+    assert by_type[AlertType.IADE_GECIKTI] == 2  # FR-21: the late assignment and the kept rackets
     assert by_type[AlertType.BAKIM_YAKLASIYOR] >= 1  # FR-30: the plan due soon
     assert by_type[AlertType.BAKIM_GECIKTI] == 1  # FR-30: the late plan
 
@@ -173,8 +173,8 @@ def test_the_assignments_have_the_expected_states(db_session: Session):
     }
 
     assert by_status["ACIK"] >= 2  # the open one and the one due tomorrow
-    assert by_status["GECIKMIS"] == 1  # the late one, marked by the daily job
-    assert by_status["KAPANDI"] == 4  # the Sağlam, the Hasarlı, the Kayıp one and the rackets
+    assert by_status["GECIKMIS"] == 2  # the late one and the kept rackets
+    assert by_status["KAPANDI"] == 5  # the Sağlam, the Hasarlı, the Kayıp one; rackets and balls
 
 
 def test_the_faults_have_the_expected_states(db_session: Session):
