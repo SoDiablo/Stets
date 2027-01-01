@@ -41,6 +41,8 @@ from app.modules.reservations.schemas import (
 from app.modules.reservations.schemas import (
     BookableArea,
     DaySlots,
+    MemberBookingInfo,
+    MemberSubscriptionInfo,
     RequestedEquipment,
     ReservationCreate,
     ReservationCreated,
@@ -174,6 +176,33 @@ def _locked_member(session: Session, member_user_id: int) -> User:
     if not member.is_active:
         raise ValidationFailedError({"member_user_id": MEMBER_INACTIVE})
     return member
+
+
+def member_booking_info(session: Session, member_user_id: int) -> MemberBookingInfo:
+    """The member card of the staff booking form; only reads, the rules stay in the booking."""
+    member = repository.get_user(session, member_user_id)
+    if member is None or member.role.role_name != RoleName.UYE:
+        raise NotFoundError(MEMBER_NOT_FOUND)
+    history = assignments.get_person_assignments(session, member.person_id)
+    person = history["person"]
+    return MemberBookingInfo(
+        user_id=member.user_id,
+        full_name=member.full_name,
+        email=member.email,
+        phone=person.phone,
+        is_active=member.is_active,
+        # The status, not the date: the same test as the BR-09 check of a booking.
+        has_overdue_assignment=any(
+            item["status"] == assignments.AssignmentStatus.GECIKMIS
+            for item in history["assignments"]
+        ),
+        has_open_assignment_exception=person.has_open_assignment_exception,
+        subscriptions=[
+            MemberSubscriptionInfo.model_validate(item)
+            for item in subscriptions.get_active_for_user(session, member_user_id)
+        ],
+        makeup_hours=subscriptions.get_makeup_hours(session, member_user_id),
+    )
 
 
 def create_reservation(

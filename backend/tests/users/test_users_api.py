@@ -320,6 +320,7 @@ def test_users_endpoints_are_yonetici_only_and_members_are_for_yonetici_and_tekn
         ("PATCH", "/users/{user_id}/status"): yonetici,
         ("GET", "/members"): member_staff,
         ("POST", "/members"): member_staff,
+        ("PATCH", "/members/{user_id}"): member_staff,
         ("GET", "/members/linkable-persons"): member_staff,
         ("POST", "/members/register"): [],  # public self-registration (P3-K1)
     }

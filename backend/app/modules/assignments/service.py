@@ -134,6 +134,7 @@ def get_person_assignments(session: Session, person_id: int) -> dict[str, Any]:
         item = _assignment_view(*row)
         item["returns"] = repository.assignment_returns(session, row[0].assignment_id)
         assignments.append(item)
+    person.has_open_assignment_exception = repository.person_has_open_exception(session, person_id)
     return {"person": person, "assignments": assignments}
 
 
@@ -159,22 +160,32 @@ def create_person(session: Session, actor: User, data: PersonCreate) -> Person:
 
 
 def update_person(session: Session, actor: User, person_id: int, data: PersonUpdate) -> Person:
+    # Account before person, the order of a booking, so the two cannot deadlock.
+    account = repository.linked_user(session, person_id)
     person = _person_or_404(session, person_id)
     if not (data.phone or person.phone):
         raise ValidationFailedError({"phone": PHONE_REQUIRED})
+    _change_person(session, actor.user_id, person, data.model_dump(exclude_unset=True))
+    if account is not None and data.phone and account.phone != data.phone:
+        change = {"phone": {"old": account.phone, "new": data.phone}}
+        account.phone = data.phone
+        audit.log(session, actor.user_id, AuditAction.USER_UPDATED, "user", account.user_id, change)
+    session.commit()
+    return person
+
+
+def _change_person(session: Session, actor_id: int, person: Person, values: dict[str, Any]) -> None:
     changes = {
         field: value
-        for field, value in data.model_dump(exclude_unset=True).items()
+        for field, value in values.items()
         if value is not None and getattr(person, field) != value
     }
     for field, value in changes.items():
         setattr(person, field, value)
     if changes:
         audit.log(
-            session, actor.user_id, AuditAction.PERSON_UPDATED, "person", person.person_id, changes
+            session, actor_id, AuditAction.PERSON_UPDATED, "person", person.person_id, changes
         )
-    session.commit()
-    return person
 
 
 def set_person_status(session: Session, actor: User, person_id: int, is_active: bool) -> Person:
@@ -207,6 +218,17 @@ def create_member_person(session: Session, actor_id: int, full_name: str, phone:
         {"full_name": person.full_name, "person_type": person.person_type},
     )
     return person
+
+
+def update_member_person(
+    session: Session, actor_id: int, person_id: int, *, full_name: str | None, phone: str
+) -> None:
+    """The person record follows an edit of its member account; `full_name` None = not changed.
+
+    The caller has locked the account and commits.
+    """
+    person = _person_or_404(session, person_id)
+    _change_person(session, actor_id, person, {"full_name": full_name, "phone": phone})
 
 
 def link_member_person(session: Session, actor_id: int, person_id: int, phone: str) -> Person:

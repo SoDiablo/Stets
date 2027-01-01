@@ -44,6 +44,8 @@ export interface Equipment {
   stock_qty: number
   status: string
   serial_no: string | null
+  /** SERINO: one unit with its own serial number. */
+  track_type: 'SAYIMLI' | 'SERINO'
 }
 export interface PersonBody {
   full_name: string
@@ -51,9 +53,15 @@ export interface PersonBody {
   team_unit?: string
   phone: string
 }
+export const personKeys = {
+  all: ['persons'] as const,
+  search: ['persons', 'search'] as const,
+  history: (id: number) => ['persons', id, 'assignments'] as const,
+}
+
 export const personsApi = {
-  list: (params: Record<string, string | number | undefined>) =>
-    api.get<Page<Person>>('/persons', params),
+  list: (params: Record<string, string | number | undefined>, signal?: AbortSignal) =>
+    api.get<Page<Person>>('/persons', params, { signal }),
   create: (body: PersonBody) => api.post<Person>('/persons', body),
   update: (id: number, body: Partial<PersonBody>) => api.patch<Person>(`/persons/${id}`, body),
   status: (id: number, is_active: boolean) =>
@@ -64,15 +72,6 @@ export const personsApi = {
 export const assignmentsApi = {
   list: (params: { page?: number; page_size?: number; overdue_only?: boolean } = {}) =>
     api.get<Page<Assignment>>('/assignments', { page: 1, page_size: 20, ...params }),
-  /** The people with an overdue assignment (UI-6 / F3: the BR-09 exception is for them). */
-  overduePersonIds: async () => {
-    const page = await api.get<Page<Assignment>>('/assignments', {
-      page: 1,
-      page_size: 100,
-      overdue_only: true,
-    })
-    return [...new Set(page.items.map((assignment) => assignment.person.person_id))]
-  },
   create: (body: { person_id: number; equipment_id: number; quantity: number; due_date: string }) =>
     api.post<Assignment>('/assignments', body),
   equipment: () =>
@@ -87,6 +86,10 @@ export const assignmentsApi = {
       severity?: string
     },
   ) => api.post(`/assignments/${id}/returns`, body),
-  getPersonAssignments: (id: number) =>
-    api.get<{ person: Person; assignments: Assignment[] }>(`/persons/${id}/assignments`),
+  getPersonAssignments: (id: number, signal?: AbortSignal) =>
+    api.get<{ person: Person; assignments: Assignment[] }>(
+      `/persons/${id}/assignments`,
+      undefined,
+      { signal },
+    ),
 }

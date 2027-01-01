@@ -38,6 +38,7 @@ router = APIRouter(tags=["Zimmet / İade"])
 
 read_persons = require_roles(RoleName.YONETICI, RoleName.DEPO_SORUMLUSU)
 write_persons = require_roles(RoleName.DEPO_SORUMLUSU)
+edit_persons = require_roles(RoleName.YONETICI, RoleName.DEPO_SORUMLUSU)
 read_assignments = require_roles(RoleName.YONETICI, RoleName.DEPO_SORUMLUSU)
 manager_only = require_roles(RoleName.YONETICI)
 
@@ -79,12 +80,15 @@ def create_person(
     "/persons/{person_id}",
     response_model=PersonOut,
     summary="Kişiyi düzenle",
-    description="Kişinin bilgilerini günceller (FR-16).",
+    description=(
+        "Kişinin bilgilerini günceller (FR-16). Kişi bir üye hesabına bağlıysa hesabın telefonu "
+        "da aynı işlemde güncellenir."
+    ),
 )
 def update_person(
     person_id: int,
     body: PersonUpdate,
-    user: User = Depends(write_persons),
+    user: User = Depends(edit_persons),
     session: Session = Depends(get_db),
 ):
     return service.update_person(session, user, person_id, body)

@@ -20,6 +20,7 @@ from app.modules.users.schemas import (
     MemberCreate,
     MemberOut,
     MemberRegister,
+    MemberUpdate,
     RoleOut,
     UserCreate,
     UserOut,
@@ -55,7 +56,7 @@ def list_roles(_user: User = Depends(yonetici), session: Session = Depends(get_d
     responses={400: {}, 401: {}, 403: {}},
 )
 def list_users(
-    q: str | None = Query(None, max_length=100, description="Ad soyad veya e-posta içinde ara."),
+    q: str | None = Query(None, max_length=100, description="Ad, e-posta veya telefonda ara."),
     role: RoleName | None = Query(None, description="Rol kodu."),
     is_active: bool | None = Query(None, description="true: aktif, false: pasif."),
     sort: str | None = Query(None, description="Sıralama alanı, ör. `full_name`, `-created_at`."),
@@ -144,11 +145,11 @@ def register_member(body: MemberRegister, session: Session = Depends(get_db)) ->
     "/members",
     response_model=Page[MemberOut],
     summary="Üyeleri listele",
-    description="Üye hesapları; ad soyad veya e-postada arama (`q`), sayfalı.",
+    description="Üye hesapları; ad soyad, e-posta veya telefonda arama (`q`), sayfalı.",
     responses={401: {}, 403: {}},
 )
 def list_members(
-    q: str | None = Query(None, max_length=100, description="Ad soyad veya e-posta içinde ara."),
+    q: str | None = Query(None, max_length=100, description="Ad, e-posta veya telefonda ara."),
     page: PageParams = Depends(page_params),
     _user: User = Depends(member_staff),
     session: Session = Depends(get_db),
@@ -171,6 +172,25 @@ def create_member(
     body: MemberCreate, user: User = Depends(member_staff), session: Session = Depends(get_db)
 ) -> User:
     return service.create_member(session, user, body)
+
+
+@router.patch(
+    "/members/{user_id}",
+    response_model=MemberOut,
+    summary="Üyenin adını ve telefonunu düzenle",
+    description=(
+        "Yönetici veya Teknik Personel. Bağlı kişi kaydı aynı işlemde güncellenir. "
+        "Üye olmayan hesap 404."
+    ),
+    responses={400: {}, 401: {}, 403: {}, 404: {}},
+)
+def update_member(
+    user_id: int,
+    body: MemberUpdate,
+    user: User = Depends(member_staff),
+    session: Session = Depends(get_db),
+) -> User:
+    return service.update_member(session, user, user_id, body)
 
 
 @router.get(
