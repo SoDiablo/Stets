@@ -18,6 +18,8 @@ export interface Fault {
   description: string
   severity: FaultSeverity
   affected_qty: number | null
+  /** P3-Hi4 (#133): only for a changing-room fault. */
+  room_fault_degree?: RoomFaultDegree | null
   status: FaultStatus
   reported_by: number
   reported_by_name: string

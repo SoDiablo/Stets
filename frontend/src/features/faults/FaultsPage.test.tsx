@@ -723,3 +723,37 @@ describe('Soyunma odası arıza derecesi (P3-Hi4, #133)', () => {
     expect(screen.getByLabelText('Arıza derecesi')).toHaveAttribute('aria-invalid', 'true')
   })
 })
+
+describe('Arıza derecesi ayrıntıda (P3-Hi4, #133)', () => {
+  const ROOM_FAULT = {
+    ...FAULT,
+    fault_id: 30,
+    facility_id: 5,
+    facility_name: 'Soyunma Odası A',
+    room_fault_degree: 'BUYUK',
+  }
+
+  it('shows the degree of a changing-room fault', async () => {
+    openFaults('TEKNIK_PERSONEL', {
+      'GET /api/v1/faults': { items: [ROOM_FAULT], total: 1, page: 1, page_size: 20 },
+      'GET /api/v1/faults/:id': ROOM_FAULT,
+    })
+    await faultTable()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza 30: detay' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Arıza 30' })
+
+    expect(within(dialog).getByText('Arıza derecesi')).toBeInTheDocument()
+    expect(within(dialog).getByText('Büyük (oda kapanır)')).toBeInTheDocument()
+  })
+
+  it('other faults show no degree', async () => {
+    openFaults('TEKNIK_PERSONEL')
+    await faultTable()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza 7: detay' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Arıza 7' })
+
+    expect(within(dialog).queryByText('Arıza derecesi')).not.toBeInTheDocument()
+  })
+})

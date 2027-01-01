@@ -27,7 +27,14 @@ import { Modal } from '../../shared/ui/Modal'
 import { ErrorState, Skeleton } from '../../shared/ui/States'
 import { useToast } from '../../shared/ui/toast-context'
 import { facilityKeys } from '../facilities/api'
-import { NEXT_STEP, faultKeys, faultTargetName, faultsApi, type Fault } from './api'
+import {
+  NEXT_STEP,
+  faultKeys,
+  faultTargetName,
+  faultsApi,
+  roomFaultDegreeLabel,
+  type Fault,
+} from './api'
 import styles from './Faults.module.css'
 
 /** UI-6 / F6: the status order, with the label of each step. */
@@ -294,6 +301,12 @@ function FaultFacts({ fault }: { fault: Fault }) {
         <div>
           <dt>Etkilenen miktar</dt>
           <dd>{formatNumber(fault.affected_qty)}</dd>
+        </div>
+      ) : null}
+      {fault.room_fault_degree ? (
+        <div>
+          <dt>Arıza derecesi</dt>
+          <dd>{roomFaultDegreeLabel[fault.room_fault_degree]}</dd>
         </div>
       ) : null}
       <div className={styles.wide}>
