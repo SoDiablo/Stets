@@ -26,6 +26,7 @@ import { EmptyState, NoResults } from '../../shared/ui/States'
 import { TabPanel, Tabs } from '../../shared/ui/Tabs'
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
 import { SearchInput } from '../../shared/ui/Toolbar'
+import { phone as phoneSchema } from '../users/user-schema'
 import { useToast } from '../../shared/ui/toast-context'
 import styles from './AssignmentsPage.module.css'
 
@@ -56,6 +57,7 @@ export function AssignmentsPage() {
   const [personFieldErrors, setPersonFieldErrors] = useState<{
     name?: string
     type?: string
+    phone?: string
   }>({})
   const [formError, setFormError] = useState<ApiError | null>(null)
   const [assignments, setAssignments] = useState<
@@ -175,7 +177,8 @@ export function AssignmentsPage() {
     const errors: typeof personFieldErrors = {}
     if (!name.trim()) errors.name = 'Ad Soyad zorunludur.'
     if (!type) errors.type = 'Kişi türü zorunludur.'
-    if (Object.keys(errors).length > 0) {
+    errors.phone = phoneSchema.safeParse(phone).error?.issues[0].message
+    if (Object.values(errors).some(Boolean)) {
       setPersonFieldErrors(errors)
       return
     }
@@ -187,7 +190,7 @@ export function AssignmentsPage() {
         full_name: name.trim(),
         person_type: type as PersonType,
         team_unit: team.trim() || undefined,
-        phone: phone.trim() || undefined,
+        phone: phone.trim(),
       }
       if (isEditing && formTarget?.mode === 'edit') {
         await personsApi.update(formTarget.person.person_id, body)
@@ -621,8 +624,9 @@ export function AssignmentsPage() {
             {isManager && selectedPersonIsOverdue ? (
               <div className={styles.exception} aria-label="Yönetici istisnası formu">
                 <InlineAlert tone="warning" title="Yönetici onayı gerekli" rule="BR-09">
-                  Bu kişinin gecikmiş zimmeti var. Yeni zimmet için Yönetici istisnası tanımanız
-                  gerekiyor.
+                  Bu kişinin gecikmiş zimmeti var. Yeni zimmet veya randevu için Yönetici istisnası
+                  tanımanız gerekiyor. İstisna tek kullanımlıktır: ilk yapılan zimmet veya randevuda
+                  kullanılır.
                 </InlineAlert>
                 <Field label="Gerekçe">
                   <Input
@@ -744,7 +748,11 @@ export function AssignmentsPage() {
         }
       >
         {formError ? (
-          <InlineAlert tone="danger" title="Kişi oluşturulamadı" rule={formError.rule}>
+          <InlineAlert
+            tone="danger"
+            title={formTarget?.mode === 'edit' ? 'Kişi güncellenemedi' : 'Kişi oluşturulamadı'}
+            rule={formError.rule}
+          >
             {formError.message}
           </InlineAlert>
         ) : null}
@@ -765,6 +773,10 @@ export function AssignmentsPage() {
             <option value="">Kişi türü seçin</option>
             <option value="PERSONEL">Personel</option>
             <option value="SPORCU">Sporcu</option>
+            {/* Only on a member's record: member persons are created with their account. */}
+            {formTarget?.mode === 'edit' && formTarget.person.person_type === 'UYE' ? (
+              <option value="UYE">Üye</option>
+            ) : null}
           </Select>
         </Field>
         <Field label="Birim / Takım">
@@ -775,10 +787,11 @@ export function AssignmentsPage() {
             onChange={change(setTeam)}
           />
         </Field>
-        <Field label="Telefon">
+        <Field label="Telefon" error={personFieldErrors.phone}>
           <Input
+            type="tel"
             aria-label="Telefon"
-            placeholder="Telefon"
+            placeholder="ör. 0532 000 00 00"
             value={phone}
             onChange={change(setPhone)}
           />

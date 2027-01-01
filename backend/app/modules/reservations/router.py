@@ -17,6 +17,7 @@ from app.modules.reservations import service
 from app.modules.reservations.models import ReservationStatus
 from app.modules.reservations.schemas import (
     BookableArea,
+    ReservationCancelled,
     ReservationCreate,
     ReservationCreated,
     ReservationOut,
@@ -92,3 +93,21 @@ def list_reservations(
     session: Session = Depends(get_db),
 ) -> Page[ReservationOut]:
     return service.list_reservations(session, page, day=day, facility_id=facility_id, status=status)
+
+
+@router.post(
+    "/{reservation_id}/cancel",
+    response_model=ReservationCancelled,
+    summary="Randevuyu iptal et (personel)",
+    description=(
+        "Başlangıca kalan süreye bakılmaz; kullanılan saat hakkı her zaman iade edilir ve üyeye "
+        "bildirim gider. Başlamış veya aktif olmayan randevu 409 döner."
+    ),
+    responses={401: {}, 403: {}, 404: {}, 409: {}},
+)
+def cancel_reservation(
+    reservation_id: int,
+    user: User = Depends(desk_staff),
+    session: Session = Depends(get_db),
+) -> ReservationCancelled:
+    return ReservationCancelled(credit_returned=service.cancel(session, user, reservation_id))

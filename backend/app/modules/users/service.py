@@ -39,6 +39,7 @@ OWN_STATUS = "Kendi hesabınızı pasife alamazsınız."
 OWN_ROLE = "Kendi rolünüzü değiştiremezsiniz."
 USER_NOT_FOUND = "Kullanıcı bulunamadı."
 MEMBER_ROLE_NOT_HERE = "Üye hesapları bu ekrandan açılamaz."
+MEMBER_PHONE_NOT_HERE = "Üyenin telefonu kişi kaydından düzenlenir."
 MEMBER_ROLE_FIXED = "Üye hesabının rolü değiştirilemez."
 
 
@@ -95,6 +96,7 @@ def create_user(session: Session, actor: User, data: UserCreate) -> User:
         User(
             full_name=data.full_name,
             email=data.email,
+            phone=data.phone,
             role_id=role.role_id,
             password_hash=hash_password(data.password),
             is_active=True,
@@ -122,6 +124,11 @@ def update_user(session: Session, actor: User, user_id: int, data: UserUpdate) -
     if "email" in sent and data.email != user.email:
         _ensure_email_free(session, data.email, except_user_id=user.user_id)  # type: ignore[arg-type]
         changes["email"] = {"old": user.email, "new": data.email}
+
+    if "phone" in sent and data.phone != user.phone:
+        if user.role.role_name == RoleName.UYE:
+            raise ValidationFailedError({"phone": MEMBER_PHONE_NOT_HERE})
+        changes["phone"] = {"old": user.phone, "new": data.phone}
 
     new_role: Role | None = None
     if "role_id" in sent and data.role_id != user.role_id:

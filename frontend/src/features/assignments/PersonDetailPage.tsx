@@ -122,6 +122,16 @@ export function PersonDetailPage() {
       render: (assignment) => formatNumber(assignment.returned_qty),
     },
     {
+      key: 'issued_by',
+      header: 'Veren',
+      render: ({ issued_by }) => (
+        <CellText
+          main={issued_by.full_name}
+          sub={<span className={styles.phone}>{issued_by.phone ?? 'Telefon kayıtlı değil'}</span>}
+        />
+      ),
+    },
+    {
       key: 'issue_date',
       header: 'Veriliş',
       render: (assignment) => formatDate(assignment.issue_date),

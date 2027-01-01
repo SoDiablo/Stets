@@ -14,9 +14,9 @@ export interface Person {
 }
 export interface Assignment {
   assignment_id: number
-  person: { person_id: number; full_name: string }
+  person: { person_id: number; full_name: string; phone: string | null }
   equipment: { equipment_id: number; name: string; serial_no: string | null }
-  issued_by: { user_id: number; full_name: string }
+  issued_by: { user_id: number; full_name: string; phone: string | null }
   quantity: number
   returned_qty: number
   open_qty: number
@@ -49,7 +49,7 @@ export interface PersonBody {
   full_name: string
   person_type: PersonType
   team_unit?: string
-  phone?: string
+  phone: string
 }
 export const personsApi = {
   list: (params: Record<string, string | number | undefined>) =>

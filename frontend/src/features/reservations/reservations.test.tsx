@@ -205,6 +205,7 @@ describe('Randevular (personel)', () => {
             status: 'ERTELENDI',
             status_reason: 'Zemin onarımı',
             is_fixed_hour: true,
+            can_cancel: false,
           },
         ],
         total: 1,
@@ -222,5 +223,45 @@ describe('Randevular (personel)', () => {
     await waitFor(() => expect(lists()).toHaveLength(2))
     expect(lists()[0].query.get('day')).toBe(TODAY)
     expect(lists()[1].query.get('facility_id')).toBe('1')
+  })
+
+  it.each([
+    [true, 'Randevu iptal edildi, üyenin saat hakkı iade edildi.'],
+    [false, 'Randevu iptal edildi.'],
+  ])('cancels after a confirmation (hour returned: %s)', async (credit_returned, message) => {
+    const row = (id: number, member: string, canCancel: boolean) => ({
+      reservation_id: id,
+      facility_id: 1,
+      facility_name: 'Tenis Kortu 1',
+      member_user_id: 42,
+      member_name: member,
+      created_by_name: member,
+      starts_at: '2027-01-05T15:00:00Z',
+      ends_at: '2027-01-05T16:00:00Z',
+      status: 'AKTIF',
+      status_reason: null,
+      is_fixed_hour: false,
+      can_cancel: canCancel,
+    })
+    const api = open('TEKNIK_PERSONEL', '/randevular', {
+      'GET /api/v1/facilities': { items: [], total: 0, page: 1, page_size: 100 },
+      'GET /api/v1/reservations': {
+        items: [row(5, 'Elif Şahin', true), row(6, 'Can Öztürk', false)],
+        total: 2,
+        page: 1,
+        page_size: 20,
+      },
+      'POST /api/v1/reservations/:id/cancel': { credit_returned },
+    })
+
+    await userEvent.click(await screen.findByRole('button', { name: /^Elif Şahin.*iptal et$/ }))
+    expect(screen.queryByRole('button', { name: /^Can Öztürk.*iptal et$/ })).toBeNull()
+    expect(api.calls.some((call) => call.method === 'POST')).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Randevuyu İptal Et' }))
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(api.calls.find((call) => call.method === 'POST')?.path).toBe(
+      '/api/v1/reservations/5/cancel',
+    )
   })
 })
