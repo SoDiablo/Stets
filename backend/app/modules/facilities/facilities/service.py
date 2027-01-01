@@ -16,7 +16,7 @@ Other modules import only this file — never repository.py or models.py.
   and, if it ever entered BAKIMDA, a maintenance record dated on or after the day it last did.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -359,9 +359,21 @@ def alternative_changing_rooms(session: Session, room: Facility) -> list[Facilit
 
 
 def is_closed(session: Session, facility_id: int, starts_at: datetime, ends_at: datetime) -> bool:
-    """True if an active closure range overlaps [starts_at, ends_at) (UTC). Used by P3-H1."""
-    # STUB: P3-Hi3 (#132)
-    return False
+    """True if an active closure range overlaps [starts_at, ends_at) (UTC). Used by P3-H1.
+
+    P3-Hi3 (#132). Times are naive UTC like the database; an aware datetime is converted first.
+    Both ranges are half-open: a closure ending at 18:00 does not block an 18:00 start. Passive
+    closures (is_active = false) do not count. An empty range (ends_at <= starts_at) overlaps
+    nothing. Read-only.
+    """
+    starts_at, ends_at = _naive_utc(starts_at), _naive_utc(ends_at)
+    if ends_at <= starts_at:
+        return False
+    return repository.active_closure_overlaps(session, facility_id, starts_at, ends_at)
+
+
+def _naive_utc(value: datetime) -> datetime:
+    return value if value.tzinfo is None else value.astimezone(UTC).replace(tzinfo=None)
 
 
 def get_facility(session: Session, facility_id: int, *, for_update: bool = False) -> Facility:
