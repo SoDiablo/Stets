@@ -15,6 +15,7 @@ from app.core.security import do_not_extend_session
 from app.modules.access import service
 from app.modules.access.schemas import (
     AreaOut,
+    InsideOut,
     MemberQrOut,
     PassCreate,
     PassOut,
@@ -131,6 +132,31 @@ def list_member_reservations(
     user_id: int, _user: User = Depends(gate_staff), session: Session = Depends(get_db)
 ) -> list[ReservationOption]:
     return service.list_member_reservations(session, user_id)
+
+
+@router.get(
+    "/inside",
+    response_model=list[InsideOut],
+    summary="Şu an içeride olan üyeler",
+    responses={401: {}, 403: {}},
+)
+def list_inside(
+    _user: User = Depends(gate_staff), session: Session = Depends(get_db)
+) -> list[InsideOut]:
+    return service.list_inside(session)
+
+
+@router.post(
+    "/members/{user_id}/exit",
+    status_code=204,
+    summary="Üyenin çıkışını yap",
+    description="Çıkış okutmayı unutan üyenin açık girişini kapatır. İçeride değilse 409.",
+    responses={401: {}, 403: {}, 404: {}, 409: {}},
+)
+def staff_exit(
+    user_id: int, user: User = Depends(gate_staff), session: Session = Depends(get_db)
+) -> None:
+    service.staff_exit(session, user, user_id)
 
 
 @router.post(

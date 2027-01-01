@@ -114,7 +114,9 @@ export function AuditPage() {
       header: 'Kullanıcı',
       render: (log) => (
         <CellText
-          main={log.user_name ?? 'Bilinmeyen kullanıcı'}
+          main={
+            log.user_name ?? (log.action === 'LOGIN_FAILED' ? 'Bilinmeyen kullanıcı' : 'Sistem')
+          }
           sub={log.user_role ? (roleLabel[log.user_role as RoleName] ?? undefined) : undefined}
         />
       ),

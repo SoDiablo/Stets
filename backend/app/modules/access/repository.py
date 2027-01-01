@@ -1,10 +1,18 @@
 """QR entry/exit — database access. Owner: Kusai (P3-K4). Only this package imports it."""
 
-from sqlalchemy import select, update
+from datetime import datetime
+
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.models import User
-from app.modules.access.models import AccessDirection, AccessPass, AccessPoint
+from app.modules.access.models import (
+    AccessDirection,
+    AccessLog,
+    AccessPass,
+    AccessPoint,
+    AccessResult,
+)
 
 
 def add[Model](session: Session, row: Model) -> Model:
@@ -47,3 +55,76 @@ def get_pass(session: Session, pass_id: int) -> AccessPass | None:
 def pass_by_code_for_update(session: Session, code: str) -> AccessPass | None:
     """Locked, so two gates cannot both take the last use."""
     return session.scalar(select(AccessPass).where(AccessPass.code == code).with_for_update())
+
+
+ACCEPTED = AccessLog.result == AccessResult.KABUL
+NEWEST_FIRST = (AccessLog.created_at.desc(), AccessLog.log_id.desc())
+
+
+def last_accepted_for_update(session: Session, member_user_id: int) -> AccessLog | None:
+    """The newest accepted log of the member. A locking read: a plain one would use the snapshot
+    from before the wait for the member's lock and miss what the other gate has just written."""
+    return session.scalar(
+        select(AccessLog)
+        .where(AccessLog.member_user_id == member_user_id, ACCEPTED)
+        .order_by(*NEWEST_FIRST)
+        .limit(1)
+        .with_for_update()
+    )
+
+
+def attended(
+    session: Session,
+    reservation_id: int,
+    member_user_id: int,
+    facility_id: int,
+    starts_at: datetime,
+) -> bool:
+    """Entered with this reservation, or was still inside the area when it started (two bookings
+    in a row need only one entry)."""
+    entered = session.scalar(
+        select(AccessLog.log_id)
+        .where(
+            AccessLog.member_user_id == member_user_id,
+            AccessLog.reservation_id == reservation_id,
+            AccessLog.direction == AccessDirection.GIRIS,
+            ACCEPTED,
+        )
+        .limit(1)
+    )
+    if entered is not None:
+        return True
+    last = session.scalar(
+        select(AccessLog)
+        .where(
+            AccessLog.member_user_id == member_user_id,
+            AccessLog.created_at <= starts_at,
+            ACCEPTED,
+        )
+        .order_by(*NEWEST_FIRST)
+        .limit(1)
+    )
+    return (
+        last is not None
+        and last.direction == AccessDirection.GIRIS
+        and last.facility_id == facility_id
+    )
+
+
+def open_entries(session: Session, before: datetime | None = None) -> list[AccessLog]:
+    """The entry of every member who is inside now, earliest first; `before`: entered before it."""
+    position = (
+        func.row_number()
+        .over(partition_by=AccessLog.member_user_id, order_by=NEWEST_FIRST)
+        .label("position")
+    )
+    newest = select(AccessLog.log_id, position).where(ACCEPTED).subquery()
+    statement = (
+        select(AccessLog)
+        .join(newest, newest.c.log_id == AccessLog.log_id)
+        .where(newest.c.position == 1, AccessLog.direction == AccessDirection.GIRIS)
+        .order_by(AccessLog.created_at, AccessLog.log_id)
+    )
+    if before is not None:
+        statement = statement.where(AccessLog.created_at < before)
+    return list(session.scalars(statement))

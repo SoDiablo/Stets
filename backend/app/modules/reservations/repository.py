@@ -6,7 +6,7 @@ Queries only, no business rules. Nothing is deleted: a reservation changes statu
 from collections.abc import Collection
 from datetime import datetime
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select, update
 from sqlalchemy.dialects.mysql import insert
 from sqlalchemy.orm import Session, aliased
 
@@ -86,6 +86,29 @@ def active_not_started_for_update(
             .with_for_update()
             .execution_options(populate_existing=True)
         )
+    )
+
+
+def ended_active_for_update(session: Session, now: datetime) -> list[Reservation]:
+    return list(
+        session.scalars(
+            select(Reservation)
+            .where(Reservation.status == ReservationStatus.AKTIF, Reservation.ends_at <= now)
+            .order_by(Reservation.ends_at, Reservation.reservation_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+
+
+def cancel_waiting_requests(session: Session, reservation_ids: Collection[int]) -> None:
+    session.execute(
+        update(ReservationEquipmentRequest)
+        .where(
+            ReservationEquipmentRequest.reservation_id.in_(reservation_ids),
+            ReservationEquipmentRequest.status == EquipmentRequestStatus.BEKLIYOR,
+        )
+        .values(status=EquipmentRequestStatus.IPTAL)
     )
 
 

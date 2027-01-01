@@ -10,8 +10,6 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from app.modules.access import entry_rules
-from app.modules.access import stats as access_stats
 from app.modules.facilities.facilities import service as facilities
 from app.modules.subscriptions import service as subscriptions
 from app.modules.subscriptions import stats as subscription_stats
@@ -24,11 +22,9 @@ END = datetime(2027, 1, 5, 19)
 EXPECTED_STUBS = {
     # Dashboard counts (P3-K5)
     ("modules/subscriptions/stats.py", "P3-L2 (#126)"),
-    ("modules/access/stats.py", "P3-H4 (#124)"),
     # Services
     ("modules/subscriptions/service.py", "P3-L1 (#125)"),
     ("modules/subscriptions/service.py", "P3-L2 (#126)"),
-    ("modules/access/entry_rules.py", "P3-H4 (#124)"),
 }
 
 
@@ -55,13 +51,10 @@ def test_stubs_allow_by_default(db_session: Session):
         subscriptions.get_payment_status(db_session, 1)
         is subscriptions.PaymentStatus.ODEME_BEKLENIYOR
     )
-    assert entry_rules.entry_decision(db_session, 1, 1).accepted is True
-    assert entry_rules.exit_decision(db_session, 1, 1).accepted is True
 
 
 def test_unfilled_dashboard_counts_are_none_not_zero(db_session: Session):
     assert subscription_stats.count_payment_pending(db_session) is None
-    assert access_stats.count_inside(db_session) is None
 
 
 def test_area_types_are_shared_through_the_facilities_service():
