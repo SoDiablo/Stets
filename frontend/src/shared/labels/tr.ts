@@ -213,6 +213,19 @@ export const subscriptionTypeLabel: Record<SubscriptionType, string> = {
   SABIT_SAAT: 'Sabit Saat',
 }
 
+/** Where a subscription stands today (Abonelikler report, P3-L5). */
+export type SubscriptionState = 'AKTIF' | 'EK_SURE' | 'KAPANDI'
+export const subscriptionStateLabel: Record<SubscriptionState, string> = {
+  AKTIF: 'Aktif',
+  EK_SURE: 'Ek sürede',
+  KAPANDI: 'Kapandı',
+}
+export const subscriptionStateTone: Record<SubscriptionState, Tone> = {
+  AKTIF: 'success',
+  EK_SURE: 'warning',
+  KAPANDI: 'neutral',
+}
+
 export type PaymentStatus = 'ODEME_BEKLENIYOR' | 'ODENDI'
 export const paymentStatusLabel: Record<PaymentStatus, string> = {
   ODEME_BEKLENIYOR: 'Ödeme bekleniyor',
