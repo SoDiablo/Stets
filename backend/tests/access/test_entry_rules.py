@@ -12,7 +12,7 @@ from app.core.time import frozen_time, to_iso_utc
 from app.modules.access import entry_rules, jobs, service, stats
 from app.modules.access.models import AccessDirection, AccessMethod, AccessResult
 from app.modules.assignments.jobs import mark_overdue
-from app.modules.facilities.facilities.models import AreaType
+from app.modules.facilities.facilities.models import AreaType, FacilityStatus
 from app.modules.reservations.models import EquipmentRequestStatus, ReservationStatus
 from app.modules.subscriptions import service as subscriptions
 from tests.factories import (
@@ -202,6 +202,20 @@ def test_a_closed_area_refuses_entry_but_not_exit(scan, db_session, court, membe
     assert scan("out", court, START + 10 * MINUTE).accepted
     assert scan("in", court, START + 15 * MINUTE).reason == entry_rules.AREA_CLOSED
     assert scan("in", court, START + 20 * MINUTE).accepted
+
+
+@pytest.mark.parametrize(
+    "status", [FacilityStatus.ARIZALI, FacilityStatus.BAKIMDA, FacilityStatus.KAPALI]
+)
+def test_an_area_that_is_not_open_refuses_entry_but_not_exit(
+    scan, db_session, court, booked, status
+):
+    assert scan("in", court, START).accepted
+    court.status = status
+    db_session.flush()
+
+    assert scan("out", court, START + MINUTE).accepted
+    assert scan("in", court, START + 2 * MINUTE).reason == entry_rules.AREA_NOT_OPEN
 
 
 def exits(session) -> list[tuple]:

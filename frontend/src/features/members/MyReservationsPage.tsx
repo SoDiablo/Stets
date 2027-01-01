@@ -153,7 +153,7 @@ export function MyReservationsPage() {
         >
           {cancelling.item.facility_name}, {timeRange(cancelling.item)}.{' '}
           {cancelling.free
-            ? 'Başlangıca 6 saatten fazla var: paket aboneliğiniz varsa kullanılan saat hakkı iade edilir.'
+            ? 'Başlangıca 6 saatten fazla var: bu randevu için saat hakkı kullanıldıysa iade edilir.'
             : 'Başlangıca 6 saatten az kaldı: bu randevu için kullanılan saat hakkı iade edilmez.'}
         </ConfirmDialog>
       ) : null}
