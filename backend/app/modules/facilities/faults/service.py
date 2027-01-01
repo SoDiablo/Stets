@@ -465,8 +465,18 @@ def report_fault(session: Session, actor: User, data: FaultCreate) -> dict[str, 
             "source": "DEPO" if fault.equipment_id is not None else "SAHA",
         },
     )
+    # Kusai (#133): after a major changing-room fault, the reporter sees the open rooms of the
+    # same sport area that can be used instead. Read before the commit, in the same transaction.
+    alternatives = (
+        [
+            {"facility_id": other.facility_id, "name": other.name}
+            for other in facilities_service.alternative_changing_rooms(session, room)
+        ]
+        if room is not None and fault.room_fault_degree == RoomFaultDegree.BUYUK
+        else []
+    )
     session.commit()
-    return _out(session, fault)
+    return {**_out(session, fault), "alternative_rooms": alternatives}
 
 
 def create_fault_from_return(

@@ -29,6 +29,16 @@ export interface Fault {
   scrap_requested_at: string | null
   /** UI-6 / F2: the scrap requests of this fault (every role sees the history). */
   scrap_requests?: ScrapRequest[]
+  /**
+   * P3-Hi4 (#133): only in the answer to a new Büyük changing-room fault — the open changing
+   * rooms of the same sport area. Empty everywhere else.
+   */
+  alternative_rooms?: AlternativeRoom[]
+}
+
+export interface AlternativeRoom {
+  facility_id: number
+  name: string
 }
 
 export interface FaultFilters {

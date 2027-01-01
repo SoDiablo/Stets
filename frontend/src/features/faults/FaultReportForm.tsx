@@ -7,7 +7,7 @@
  */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useForm, useWatch, Controller } from 'react-hook-form'
 import { ApiError } from '../../shared/api/client'
 import { faultSeverityLabel } from '../../shared/labels/tr'
@@ -21,6 +21,7 @@ import { facilitiesApi, facilityKeys } from '../facilities/api'
 import {
   FAULT_SEVERITIES,
   ROOM_FAULT_DEGREES,
+  type AlternativeRoom,
   faultKeys,
   faultsApi,
   roomFaultDegreeLabel,
@@ -43,11 +44,46 @@ const EMPTY: FaultFormInput = {
 }
 const DEGREE_REQUIRED = 'Soyunma odası arızası için derece seçin: Küçük veya Büyük.'
 
+interface BigRoomFault {
+  roomName: string
+  alternatives: AlternativeRoom[]
+}
+
+/** The open changing rooms of the same sport area, after a Büyük room fault. */
+function AlternativeRooms({ fault }: { fault: BigRoomFault }) {
+  const box = useRef<HTMLDivElement>(null)
+  // On a phone the form's top is off screen when "Arıza Bildir" is pressed.
+  useEffect(() => {
+    box.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+  }, [fault])
+  // Not "the room was closed": a room already in Bakımda or Kapalı keeps its status.
+  const closed = `${fault.roomName} için büyük arıza bildirildi. `
+  return (
+    <div ref={box}>
+      {fault.alternatives.length === 0 ? (
+        <InlineAlert tone="warning" title={closed} role="status">
+          Bu alanda kullanıma açık başka soyunma odası yok.
+        </InlineAlert>
+      ) : (
+        <InlineAlert tone="info" title={closed}>
+          Kullanılabilecek soyunma odaları:
+          <ul className={styles.alternatives} aria-label="Alternatif soyunma odaları">
+            {fault.alternatives.map((room) => (
+              <li key={room.facility_id}>{room.name}</li>
+            ))}
+          </ul>
+        </InlineAlert>
+      )}
+    </div>
+  )
+}
+
 export function FaultReportForm() {
   const formId = useId()
   const toast = useToast()
   const queryClient = useQueryClient()
   const [failure, setFailure] = useState<ApiError | null>(null)
+  const [bigRoomFault, setBigRoomFault] = useState<BigRoomFault | null>(null)
 
   const facilities = useQuery({
     queryKey: [...facilityKeys.list(FACILITY_OPTIONS), 'all'],
@@ -86,6 +122,13 @@ export function FaultReportForm() {
       void queryClient.invalidateQueries({ queryKey: faultKeys.all })
       void queryClient.invalidateQueries({ queryKey: facilityKeys.all })
       toast.show(`Arıza bildirildi. Arıza no: ${saved.fault_id}.`)
+      // Kusai (#133 follow-up): after a Büyük changing-room fault, show the reporter the open
+      // rooms of the same sport area. Nothing for a Küçük or any other fault.
+      setBigRoomFault(
+        saved.room_fault_degree === 'BUYUK'
+          ? { roomName: saved.facility_name ?? '', alternatives: saved.alternative_rooms ?? [] }
+          : null,
+      )
       reset(EMPTY)
     },
     onError: (error) => {
@@ -124,6 +167,7 @@ export function FaultReportForm() {
         noValidate
         onSubmit={handleSubmit((values) => {
           setFailure(null)
+          setBigRoomFault(null)
           if (forRoom && !values.room_fault_degree) {
             setError('room_fault_degree', { message: DEGREE_REQUIRED })
             setFocus('room_fault_degree')
@@ -137,6 +181,7 @@ export function FaultReportForm() {
             {failure.message}
           </InlineAlert>
         ) : null}
+        {bigRoomFault ? <AlternativeRooms fault={bigRoomFault} /> : null}
 
         <Field
           label="Ekipman / Saha seçin"

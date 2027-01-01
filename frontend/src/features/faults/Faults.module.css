@@ -218,3 +218,9 @@
   font-size: var(--fs-xs);
   color: var(--c-muted);
 }
+
+/* P3-Hi4 (#133): alternative changing rooms after a Büyük room fault. */
+.alternatives {
+  margin: var(--s-1) 0 0;
+  padding-left: var(--s-5);
+}
