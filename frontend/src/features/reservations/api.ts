@@ -45,6 +45,8 @@ export interface Reservation {
   status: ReservationStatus
   status_reason: string | null
   is_fixed_hour: boolean
+  /** AKTIF and not started yet. */
+  can_cancel: boolean
 }
 
 export interface ReservationFilters {
@@ -71,6 +73,7 @@ export const reservationsApi = {
   slots: (facilityId: number, start: string, signal?: AbortSignal) =>
     api.get<SlotTable>(`/reservations/areas/${facilityId}/slots`, { start }, { signal }),
   create: (body: ReservationBody) => api.post<{ reservation_id: number }>('/reservations', body),
+  cancel: (id: number) => api.post<{ credit_returned: boolean }>(`/reservations/${id}/cancel`, {}),
   list: ({ day, facilityId, status, page }: ReservationFilters, signal?: AbortSignal) =>
     api.get<Page<Reservation>>(
       '/reservations',

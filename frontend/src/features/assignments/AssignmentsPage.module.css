@@ -260,3 +260,8 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* A phone number stays on one line in the narrow "Veren" column. */
+.phone {
+  white-space: nowrap;
+}

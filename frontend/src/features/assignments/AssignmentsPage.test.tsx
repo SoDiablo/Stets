@@ -126,13 +126,19 @@ describe('Person form validation (#67)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kişi Ekle' }))
 
     expect(within(dialog).getByText('Ad Soyad zorunludur.')).toBeInTheDocument()
+    expect(within(dialog).getByText('Telefon numarası zorunludur.')).toBeInTheDocument()
     expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
   })
 })
 
 describe('Person editing and filters (#52)', () => {
   it('prefills edit mode and saves changed fields with update', async () => {
-    const person = { ...PEOPLE[0], full_name: 'Ayse Demir', team_unit: 'Depo', phone: '555' }
+    const person = {
+      ...PEOPLE[0],
+      full_name: 'Ayse Demir',
+      team_unit: 'Depo',
+      phone: '0532 111 22 33',
+    }
     const api = mockApi({
       ...baseRoutes(),
       'GET /api/v1/persons': { items: [person], total: 1, page: 1, page_size: 20 },
@@ -152,8 +158,30 @@ describe('Person editing and filters (#52)', () => {
       full_name: 'Ayse Kaya',
       person_type: 'PERSONEL',
       team_unit: 'Depo',
-      phone: '555',
+      phone: '0532 111 22 33',
     })
+  })
+
+  it('an old record without a phone cannot be saved until a valid one is entered (#122)', async () => {
+    const api = mockApi({
+      ...baseRoutes(),
+      'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
+      'PATCH /api/v1/persons/1': PEOPLE[0],
+    })
+    openAssignments()
+
+    await screen.findByRole('table', { name: 'Kişi listesi' })
+    await userEvent.click(screen.getByRole('button', { name: 'Düzenle' }))
+    const save = screen.getByRole('button', { name: 'Değişiklikleri Kaydet' })
+    await userEvent.type(screen.getByRole('textbox', { name: 'Telefon' }), '12345')
+    await userEvent.click(save)
+    expect(screen.getByText(/Geçerli bir telefon numarası girin/)).toBeInTheDocument()
+    expect(api.calls.some((call) => call.method === 'PATCH')).toBe(false)
+
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Telefon' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Telefon' }), '+49 151 23456789')
+    await userEvent.click(save)
+    await waitFor(() => expect(api.calls.some((call) => call.method === 'PATCH')).toBe(true))
   })
 
   it('shows the required edit error and does not call update for an empty name', async () => {

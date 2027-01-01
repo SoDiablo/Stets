@@ -310,6 +310,7 @@ def test_staff_list_filters_by_local_day_area_and_status(teknik_client, court, m
     (item,) = ids(day="2027-01-05", facility_id=court.facility_id)["items"]
     assert (item["facility_name"], item["member_name"]) == ("Tenis Kortu 1", "Elif Üye")
     assert (item["starts_at"], item["is_fixed_hour"]) == ("2027-01-04T21:00:00Z", False)
+    assert item["can_cancel"] is True
     assert ids(status="IPTAL")["total"] == 0
 
 

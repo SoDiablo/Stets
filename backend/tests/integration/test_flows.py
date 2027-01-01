@@ -105,7 +105,12 @@ def new_person(depo: ApiClient, full_name: str) -> dict:
     return ok(
         depo.post(
             f"{API}/persons",
-            json={"full_name": full_name, "person_type": "SPORCU", "team_unit": "U19"},
+            json={
+                "full_name": full_name,
+                "person_type": "SPORCU",
+                "team_unit": "U19",
+                "phone": "0532 000 00 00",
+            },
         ),
         201,
     )

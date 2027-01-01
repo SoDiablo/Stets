@@ -78,7 +78,7 @@ class Step:
 
 def _demo_user(session: Session, role: RoleName) -> User:
     """The demo account of a role (step 1): the author in the audit log."""
-    email = next(email for _, email, user_role in DEMO_USERS if user_role == role)
+    email = next(email for _, email, user_role, _ in DEMO_USERS if user_role == role)
     return session.scalars(select(User).where(User.email == email)).one()
 
 
