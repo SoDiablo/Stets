@@ -68,6 +68,38 @@ class SubscriptionCreate(BaseModel):
         return hours
 
 
+FIXED_TIME_ON_THE_HOUR = "Başlangıç saati tam saat olmalıdır (ör. 21:00)."
+
+
+class FixedSubscriptionCreate(BaseModel):
+    """A SABIT_SAAT subscription: every week the same day and hour in one area (KAPSAM decision
+    9). Opened by reservations/fixed_slots.py together with all its reservations."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    member_user_id: int = Field(ge=1)
+    facility_id: int = Field(ge=1)
+    starts_on: date
+    ends_on: date
+    fixed_weekday: int = Field(ge=0, le=6)  # 0 = Monday
+    fixed_start_time: time  # local, one-hour slot
+
+    @field_validator("ends_on")
+    @classmethod
+    def _period_order(cls, ends_on: date, info: ValidationInfo) -> date:
+        starts_on = info.data.get("starts_on")
+        if starts_on is not None and ends_on < starts_on:
+            raise ValueError(PERIOD_ORDER)
+        return ends_on
+
+    @field_validator("fixed_start_time")
+    @classmethod
+    def _on_the_hour(cls, value: time) -> time:
+        if value.minute or value.second or value.microsecond:
+            raise ValueError(FIXED_TIME_ON_THE_HOUR)
+        return value
+
+
 class SubscriptionOut(BaseModel):
     """One subscription in the staff list (GET /subscriptions)."""
 

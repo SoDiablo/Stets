@@ -17,7 +17,7 @@ from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, page_params
 from app.core.rbac import require_roles
 from app.modules.facilities.facilities import service as facilities
-from app.modules.reservations import equipment, postponement, service
+from app.modules.reservations import equipment, fixed_slots, postponement, service
 from app.modules.reservations.closure_schemas import ClosureCreate, ClosureCreated, ClosureOut
 from app.modules.reservations.models import ReservationStatus
 from app.modules.reservations.schemas import (
@@ -35,6 +35,7 @@ from app.modules.reservations.schemas import (
     ReservationOut,
     SlotTable,
 )
+from app.modules.subscriptions import service as subscriptions
 
 router = APIRouter(prefix="/reservations", tags=["Randevular"])
 
@@ -193,6 +194,50 @@ def list_closures(
     session: Session = Depends(get_db),
 ) -> Page[Any]:
     return facilities.list_closures(session, facility_id, page)
+
+
+# --- Fixed-hour subscriptions (P3-L1, #125; code in fixed_slots.py, owner Lina) -----------------
+
+
+@router.post(
+    "/fixed-subscriptions/preview",
+    response_model=list[fixed_slots.SlotCheckOut],
+    summary="Sabit saat aboneliğinin tarihlerini ön izle",
+    description=(
+        "Dönemdeki her hafta için tarih ve varsa engel (geçmiş saat, çalışma saati dışı, saat "
+        "dolu, alan kapalı). Hiçbir şey kaydetmez. Yönetici ve Teknik Personel."
+    ),
+    responses={400: {}, 401: {}, 403: {}, 404: {}},
+)
+def preview_fixed_subscription(
+    body: subscriptions.FixedSubscriptionCreate,
+    _user: User = Depends(desk_staff),
+    session: Session = Depends(get_db),
+) -> list[fixed_slots.SlotCheckOut]:
+    return [fixed_slots.SlotCheckOut.from_check(c) for c in fixed_slots.preview(session, body)]
+
+
+@router.post(
+    "/fixed-subscriptions",
+    response_model=fixed_slots.FixedSubscriptionCreated,
+    status_code=201,
+    summary="Sabit saat aboneliği aç",
+    description=(
+        "Aboneliği ve dönemin ileride kalan her haftasının randevusunu tek işlemde oluşturur: ya "
+        "hepsi ya hiçbiri. Dolu tarih varsa 409 ve tarihler listelenir. Yönetici ve Teknik "
+        "Personel."
+    ),
+    responses={400: {}, 401: {}, 403: {}, 404: {}, 409: {}},
+)
+def create_fixed_subscription(
+    body: subscriptions.FixedSubscriptionCreate,
+    user: User = Depends(desk_staff),
+    session: Session = Depends(get_db),
+) -> fixed_slots.FixedSubscriptionCreated:
+    subscription_id, ids = fixed_slots.create_fixed_subscription(session, user, body)
+    return fixed_slots.FixedSubscriptionCreated(
+        subscription_id=subscription_id, reservation_count=len(ids)
+    )
 
 
 # --- Equipment (P3-H3) ----------------------------------------------------------------------------

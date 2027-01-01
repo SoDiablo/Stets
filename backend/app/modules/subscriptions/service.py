@@ -37,6 +37,7 @@ from app.modules.subscriptions.models import SubscriptionType as SubscriptionTyp
 from app.modules.subscriptions.periods import SubscriptionPeriod, grace_ends_on, period_on
 from app.modules.subscriptions.schemas import (
     CreditMovementOut,
+    FixedSubscriptionCreate,
     SubscriptionCreate,
     SubscriptionDetailOut,
     SubscriptionOut,
@@ -307,6 +308,31 @@ def add_subscription(session: Session, actor: User, data: SubscriptionCreate) ->
             subscription_id=subscription.subscription_id,
             created_by=actor.user_id,
         )
+    _audit_created(session, actor, subscription)
+    return subscription
+
+
+def add_fixed_subscription(
+    session: Session, actor: User, data: FixedSubscriptionCreate
+) -> Subscription:
+    """Define a SABIT_SAAT subscription on an active member's account, inside the caller's
+    transaction (no commit). Only the subscription row and its audit entry: the reservations of
+    the period are created by the caller, reservations/fixed_slots.py, in the same transaction
+    (this module may not import reservations)."""
+    member = _member_or_error(session, data.member_user_id)
+    subscription = repository.add_subscription(
+        session,
+        Subscription(
+            member_user_id=member.user_id,
+            subscription_type=SubscriptionType.SABIT_SAAT,
+            facility_id=data.facility_id,
+            starts_on=data.starts_on,
+            ends_on=data.ends_on,
+            fixed_weekday=data.fixed_weekday,
+            fixed_start_time=data.fixed_start_time,
+            created_by=actor.user_id,
+        ),
+    )
     _audit_created(session, actor, subscription)
     return subscription
 
