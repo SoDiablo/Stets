@@ -1,14 +1,15 @@
 /**
- * "Yeni Abonelik" form rules. The backend checks the same for SINIRSIZ and PAKET
- * (subscriptions/schemas.py); its messages are reused here. The SABIT_SAAT rules only drive the
- * preview: that type cannot be saved from this form yet.
+ * "Yeni Abonelik" form rules. The backend checks the same (subscriptions/schemas.py:
+ * SubscriptionCreate, FixedSubscriptionCreate); its messages are reused here.
  */
 import { z } from 'zod'
-import type { SubscriptionCreateBody } from './types'
+import type { FixedSlotPeriodBody, FixedSubscriptionBody, SubscriptionCreateBody } from './types'
 
 export const PERIOD_ORDER = 'Bitiş tarihi başlangıç tarihinden önce olamaz.'
 export const PACKAGE_HOURS_REQUIRED = 'Paket abonelikte aylık saat hakkı zorunludur.'
 export const PACKAGE_HOURS_POSITIVE = 'Saat hakkı 1 veya daha büyük bir tam sayı olmalıdır.'
+
+export const FIXED_ON_THE_HOUR = 'Başlangıç saati tam saat olmalıdır (ör. 21:00).'
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -51,6 +52,8 @@ export const subscriptionFormSchema = z
           path: ['fixed_start_time'],
           message: 'Başlangıç saatini SS:DD biçiminde girin.',
         })
+      } else if (!values.fixed_start_time.endsWith(':00')) {
+        ctx.addIssue({ code: 'custom', path: ['fixed_start_time'], message: FIXED_ON_THE_HOUR })
       }
     }
   })
@@ -69,7 +72,7 @@ export const EMPTY_FORM: SubscriptionFormInput = {
   fixed_start_time: '',
 }
 
-/** The request body for the types that can be saved; null for SABIT_SAAT (not available yet). */
+/** Body of POST /subscriptions (SINIRSIZ, PAKET); null for SABIT_SAAT (see toFixedBody). */
 export function toCreateBody(values: SubscriptionFormValues): SubscriptionCreateBody | null {
   const common = {
     member_user_id: Number(values.member_user_id),
@@ -83,4 +86,32 @@ export function toCreateBody(values: SubscriptionFormValues): SubscriptionCreate
     return { ...common, subscription_type: 'PAKET', package_hours: Number(values.package_hours) }
   }
   return null
+}
+
+/** Body of POST /reservations/fixed-subscriptions[/preview]; null unless SABIT_SAAT. */
+export function toFixedBody(values: SubscriptionFormValues): FixedSubscriptionBody | null {
+  if (values.subscription_type !== 'SABIT_SAAT') return null
+  return {
+    member_user_id: Number(values.member_user_id),
+    facility_id: Number(values.facility_id),
+    starts_on: values.starts_on,
+    ends_on: values.ends_on,
+    fixed_weekday: Number(values.fixed_weekday),
+    fixed_start_time: `${values.fixed_start_time}:00`,
+  }
+}
+
+/** The preview body once area, day, time and dates are filled in (member not needed). */
+export function previewBody(input: SubscriptionFormInput): FixedSlotPeriodBody | null {
+  const { facility_id, fixed_weekday, fixed_start_time, starts_on, ends_on } = input
+  if (input.subscription_type !== 'SABIT_SAAT') return null
+  if (!facility_id || fixed_weekday === '' || !/^\d{2}:00$/.test(fixed_start_time)) return null
+  if (!ISO_DATE.test(starts_on) || !ISO_DATE.test(ends_on) || ends_on < starts_on) return null
+  return {
+    facility_id: Number(facility_id),
+    starts_on,
+    ends_on,
+    fixed_weekday: Number(fixed_weekday),
+    fixed_start_time: `${fixed_start_time}:00`,
+  }
 }

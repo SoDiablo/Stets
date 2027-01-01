@@ -96,7 +96,7 @@ class FixedSubscriptionCreated(BaseModel):
     reservation_count: int
 
 
-def preview(session: Session, data: subscriptions.FixedSubscriptionCreate) -> list[SlotCheck]:
+def preview(session: Session, data: subscriptions.FixedSlotPeriod) -> list[SlotCheck]:
     """Every date of the period and what would stop it: a past hour, outside the area's working
     hours, taken by another reservation, or a closure. Read only; creation checks again."""
     area = facilities.get_facility(session, data.facility_id)

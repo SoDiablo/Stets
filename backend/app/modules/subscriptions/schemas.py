@@ -71,13 +71,12 @@ class SubscriptionCreate(BaseModel):
 FIXED_TIME_ON_THE_HOUR = "Başlangıç saati tam saat olmalıdır (ör. 21:00)."
 
 
-class FixedSubscriptionCreate(BaseModel):
-    """A SABIT_SAAT subscription: every week the same day and hour in one area (KAPSAM decision
-    9). Opened by reservations/fixed_slots.py together with all its reservations."""
+class FixedSlotPeriod(BaseModel):
+    """The weekly hour of a SABIT_SAAT subscription over its period (the preview needs only
+    this; no member yet)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    member_user_id: int = Field(ge=1)
     facility_id: int = Field(ge=1)
     starts_on: date
     ends_on: date
@@ -98,6 +97,13 @@ class FixedSubscriptionCreate(BaseModel):
         if value.minute or value.second or value.microsecond:
             raise ValueError(FIXED_TIME_ON_THE_HOUR)
         return value
+
+
+class FixedSubscriptionCreate(FixedSlotPeriod):
+    """A SABIT_SAAT subscription: every week the same day and hour in one area (KAPSAM decision
+    9). Opened by reservations/fixed_slots.py together with all its reservations."""
+
+    member_user_id: int = Field(ge=1)
 
 
 class SubscriptionOut(BaseModel):

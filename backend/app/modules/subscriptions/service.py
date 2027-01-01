@@ -42,6 +42,7 @@ from app.modules.subscriptions.schemas import (
     SubscriptionDetailOut,
     SubscriptionOut,
 )
+from app.modules.subscriptions.schemas import FixedSlotPeriod as FixedSlotPeriod  # re-export
 
 MEMBER_NOT_FOUND = "Üye hesabı bulunamadı."
 NOT_A_MEMBER = "Abonelik yalnızca üye hesabına tanımlanır."

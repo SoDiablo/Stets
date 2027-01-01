@@ -102,6 +102,36 @@ export type SubscriptionCreateBody =
       package_hours: number
     }
 
+/** Body of POST /reservations/fixed-subscriptions (backend FixedSubscriptionCreate). */
+export interface FixedSubscriptionBody {
+  member_user_id: number
+  facility_id: number
+  starts_on: string
+  ends_on: string
+  /** 0 = Monday. */
+  fixed_weekday: number
+  /** Local "HH:00:00". */
+  fixed_start_time: string
+}
+
+/** The preview needs no member (backend FixedSlotPeriod). */
+export type FixedSlotPeriodBody = Omit<FixedSubscriptionBody, 'member_user_id'>
+
+/** One week of the fixed-hour preview. */
+export interface SlotCheck {
+  /** Local date "YYYY-MM-DD". */
+  day: string
+  starts_at: string
+  ends_at: string
+  /** Turkish reason the hour cannot be booked; null when it can. */
+  problem: string | null
+}
+
+export interface FixedSubscriptionCreated {
+  subscription_id: number
+  reservation_count: number
+}
+
 /** Remote data handed to a list or detail view. */
 export type RemoteData<T> =
   | { state: 'pending' }

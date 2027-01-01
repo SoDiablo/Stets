@@ -1,10 +1,6 @@
 /**
- * Abonelikler — container (P3-L1, #125): list, detail and "Yeni Abonelik" on the real staff API.
- *
- * NOT ROUTED YET: the route (/abonelikler), the sidebar entry, the permission and the staff link
- * in notifications/target.ts are shared files and wait for Kusai; the backend router waits for
- * its registration in app/main.py. Until both are in place nothing renders this page.
- * The detail opens in place of the list (no /abonelikler/:id route before that approval).
+ * Abonelikler — /abonelikler (P3-L1, #125) for Yönetici and Teknik Personel: list, detail and
+ * "Yeni Abonelik" on the real staff API. The detail opens in place of the list.
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -12,16 +8,12 @@ import { ApiError } from '../../shared/api/client'
 import { Button } from '../../shared/ui/Button'
 import { Page } from '../../shared/ui/Page'
 import { useToast } from '../../shared/ui/toast-context'
-import { facilitiesApi, facilityKeys } from '../facilities/api'
-import { memberKeys, membersApi } from '../members/api'
+import { reservationKeys, reservationsApi } from '../reservations/api'
 import { subscriptionKeys, subscriptionsApi } from './api'
 import { SubscriptionDetail } from './SubscriptionDetail'
-import { SubscriptionFormModal, type MemberSearch } from './SubscriptionFormModal'
+import { SubscriptionFormModal } from './SubscriptionFormModal'
 import { SubscriptionsView } from './SubscriptionsView'
 import { EMPTY_FILTERS, type RemoteData, type SubscriptionFilters } from './types'
-
-const ALL_FACILITIES = { q: '', status: '', availableOnly: false, page: 1 } as const
-const MAX_PAGE_SIZE = 100
 
 /** react-query state → the views' RemoteData. */
 function remote<T>(query: {
@@ -47,16 +39,10 @@ function remote<T>(query: {
 function NewSubscription({ onClose }: { onClose: () => void }) {
   const toast = useToast()
   const queryClient = useQueryClient()
-  const [memberQuery, setMemberQuery] = useState('')
-  const members = useQuery({
-    queryKey: memberKeys.list(memberQuery, 1),
-    queryFn: ({ signal }) => membersApi.list(memberQuery, 1, signal),
-    enabled: memberQuery !== '',
-  })
-  // Areas only feed the fixed-hour preview (that type cannot be saved yet).
-  const facilities = useQuery({
-    queryKey: facilityKeys.list({ ...ALL_FACILITIES }),
-    queryFn: ({ signal }) => facilitiesApi.list({ ...ALL_FACILITIES }, signal, MAX_PAGE_SIZE),
+  // A fixed-hour subscription books its area every week: only areas that can be booked.
+  const areas = useQuery({
+    queryKey: reservationKeys.areas,
+    queryFn: ({ signal }) => reservationsApi.areas(signal),
   })
   const create = useMutation({
     mutationFn: subscriptionsApi.create,
@@ -65,29 +51,22 @@ function NewSubscription({ onClose }: { onClose: () => void }) {
       toast.show(`Abonelik tanımlandı: ${saved.member_name}.`)
     },
   })
-
-  let memberSearch: MemberSearch | null = null
-  if (memberQuery !== '') {
-    memberSearch = {
-      query: memberQuery,
-      state: members.isError ? 'error' : members.data ? 'success' : 'pending',
-      // Only active Üye accounts can hold a subscription (the backend checks it again).
-      options: (members.data?.items ?? [])
-        .filter((member) => member.is_active)
-        .map(({ user_id, full_name, email }) => ({ user_id, full_name, email })),
-    }
-  }
+  const createFixed = useMutation({
+    mutationFn: subscriptionsApi.createFixed,
+    onSuccess: (saved) => {
+      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.all })
+      void queryClient.invalidateQueries({ queryKey: reservationKeys.all })
+      toast.show(`Sabit saat aboneliği açıldı: ${saved.reservation_count} randevu oluşturuldu.`)
+    },
+  })
 
   return (
     <SubscriptionFormModal
       onClose={onClose}
       onSubmit={(body) => create.mutateAsync(body)}
-      onMemberSearch={setMemberQuery}
-      members={memberSearch}
-      facilities={(facilities.data?.items ?? []).map(({ facility_id, name }) => ({
-        facility_id,
-        name,
-      }))}
+      onSubmitFixed={(body) => createFixed.mutateAsync(body)}
+      onPreview={subscriptionsApi.previewFixed}
+      areas={(areas.data ?? []).map(({ facility_id, name }) => ({ facility_id, name }))}
     />
   )
 }

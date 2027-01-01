@@ -1,10 +1,14 @@
 /**
  * /subscriptions (P3-L1, #125): staff list, detail and creation (Yönetici, Teknik Personel).
- * Backend: backend/app/modules/subscriptions/pending_router.py — not mounted until it is
- * registered in app/main.py (Kusai); until then these calls answer 404.
+ * Fixed-hour subscriptions are opened with their reservations on the reservations side:
+ * /reservations/fixed-subscriptions (backend reservations/fixed_slots.py).
  */
 import { api, type Page } from '../../shared/api/client'
 import type {
+  FixedSlotPeriodBody,
+  FixedSubscriptionBody,
+  FixedSubscriptionCreated,
+  SlotCheck,
   SubscriptionCreateBody,
   SubscriptionDetailData,
   SubscriptionFilters,
@@ -18,6 +22,7 @@ export const subscriptionKeys = {
   list: (filters: SubscriptionFilters, page: number) =>
     ['subscriptions', 'list', filters, page] as const,
   detail: (id: number) => ['subscriptions', 'detail', id] as const,
+  preview: (body: FixedSlotPeriodBody) => ['subscriptions', 'fixed-preview', body] as const,
 }
 
 export const subscriptionsApi = {
@@ -37,4 +42,8 @@ export const subscriptionsApi = {
     api.get<SubscriptionDetailData>(`/subscriptions/${id}`, undefined, { signal }),
   create: (body: SubscriptionCreateBody) =>
     api.post<SubscriptionDetailData>('/subscriptions', body),
+  previewFixed: (body: FixedSlotPeriodBody) =>
+    api.post<SlotCheck[]>('/reservations/fixed-subscriptions/preview', body),
+  createFixed: (body: FixedSubscriptionBody) =>
+    api.post<FixedSubscriptionCreated>('/reservations/fixed-subscriptions', body),
 }

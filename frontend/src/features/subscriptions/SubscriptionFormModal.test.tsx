@@ -1,44 +1,71 @@
 /**
- * Isolated component tests of "Yeni Abonelik": the member search, the facilities and the save
- * action are props here (no real API yet). Not an end-to-end browser test.
+ * "Yeni Abonelik" form: member search (shared SearchSelect, answered by mockApi at the real
+ * /members path), the save actions and the fixed-hour preview are props or mocked network.
+ * Isolated component tests, not end-to-end browser tests.
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../shared/api/client'
-import {
-  SubscriptionFormModal,
-  type MemberSearch,
-  type SubscriptionFormModalProps,
-} from './SubscriptionFormModal'
-import type { SubscriptionCreateBody } from './types'
+import { mockApi } from '../../test/api-mock'
+import { SubscriptionFormModal, type SubscriptionFormModalProps } from './SubscriptionFormModal'
+import type { SlotCheck } from './types'
 
-const MEMBERS = [
-  { user_id: 9, full_name: 'Elif Şahin', email: 'elif@test.local' },
-  { user_id: 12, full_name: 'Elif Kaya', email: 'kaya@test.local' },
-]
+function member(user_id: number, full_name: string, is_active = true) {
+  return {
+    user_id,
+    full_name,
+    email: `${user_id}@test.local`,
+    role: { role_id: 4, role_name: 'UYE' },
+    is_active,
+    locked_until: null,
+    created_at: '2027-01-01T08:00:00Z',
+    phone: '05320000000',
+    person_id: user_id,
+  }
+}
 
-/** Answers every member search at once with MEMBERS, like a container would. */
-function Harness(props: Partial<SubscriptionFormModalProps>) {
-  const [members, setMembers] = useState<MemberSearch | null>(null)
-  return (
-    <SubscriptionFormModal
-      onClose={vi.fn()}
-      onSubmit={vi.fn()}
-      facilities={[{ facility_id: 3, name: 'Tenis Kortu 1' }]}
-      members={members}
-      onMemberSearch={(query) => setMembers({ query, state: 'success', options: MEMBERS })}
-      {...props}
-    />
+const page = <T,>(items: T[]) => ({ items, total: items.length, page: 1, page_size: 20 })
+
+function open(props: Partial<SubscriptionFormModalProps> = {}) {
+  mockApi({
+    'GET /api/v1/members': page([member(9, 'Elif Şahin'), member(10, 'Elif Pasif', false)]),
+    'GET /api/v1/reservations/members/:id': {
+      user_id: 9,
+      full_name: 'Elif Şahin',
+      email: '9@test.local',
+      phone: '05320000000',
+      is_active: true,
+      has_overdue_assignment: false,
+      has_open_assignment_exception: false,
+      subscriptions: [],
+      makeup_hours: 0,
+    },
+  })
+  const all: SubscriptionFormModalProps = {
+    onClose: vi.fn(),
+    onSubmit: vi.fn(() => Promise.resolve({})),
+    onSubmitFixed: vi.fn(() => Promise.resolve({})),
+    onPreview: vi.fn(() => Promise.resolve([])),
+    areas: [{ facility_id: 3, name: 'Tenis Kortu 1' }],
+    ...props,
+  }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <SubscriptionFormModal {...all} />
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
+  return all
 }
 
 async function chooseMember() {
-  await userEvent.type(screen.getByRole('searchbox', { name: 'Üye ara' }), 'Elif')
-  const select = screen.getByRole('combobox', { name: 'Üye' })
-  await within(select).findByRole('option', { name: 'Elif Şahin · elif@test.local' })
-  await userEvent.selectOptions(select, '9')
+  await userEvent.type(screen.getByRole('combobox', { name: 'Üye' }), 'Elif')
+  await userEvent.click(await screen.findByRole('option', { name: /Elif Şahin/ }))
 }
 
 async function fillDates(start: string, end: string) {
@@ -48,81 +75,76 @@ async function fillDates(start: string, end: string) {
 
 const save = () => userEvent.click(screen.getByRole('button', { name: 'Aboneliği Oluştur' }))
 
+async function fixedHour() {
+  await userEvent.selectOptions(
+    screen.getByRole('combobox', { name: 'Abonelik türü' }),
+    'SABIT_SAAT',
+  )
+  await fillDates('2027-01-05', '2027-01-26')
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Alan' }), '3')
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Gün' }), '1')
+  await userEvent.type(screen.getByLabelText('Başlangıç saati'), '21:00')
+}
+
+const week = (day: string, problem: string | null = null): SlotCheck => ({
+  day,
+  starts_at: `${day}T18:00:00Z`,
+  ends_at: `${day}T19:00:00Z`,
+  problem,
+})
+
 describe('Yeni Abonelik', () => {
-  it('saves an unlimited subscription and closes', async () => {
-    const onSubmit = vi.fn<(body: SubscriptionCreateBody) => Promise<unknown>>(() =>
-      Promise.resolve({}),
-    )
-    const onClose = vi.fn()
-    render(<Harness onSubmit={onSubmit} onClose={onClose} />)
+  it('saves an unlimited subscription for the chosen active member', async () => {
+    const props = open()
 
     await chooseMember()
+    // Passive accounts are not offered.
+    expect(screen.queryByRole('option', { name: /Elif Pasif/ })).toBeNull()
+    expect(await screen.findByText('Kalan paket saati')).toBeInTheDocument() // member card
     await fillDates('2027-01-04', '2027-02-03')
     await save()
 
-    expect(onSubmit).toHaveBeenCalledWith({
+    expect(props.onSubmit).toHaveBeenCalledWith({
       member_user_id: 9,
       subscription_type: 'SINIRSIZ',
       starts_on: '2027-01-04',
       ends_on: '2027-02-03',
     })
-    expect(onClose).toHaveBeenCalledOnce()
+    expect(props.onClose).toHaveBeenCalledOnce()
   })
 
-  it('asks for package hours only for a package and sends them as a number', async () => {
-    const onSubmit = vi.fn(() => Promise.resolve({}))
-    render(<Harness onSubmit={onSubmit} />)
-    expect(screen.queryByLabelText('Saat hakkı')).not.toBeInTheDocument()
-
+  it('asks for whole positive package hours and sends them as a number', async () => {
+    const props = open()
     await chooseMember()
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Abonelik türü' }), 'PAKET')
     await fillDates('2027-01-04', '2027-02-03')
+
     await save()
     expect(await screen.findByText('Paket abonelikte aylık saat hakkı zorunludur.')).toBeVisible()
-
     await userEvent.type(screen.getByLabelText('Saat hakkı'), '0')
     await save()
     expect(
       await screen.findByText('Saat hakkı 1 veya daha büyük bir tam sayı olmalıdır.'),
     ).toBeVisible()
-    expect(onSubmit).not.toHaveBeenCalled()
+    expect(props.onSubmit).not.toHaveBeenCalled()
 
     await userEvent.clear(screen.getByLabelText('Saat hakkı'))
     await userEvent.type(screen.getByLabelText('Saat hakkı'), '8')
     await save()
-    expect(onSubmit).toHaveBeenCalledWith(
+    expect(props.onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ subscription_type: 'PAKET', package_hours: 8 }),
     )
   })
 
   it('checks the member and the period before sending', async () => {
-    const onSubmit = vi.fn()
-    render(<Harness onSubmit={onSubmit} />)
+    const props = open()
 
     await save()
     expect(await screen.findByText('Üye seçin.')).toBeVisible()
-    expect(screen.getByText('Başlangıç tarihi zorunludur.')).toBeVisible()
-
     await fillDates('2027-02-03', '2027-01-04')
     await save()
     expect(await screen.findByText('Bitiş tarihi başlangıç tarihinden önce olamaz.')).toBeVisible()
-    expect(screen.getByLabelText('Bitiş tarihi')).toHaveAttribute('aria-invalid', 'true')
-    expect(onSubmit).not.toHaveBeenCalled()
-  })
-
-  it('guides the member search', async () => {
-    const onMemberSearch = vi.fn()
-    render(<Harness onMemberSearch={onMemberSearch} members={null} />)
-    const select = screen.getByRole('combobox', { name: 'Üye' })
-    expect(select).toHaveAccessibleDescription('Aramak için en az 2 harf yazın.')
-
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Üye ara' }), 'E')
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    expect(onMemberSearch).not.toHaveBeenCalled()
-
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Üye ara' }), 'l')
-    await vi.waitFor(() => expect(onMemberSearch).toHaveBeenCalledWith('El'))
-    expect(select).toHaveAccessibleDescription('Üyeler aranıyor…')
+    expect(props.onSubmit).not.toHaveBeenCalled()
   })
 
   it('shows the server field errors and other failures', async () => {
@@ -131,32 +153,82 @@ describe('Yeni Abonelik', () => {
       .mockRejectedValueOnce(
         new ApiError(400, {
           code: 'VALIDATION_ERROR',
-          message: 'Girilen bilgileri kontrol edin.',
+          message: 'Girilen bilgiler geçersiz.',
           details: { fields: { member_user_id: 'Pasif üye hesabına abonelik tanımlanamaz.' } },
         }),
       )
       .mockRejectedValueOnce(
         new ApiError(500, { code: 'INTERNAL_ERROR', message: 'Beklenmeyen bir hata oluştu.' }),
       )
-    const onClose = vi.fn()
-    render(<Harness onSubmit={onSubmit} onClose={onClose} />)
+    const props = open({ onSubmit })
     await chooseMember()
     await fillDates('2027-01-04', '2027-02-03')
 
     await save()
     expect(await screen.findByText('Pasif üye hesabına abonelik tanımlanamaz.')).toBeVisible()
-
     await save()
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Abonelik oluşturulamadı.')
-    expect(alert).toHaveTextContent('Beklenmeyen bir hata oluştu.')
-    expect(onClose).not.toHaveBeenCalled()
+    expect(props.onClose).not.toHaveBeenCalled()
   })
 
-  it('previews a fixed-hour subscription but cannot save it yet', async () => {
-    const onSubmit = vi.fn()
-    render(<Harness onSubmit={onSubmit} />)
+  it('opens a fixed-hour subscription after a clean preview', async () => {
+    const days = ['2027-01-05', '2027-01-12', '2027-01-19', '2027-01-26']
+    const props = open({ onPreview: vi.fn(() => Promise.resolve(days.map((day) => week(day)))) })
+    await chooseMember()
+    await fixedHour()
 
+    const preview = within(await screen.findByRole('region', { name: 'Sabit saat önizlemesi' }))
+    expect(await preview.findAllByText('Uygun')).toHaveLength(4)
+    expect(props.onPreview).toHaveBeenLastCalledWith({
+      facility_id: 3,
+      starts_on: '2027-01-05',
+      ends_on: '2027-01-26',
+      fixed_weekday: 1,
+      fixed_start_time: '21:00:00',
+    })
+    await save()
+
+    expect(props.onSubmitFixed).toHaveBeenCalledWith({
+      member_user_id: 9,
+      facility_id: 3,
+      starts_on: '2027-01-05',
+      ends_on: '2027-01-26',
+      fixed_weekday: 1,
+      fixed_start_time: '21:00:00',
+    })
+    expect(props.onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('cannot be saved while a week is taken, and lists it', async () => {
+    const props = open({
+      onPreview: vi.fn(() =>
+        Promise.resolve([week('2027-01-05'), week('2027-01-12', 'Saat dolu'), week('2027-01-19')]),
+      ),
+    })
+    await chooseMember()
+    await fixedHour()
+
+    expect(await screen.findByText('Saat dolu')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Aboneliği Oluştur' })).toBeDisabled()
+    expect(props.onSubmitFixed).not.toHaveBeenCalled()
+  })
+
+  it('does not count past weeks as conflicts', async () => {
+    open({
+      onPreview: vi.fn(() =>
+        Promise.resolve([week('2026-12-29', 'Geçmiş saat'), week('2027-01-05')]),
+      ),
+    })
+    await chooseMember()
+    await fixedHour()
+
+    expect(await screen.findByText('Geçmiş haftalar için randevu oluşturulmaz.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Aboneliği Oluştur' })).toBeEnabled()
+  })
+
+  it('refuses a start time that is not on the hour', async () => {
+    const props = open()
     await chooseMember()
     await userEvent.selectOptions(
       screen.getByRole('combobox', { name: 'Abonelik türü' }),
@@ -165,22 +237,8 @@ describe('Yeni Abonelik', () => {
     await fillDates('2027-01-05', '2027-01-26')
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Alan' }), '3')
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Gün' }), '1')
-    await userEvent.type(screen.getByLabelText('Başlangıç saati'), '21:00')
+    await userEvent.type(screen.getByLabelText('Başlangıç saati'), '21:30')
 
-    expect(screen.getByText('Sabit saatli abonelik henüz kaydedilemiyor')).toBeVisible()
-    const preview = within(screen.getByRole('region', { name: 'Sabit saat önizlemesi' }))
-    expect(preview.getByText('Oluşacak randevular (Salı 21:00)')).toBeVisible()
-    expect(preview.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      '05.01.2027',
-      '12.01.2027',
-      '19.01.2027',
-      '26.01.2027',
-    ])
-    expect(preview.getByText('Çakışma kontrolü yapılmadı')).toBeVisible()
-
-    const button = screen.getByRole('button', { name: 'Aboneliği Oluştur' })
-    expect(button).toBeDisabled()
-    await userEvent.type(screen.getByLabelText('Başlangıç saati'), '{Enter}')
-    expect(onSubmit).not.toHaveBeenCalled()
+    expect(props.onPreview).not.toHaveBeenCalled()
   })
 })

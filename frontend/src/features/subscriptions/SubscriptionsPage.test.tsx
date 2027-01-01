@@ -27,6 +27,18 @@ function member(user_id: number, full_name: string, is_active = true) {
   }
 }
 
+const memberInfo = {
+  user_id: 9,
+  full_name: 'Elif Şahin',
+  email: '9@test.local',
+  phone: '05320000000',
+  is_active: true,
+  has_overdue_assignment: false,
+  has_open_assignment_exception: false,
+  subscriptions: [],
+  makeup_hours: 0,
+}
+
 function open(routes: Parameters<typeof mockApi>[0]) {
   const api = mockApi(routes)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -105,7 +117,8 @@ describe('SubscriptionsPage (container)', () => {
     const api = open({
       'GET /api/v1/subscriptions': () => page(listed),
       'GET /api/v1/members': page([member(9, 'Elif Şahin'), member(10, 'Elif Pasif', false)]),
-      'GET /api/v1/facilities': page([]),
+      'GET /api/v1/reservations/areas': [],
+      'GET /api/v1/reservations/members/:id': memberInfo,
       'POST /api/v1/subscriptions': ({ body }) => {
         const saved = detail({ subscription_id: 2, member_name: 'Elif Şahin' })
         listed = [...listed, listItem({ subscription_id: 2, member_name: 'Elif Yeni' })]
@@ -116,12 +129,11 @@ describe('SubscriptionsPage (container)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Yeni Abonelik' }))
     const dialog = within(await screen.findByRole('dialog', { name: 'Yeni Abonelik' }))
-    await userEvent.type(dialog.getByRole('searchbox', { name: 'Üye ara' }), 'Elif')
-    const memberSelect = dialog.getByRole('combobox', { name: 'Üye' })
-    await within(memberSelect).findByRole('option', { name: /Elif Şahin/ })
+    await userEvent.type(dialog.getByRole('combobox', { name: 'Üye' }), 'Elif')
+    const option = await screen.findByRole('option', { name: /Elif Şahin/ })
     // A passive account is not offered.
-    expect(within(memberSelect).queryByRole('option', { name: /Elif Pasif/ })).toBeNull()
-    await userEvent.selectOptions(memberSelect, '9')
+    expect(screen.queryByRole('option', { name: /Elif Pasif/ })).toBeNull()
+    await userEvent.click(option)
     await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'Abonelik türü' }), 'PAKET')
     await userEvent.type(dialog.getByLabelText('Başlangıç tarihi'), '2027-01-04')
     await userEvent.type(dialog.getByLabelText('Bitiş tarihi'), '2027-02-03')
@@ -145,7 +157,8 @@ describe('SubscriptionsPage (container)', () => {
     open({
       'GET /api/v1/subscriptions': page([]),
       'GET /api/v1/members': page([member(9, 'Elif Şahin')]),
-      'GET /api/v1/facilities': page([]),
+      'GET /api/v1/reservations/areas': [],
+      'GET /api/v1/reservations/members/:id': memberInfo,
       'POST /api/v1/subscriptions': apiError(
         400,
         'VALIDATION_ERROR',
@@ -158,10 +171,8 @@ describe('SubscriptionsPage (container)', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Yeni Abonelik' }))
     const dialog = within(await screen.findByRole('dialog', { name: 'Yeni Abonelik' }))
-    await userEvent.type(dialog.getByRole('searchbox', { name: 'Üye ara' }), 'Elif')
-    const memberSelect = dialog.getByRole('combobox', { name: 'Üye' })
-    await within(memberSelect).findByRole('option', { name: /Elif Şahin/ })
-    await userEvent.selectOptions(memberSelect, '9')
+    await userEvent.type(dialog.getByRole('combobox', { name: 'Üye' }), 'Elif')
+    await userEvent.click(await screen.findByRole('option', { name: /Elif Şahin/ }))
     await userEvent.type(dialog.getByLabelText('Başlangıç tarihi'), '2027-01-04')
     await userEvent.type(dialog.getByLabelText('Bitiş tarihi'), '2027-02-03')
     await userEvent.click(screen.getByRole('button', { name: 'Aboneliği Oluştur' }))

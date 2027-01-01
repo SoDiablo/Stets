@@ -210,7 +210,7 @@ def list_closures(
     responses={400: {}, 401: {}, 403: {}, 404: {}},
 )
 def preview_fixed_subscription(
-    body: subscriptions.FixedSubscriptionCreate,
+    body: subscriptions.FixedSlotPeriod,
     _user: User = Depends(desk_staff),
     session: Session = Depends(get_db),
 ) -> list[fixed_slots.SlotCheckOut]:

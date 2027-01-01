@@ -188,7 +188,8 @@ def test_staff_open_it_through_the_api(client_as, db_session, court):
     member = make_member(db_session)
     api = client_as(RoleName.TEKNIK_PERSONEL)
 
-    preview = api.post(f"{URL}/preview", json=body(member, court))
+    preview_body = {k: v for k, v in body(member, court).items() if k != "member_user_id"}
+    preview = api.post(f"{URL}/preview", json=preview_body)
     created = api.post(URL, json=body(member, court))
 
     assert preview.status_code == 200, preview.text
@@ -221,5 +222,5 @@ def test_depo_and_members_are_refused(client_as, db_session, court):
     member = make_member(db_session)
     for api in (client_as(RoleName.DEPO_SORUMLUSU), client_as(user=member)):
         assert api.post(URL, json=body(member, court)).status_code == 403
-        assert api.post(f"{URL}/preview", json=body(member, court)).status_code == 403
+        assert api.post(f"{URL}/preview", json={}).status_code == 403
     assert count(db_session, Subscription) == 0
