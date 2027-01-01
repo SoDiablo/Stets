@@ -47,6 +47,13 @@ const DEGREE_REQUIRED = 'Soyunma odası arızası için derece seçin: Küçük 
 interface BigRoomFault {
   roomName: string
   alternatives: AlternativeRoom[]
+  /** #133: set when no room was left and the sport area was closed until the end of today. */
+  postponedCount: number | null
+}
+
+/** Kusai (#133): the message after the sport area was closed for the rest of today. */
+function postponedMessage(count: number): string {
+  return `${count} randevu ertelendi. Onarım daha uzun sürerse Kapanışlar sekmesinden daha uzun bir kapanış ekleyin.`
 }
 
 /** The open changing rooms of the same sport area, after a Büyük room fault. */
@@ -63,6 +70,9 @@ function AlternativeRooms({ fault }: { fault: BigRoomFault }) {
       {fault.alternatives.length === 0 ? (
         <InlineAlert tone="warning" title={closed} role="status">
           Bu alanda kullanıma açık başka soyunma odası yok.
+          {fault.postponedCount !== null ? (
+            <span className={styles.postponed}>{postponedMessage(fault.postponedCount)}</span>
+          ) : null}
         </InlineAlert>
       ) : (
         <InlineAlert tone="info" title={closed}>
@@ -126,7 +136,11 @@ export function FaultReportForm() {
       // rooms of the same sport area. Nothing for a Küçük or any other fault.
       setBigRoomFault(
         saved.room_fault_degree === 'BUYUK'
-          ? { roomName: saved.facility_name ?? '', alternatives: saved.alternative_rooms ?? [] }
+          ? {
+              roomName: saved.facility_name ?? '',
+              alternatives: saved.alternative_rooms ?? [],
+              postponedCount: saved.postponed_count ?? null,
+            }
           : null,
       )
       reset(EMPTY)

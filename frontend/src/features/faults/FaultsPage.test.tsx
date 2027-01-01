@@ -867,3 +867,85 @@ describe('Büyük oda arızasında alternatif soyunma odaları (#133)', () => {
     )
   })
 })
+
+describe('Büyük oda arızasında erteleme sayısı (#133)', () => {
+  const reply =
+    (alternatives: { facility_id: number; name: string }[], postponed: number | null) =>
+    ({ body }: ApiCall) => ({
+      ...FAULT,
+      ...(body as object),
+      fault_id: 50,
+      facility_name: 'Soyunma Odası A',
+      room_fault_degree: (body as { room_fault_degree?: string }).room_fault_degree ?? null,
+      alternative_rooms: alternatives,
+      postponed_count: postponed,
+    })
+
+  async function reportBig(degree = 'BUYUK') {
+    await faultTable()
+    await userEvent.selectOptions(screen.getByLabelText('Ekipman / Saha seçin'), 'SAHA:5')
+    await userEvent.type(screen.getByLabelText('Arıza açıklaması'), 'Su bastı')
+    await userEvent.selectOptions(screen.getByLabelText('Arıza derecesi'), degree)
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza Bildir' }))
+    await screen.findByText('Arıza bildirildi. Arıza no: 50.')
+  }
+
+  it('shows how many reservations were postponed when no room is left', async () => {
+    openFaults('TEKNIK_PERSONEL', { 'POST /api/v1/faults': reply([], 3) })
+    await reportBig()
+
+    // The warning under the form (the toast is a status region too).
+    const alert = screen
+      .getByText('Soyunma Odası A için büyük arıza bildirildi.')
+      .closest('[role="status"]') as HTMLElement
+    expect(
+      within(alert).getByText('Bu alanda kullanıma açık başka soyunma odası yok.', {
+        exact: false,
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByText(
+        '3 randevu ertelendi. Onarım daha uzun sürerse Kapanışlar sekmesinden daha uzun bir kapanış ekleyin.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('shows zero when the area had no reservation left today', async () => {
+    openFaults('YONETICI', { 'POST /api/v1/faults': reply([], 0) })
+    await reportBig()
+
+    expect(
+      screen.getByText(
+        '0 randevu ertelendi. Onarım daha uzun sürerse Kapanışlar sekmesinden daha uzun bir kapanış ekleyin.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing about postponing when an alternative room exists', async () => {
+    openFaults('DEPO_SORUMLUSU', {
+      'POST /api/v1/faults': reply([{ facility_id: 6, name: 'Soyunma Odası B' }], null),
+    })
+    await reportBig()
+
+    expect(screen.getByText('Soyunma Odası B')).toBeInTheDocument()
+    expect(screen.queryByText(/randevu ertelendi/)).not.toBeInTheDocument()
+  })
+
+  it('says nothing about postponing for a repeated report on a closed room', async () => {
+    openFaults('TEKNIK_PERSONEL', { 'POST /api/v1/faults': reply([], null) })
+    await reportBig()
+
+    expect(
+      screen.getByText('Bu alanda kullanıma açık başka soyunma odası yok.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/randevu ertelendi/)).not.toBeInTheDocument()
+  })
+
+  it('a minor fault shows neither rooms nor a count', async () => {
+    openFaults('TEKNIK_PERSONEL', { 'POST /api/v1/faults': reply([], null) })
+    await reportBig('KUCUK')
+
+    expect(screen.queryByText(/büyük arıza bildirildi/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/randevu ertelendi/)).not.toBeInTheDocument()
+  })
+})
