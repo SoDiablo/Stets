@@ -408,6 +408,24 @@ CLOSURE_REASON = "Kapanış için gerekçe yazın."
 CLOSURE_REASON_LONG = f"Gerekçe en fazla {CLOSURE_REASON_MAX} karakter olabilir."
 
 
+def list_closures(session: Session, facility_id: int, params: PageParams) -> Page[Any]:
+    """P3-Hi3 (#132): closures of one area, newest first, with the creator's name. 404 for an
+    unknown area."""
+    _facility_or_404(session, facility_id)
+    rows = paginate(session, repository.closures_query(facility_id), params)
+    items = [
+        {
+            "closure_id": closure.closure_id,
+            "starts_at": closure.starts_at,
+            "ends_at": closure.ends_at,
+            "reason": closure.reason,
+            "created_by_name": full_name,
+        }
+        for closure, full_name in rows.items
+    ]
+    return Page(items=items, total=rows.total, page=rows.page, page_size=rows.page_size)
+
+
 def create_closure(
     session: Session,
     actor: User,

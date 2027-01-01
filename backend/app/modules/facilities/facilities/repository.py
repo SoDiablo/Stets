@@ -78,6 +78,16 @@ def support_areas(session: Session, parent_facility_id: int) -> list[Facility]:
     )
 
 
+def closures_query(facility_id: int) -> Select[Any]:
+    """Closures of one facility with the creator's name, newest start first."""
+    return (
+        select(FacilityClosure, User.full_name)
+        .join(User, User.user_id == FacilityClosure.created_by)
+        .where(FacilityClosure.facility_id == facility_id)
+        .order_by(FacilityClosure.starts_at.desc(), FacilityClosure.closure_id.desc())
+    )
+
+
 def add_closure(session: Session, closure: FacilityClosure) -> FacilityClosure:
     session.add(closure)
     session.flush()
