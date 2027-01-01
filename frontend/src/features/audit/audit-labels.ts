@@ -40,6 +40,9 @@ export const ACTION_LABELS: Record<string, string> = {
   ASSIGNMENT_RETURNED: 'Zimmet iade edildi',
   ASSIGNMENT_LOST: 'Zimmet kayıp bildirildi',
   ASSIGNMENT_EXCEPTION_GRANTED: 'Zimmet istisnası verildi',
+  RESERVATION_CREATED: 'Randevu oluşturuldu',
+  RESERVATION_CANCELLED: 'Randevu iptal edildi',
+  RESERVATION_POSTPONED: 'Randevu ertelendi',
   FACILITY_CREATED: 'Saha oluşturuldu',
   FACILITY_UPDATED: 'Saha güncellendi',
   FACILITY_STATUS_CHANGED: 'Saha durumu değişti',
@@ -88,6 +91,7 @@ const ENTITY_NOUN: Record<string, string> = {
   maintenance_record: 'Bakım kaydı',
   access_point: 'Kapı kodu',
   access_pass: "Erişim QR'ı",
+  reservation: 'Randevu',
 }
 
 /** Page of a record, where the app has one. */
@@ -174,6 +178,10 @@ const KEY_LABELS: Record<string, string> = {
   self_registered: 'Kendisi kaydoldu',
   status: 'Durum',
   member: 'Üye',
+  facility: 'Alan',
+  starts_at: 'Randevu saati',
+  opens_at: 'Açılış saati',
+  closes_at: 'Kapanış saati',
   reservation_id: 'Randevu',
   valid_from: 'Başlangıç',
   valid_until: 'Bitiş',
@@ -194,7 +202,14 @@ const DIRECTION_LABELS: Record<string, string> = {
   GIRIS: 'Giriş',
   CIKIS: 'Çıkış',
 }
-const SOURCE_LABELS: Record<string, string> = { DEPO: 'Depo', SAHA: 'Saha' }
+const SOURCE_LABELS: Record<string, string> = {
+  DEPO: 'Depo',
+  SAHA: 'Saha',
+  // Who or what booked (P3-H1)
+  member: 'Üye',
+  staff: 'Personel',
+  fixed_slots: 'Sabit saat aboneliği',
+}
 
 /** Enum values per key; the label map is tried first, the raw text is the fallback. */
 const VALUE_LABELS: Record<string, Record<string, string>> = {

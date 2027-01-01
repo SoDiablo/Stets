@@ -19,6 +19,9 @@ export interface Facility {
   area_type: AreaType
   parent_facility_id: number | null
   qr_enabled: boolean
+  /** Working hours, local time "08:00:00" (P3-H1). */
+  opens_at: string
+  closes_at: string
 }
 
 /** A support area linked to a sport area (P3-Hi1). */
@@ -67,6 +70,8 @@ export interface FacilityBody {
   surface_type: string | null
   location: string | null
   capacity: number | null
+  opens_at: string
+  closes_at: string
 }
 
 export interface FacilityStatusBody {

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { App } from '../../app/App'
@@ -28,6 +28,8 @@ function facility(id: number, name: string, status = 'ACIK', extra: object = {})
     area_type: 'HALI_SAHA',
     parent_facility_id: null,
     qr_enabled: false,
+    opens_at: '08:00:00',
+    closes_at: '23:00:00',
     ...extra,
   }
 }
@@ -198,8 +200,27 @@ describe('Yeni Saha / Sahayı Düzenle (FR-23)', () => {
       surface_type: null,
       location: null,
       capacity: 30,
+      opens_at: '08:00',
+      closes_at: '23:00',
     })
     await waitFor(() => expect(listCalls(api.calls).length).toBeGreaterThan(loads))
+  })
+
+  it('the closing time must be after the opening time (P3-H1)', async () => {
+    const api = openFacilities('YONETICI')
+    await table()
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni Saha' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Yeni Saha' })
+    await userEvent.type(within(dialog).getByLabelText('Saha adı'), 'Kort 1')
+    await userEvent.type(within(dialog).getByLabelText('Saha türü'), 'Tenis')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Alan türü'), 'TENIS')
+    fireEvent.change(within(dialog).getByLabelText('Kapanış saati'), { target: { value: '07:00' } })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sahayı Ekle' }))
+
+    expect(
+      await within(dialog).findByText('Kapanış saati açılış saatinden sonra olmalıdır.'),
+    ).toBeInTheDocument()
+    expect(api.calls.some((call) => call.method === 'POST')).toBe(false)
   })
 
   it('a used name is shown at the name field and keeps the form filled', async () => {
