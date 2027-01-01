@@ -25,3 +25,11 @@ export const reservationsRoutes: RouteObject[] = [
   },
   bookingRoute(true),
 ]
+
+/** /ekipman-talepleri: Depo Sorumlusu and Yönetici (P3-H3). */
+export const equipmentRequestsRoutes: RouteObject[] = [
+  {
+    index: true,
+    ...lazyPage(() => import('./EquipmentRequestsPage').then((m) => m.EquipmentRequestsPage)),
+  },
+]

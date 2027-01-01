@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { ApiError } from '../../shared/api/client'
 import { Button } from '../../shared/ui/Button'
-import { Field, Select } from '../../shared/ui/Field'
+import { Field, Select, Textarea } from '../../shared/ui/Field'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
+import { NumberField } from '../../shared/ui/NumberField'
 import { useToast } from '../../shared/ui/toast-context'
 import { SearchInput } from '../../shared/ui/Toolbar'
 import { memberKeys, membersApi } from '../members/api'
@@ -31,6 +32,16 @@ export function BookingModal({ area, slot, forMember, onClose, onBooked }: Booki
   const [search, setSearch] = useState('')
   const [memberId, setMemberId] = useState('')
   const [missing, setMissing] = useState(false)
+  /** Quantity per product id, as typed. */
+  const [wanted, setWanted] = useState<Record<number, string>>({})
+  const [note, setNote] = useState('')
+  const equipment = useQuery({
+    queryKey: reservationKeys.equipment(area.facility_id),
+    queryFn: ({ signal }) => reservationsApi.equipment(area.facility_id, signal),
+  })
+  const items = (equipment.data ?? [])
+    .map(({ equipment_id }) => ({ equipment_id, quantity: Number(wanted[equipment_id] ?? 0) }))
+    .filter(({ quantity }) => quantity > 0)
   const searching = forMember && search.length >= MIN_SEARCH
   const members = useQuery({
     queryKey: memberKeys.list(search, 1),
@@ -41,8 +52,12 @@ export function BookingModal({ area, slot, forMember, onClose, onBooked }: Booki
 
   const create = useMutation({
     mutationFn: reservationsApi.create,
-    onSuccess: () => {
-      toast.show(`Randevu oluşturuldu: ${area.name}, ${slotText(slot)}.`)
+    onSuccess: (created) => {
+      const waiting = created.equipment.some(({ status }) => status === 'BEKLIYOR')
+      toast.show(
+        `Randevu oluşturuldu: ${area.name}, ${slotText(slot)}.` +
+          (waiting ? ' Ekipman talebi Depo onayını bekliyor.' : ''),
+      )
       void queryClient.invalidateQueries({ queryKey: ['me'] })
       onBooked()
     },
@@ -58,6 +73,9 @@ export function BookingModal({ area, slot, forMember, onClose, onBooked }: Booki
       facility_id: area.facility_id,
       starts_at: slot.starts_at,
       ...(forMember ? { member_user_id: Number(memberId) } : {}),
+      ...(items.length > 0
+        ? { equipment: items, ...(note.trim() ? { equipment_note: note.trim() } : {}) }
+        : {}),
     })
   }
 
@@ -120,6 +138,39 @@ export function BookingModal({ area, slot, forMember, onClose, onBooked }: Booki
               </Select>
             </Field>
           </>
+        ) : null}
+        {equipment.isError ? (
+          <InlineAlert tone="warning" title="Ekipman listesi yüklenemedi. ">
+            Randevuyu ekipmansız oluşturabilirsiniz.
+          </InlineAlert>
+        ) : null}
+        {equipment.data?.length ? (
+          <fieldset className={styles.equipment}>
+            <legend>Ekipman (isteğe bağlı)</legend>
+            {equipment.data.map((option) => (
+              <NumberField
+                key={option.equipment_id}
+                label={`${option.name} (${option.unit})`}
+                value={wanted[option.equipment_id] ?? '0'}
+                onChange={(value) =>
+                  setWanted((current) => ({ ...current, [option.equipment_id]: value }))
+                }
+                min={0}
+                max={option.max_qty}
+              />
+            ))}
+            {items.length > 0 ? (
+              <Field label="Depo notu (isteğe bağlı)">
+                <Textarea
+                  rows={2}
+                  maxLength={500}
+                  placeholder="ör. 4 kişiyiz, 4 raket rica ederiz."
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+              </Field>
+            ) : null}
+          </fieldset>
         ) : null}
         <p className={styles.note}>
           Telafi hakkı veya paket aboneliği varsa bu randevu için 1 saat kullanılır.

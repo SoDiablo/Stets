@@ -13,12 +13,19 @@ from app.core.errors import ConflictError
 from app.core.models import RoleName, User
 from app.core.time import today_local
 from app.modules.facilities.facilities.models import AreaType
-from app.modules.reservations import repository, service
+from app.modules.reservations import equipment, repository, service
 from app.modules.reservations.models import Reservation
 from app.modules.reservations.schemas import ReservationCreate
 from app.modules.reservations.slots import SLOT_LENGTH, local_to_utc
 from app.modules.subscriptions import service as subscriptions
-from tests.factories import make_facility, make_member, make_person, make_user
+from tests.factories import (
+    make_area_equipment_limit,
+    make_equipment,
+    make_facility,
+    make_member,
+    make_person,
+    make_user,
+)
 
 WAIT = 20
 
@@ -137,3 +144,66 @@ def test_bulk_reports_a_slot_that_was_taken_after_its_snapshot(rows):
         service.to_iso_utc(rows.slot)
     ]
     assert count(rows) == 1
+
+
+def test_the_last_item_is_assigned_to_one_of_two_simultaneous_bookings(
+    rows, migrated_engine, monkeypatch
+):
+    """Both read stock 1 first; the stock lock must read it again."""
+    with rows.make_session() as session:
+        product = make_equipment(session, stock_qty=1, min_stock=0)
+        make_area_equipment_limit(
+            session, area_type=AreaType.TENIS, equipment_id=product.equipment_id
+        )
+        session.commit()
+        equipment_id, category_id = product.equipment_id, product.category_id
+    barrier = threading.Barrier(2)
+    assign = equipment._assign
+
+    def wait_then_assign(*args, **kwargs):
+        barrier.wait(WAIT)  # both have read the item as in stock, nobody has locked it yet
+        return assign(*args, **kwargs)
+
+    monkeypatch.setattr(equipment, "_assign", wait_then_assign)
+
+    def book_with_item(member: int, court: int):
+        with rows.make_session() as session:
+            actor = session.get(User, member)
+            body = ReservationCreate(
+                facility_id=court,
+                starts_at=service.to_iso_utc(rows.slot),
+                equipment=[{"equipment_id": equipment_id, "quantity": 1}],
+            )
+            return service.create_reservation(session, actor, body).equipment[0].status
+
+    try:
+        results = run_together(
+            *(
+                lambda m=member, c=court: book_with_item(m, c)
+                for member, court in zip(rows.members, rows.courts, strict=True)
+            )
+        )
+        with migrated_engine.connect() as connection:
+            stock, issued = connection.execute(
+                text(
+                    "SELECT stock_qty, (SELECT COUNT(*) FROM assignments a WHERE a.equipment_id ="
+                    " e.equipment_id) FROM equipment e WHERE equipment_id = :id"
+                ),
+                {"id": equipment_id},
+            ).one()
+        assert sorted(map(str, results)) == ["ATANDI", "BEKLIYOR"]
+        assert (stock, issued) == (0, 1)
+    finally:
+        with migrated_engine.begin() as connection:
+            for statement in (
+                "DELETE FROM reservation_equipment_requests WHERE equipment_id = :id",
+                "DELETE FROM area_equipment_limits WHERE equipment_id = :id",
+                "DELETE FROM stock_movements WHERE equipment_id = :id",
+                "DELETE FROM alerts WHERE equipment_id = :id",
+                "DELETE FROM assignments WHERE equipment_id = :id",
+                "DELETE FROM equipment WHERE equipment_id = :id",
+            ):
+                connection.execute(text(statement), {"id": equipment_id})
+            connection.execute(
+                text("DELETE FROM categories WHERE category_id = :id"), {"id": category_id}
+            )

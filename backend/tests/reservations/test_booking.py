@@ -63,6 +63,7 @@ def test_member_books_for_themself(member_client, member, court, db_session):
         "facility_name": "Tenis Kortu 1",
         "starts_at": "2027-01-05T15:00:00Z",
         "ends_at": "2027-01-05T16:00:00Z",
+        "equipment": [],
     }
     (row,) = saved(db_session)
     assert (row.member_user_id, row.created_by) == (member.user_id, member.user_id)
