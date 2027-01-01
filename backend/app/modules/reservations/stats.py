@@ -4,11 +4,14 @@
 owner of each issue fills the function and changes its return type to `int`.
 """
 
+from datetime import UTC, datetime, time
+
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.time import today_local
+from app.core.time import local_timezone, today_local
 from app.modules.reservations import repository
-from app.modules.reservations.models import ReservationStatus
+from app.modules.reservations.models import Reservation, ReservationStatus
 from app.modules.reservations.slots import day_range
 
 
@@ -28,7 +31,22 @@ def count_pending_equipment_requests(session: Session) -> int | None:
     return None
 
 
-def count_postponed(session: Session) -> int | None:
-    """ERTELENDI reservations whose original start is today (Europe/Istanbul) or later."""
-    # STUB: P3-Hi3 (#132)
-    return None
+def count_postponed(session: Session) -> int:
+    """ERTELENDI reservations whose original start is today (Europe/Istanbul) or later.
+
+    P3-Hi3 (#132). `starts_at` keeps the original start (naive UTC), so "today or later" means at
+    or after today's midnight in Europe/Istanbul, converted to UTC. 0 when there is none.
+    """
+    local_midnight = datetime.combine(today_local(), time.min, tzinfo=local_timezone())
+    since = local_midnight.astimezone(UTC).replace(tzinfo=None)
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(Reservation)
+            .where(
+                Reservation.status == ReservationStatus.ERTELENDI,
+                Reservation.starts_at >= since,
+            )
+        )
+        or 0
+    )

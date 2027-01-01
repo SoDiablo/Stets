@@ -12,7 +12,7 @@ from app.modules.facilities.facilities.models import AreaType, FacilityStatus
 from app.modules.notifications.models import Notification
 from app.modules.reservations.models import Reservation, ReservationStatus
 from app.modules.subscriptions import service as subscriptions
-from tests.factories import make_facility, make_member, make_reservation
+from tests.factories import make_facility, make_facility_closure, make_member, make_reservation
 
 URL = "/api/v1/reservations"
 NOW = datetime(2027, 1, 4, 9, 30)  # Monday 12:30 in Istanbul (UTC+3)
@@ -193,13 +193,9 @@ def test_unknown_area_is_404(member_client):
     assert response.status_code == 404
 
 
-def test_a_closed_hour_is_refused_and_shown_as_closed(
-    member_client, court, db_session, monkeypatch
-):
-    closed = (SLOT - timedelta(minutes=30), SLOT + timedelta(minutes=30))
-    monkeypatch.setattr(
-        facilities, "is_closed", lambda _s, _f, start, end: start < closed[1] and end > closed[0]
-    )
+def test_a_closed_hour_is_refused_and_shown_as_closed(member_client, court, db_session):
+    half = timedelta(minutes=30)
+    make_facility_closure(db_session, court, starts_at=SLOT - half, ends_at=SLOT + half)
 
     response = book(member_client, court)
 
