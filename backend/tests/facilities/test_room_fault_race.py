@@ -48,6 +48,11 @@ def committed(migrated_engine: Engine) -> Iterator[SimpleNamespace]:
     ids = {"user_id": rows.user_id, "area_id": rows.area_id}
     with migrated_engine.begin() as connection:
         for statement in (
+            # What the #133 follow-up may add after a Büyük fault (notifications to staff, a
+            # closure of the sport area); nothing here when it is not merged.
+            "DELETE FROM notifications WHERE user_id = :user_id OR (entity_type = 'fault_report'"
+            " AND entity_id IN (SELECT fault_id FROM fault_reports WHERE reported_by = :user_id))",
+            "DELETE FROM facility_closures WHERE facility_id = :area_id",
             "DELETE FROM audit_logs WHERE user_id = :user_id",
             "DELETE FROM facility_status_history WHERE changed_by = :user_id",
             "DELETE FROM fault_reports WHERE reported_by = :user_id",
