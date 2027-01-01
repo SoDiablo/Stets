@@ -36,11 +36,14 @@ from app.core.errors import BusinessRuleError, NotFoundError, ValidationFailedEr
 from app.core.models import User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
 from app.core.time import utc_now
+from app.modules.facilities.facilities import service as facilities_service
+from app.modules.facilities.facilities.service import AreaType, FacilityStatus
 from app.modules.facilities.faults import repository
 from app.modules.facilities.faults.models import (
     FaultReport,
     FaultSeverity,
     FaultStatus,
+    RoomFaultDegree,
     ScrapRequest,
     ScrapRequestStatus,
 )
@@ -74,6 +77,10 @@ WRONG_STEP = "Arıza {current} durumundan {wanted} durumuna geçemez. Sıradaki 
 PENDING_SCRAP_EXISTS = "Bu arıza için bekleyen bir hurda talebi var."
 # UI-6 / F2: the request cannot exceed the faulty quantity the fault still covers.
 SCRAP_OVER_FAULTY = "Hurda miktarı arızanın kapsadığı miktardan fazla olamaz."
+# P3-Hi4 (#133): changing-room fault degree.
+DEGREE_REQUIRED = "Soyunma odası arızası için derece seçin: Küçük veya Büyük."
+DEGREE_ONLY_FOR_ROOMS = "Arıza derecesi yalnızca soyunma odası arızalarında seçilir."
+BIG_FAULT_REASON = "Büyük arıza bildirildi (arıza #{}); oda kullanıma kapatıldı."
 
 
 def _inventory() -> Any:
@@ -115,6 +122,7 @@ def fault_out(
         "description": fault.description,
         "severity": fault.severity,
         "affected_qty": fault.affected_qty,
+        "room_fault_degree": fault.room_fault_degree,
         "status": fault.status,
         "reported_by": fault.reported_by,
         "reported_by_name": reporter_name,
@@ -393,13 +401,22 @@ def report_fault(session: Session, actor: User, data: FaultCreate) -> dict[str, 
         raise ValidationFailedError({"equipment_id": ONE_TARGET, "facility_id": ONE_TARGET})
     if data.equipment_id is not None and data.affected_qty is None:
         raise ValidationFailedError({"affected_qty": QTY_REQUIRED})
+    room = None
     if data.facility_id is not None:
         if data.affected_qty is not None:
             raise ValidationFailedError({"affected_qty": QTY_ONLY_FOR_EQUIPMENT})
-        if repository.get_facility(session, data.facility_id) is None:
+        facility = repository.get_facility(session, data.facility_id)
+        if facility is None:
             raise NotFoundError(FACILITY_NOT_FOUND)
+        if facility.area_type == AreaType.SOYUNMA_ODASI:
+            room = facility
     else:
         _inventory().get_equipment(session, data.equipment_id)  # 404 if unknown
+    # P3-Hi4 (#133): a changing-room fault has a degree (Küçük / Büyük); nothing else has one.
+    if room is not None and data.room_fault_degree is None:
+        raise ValidationFailedError({"room_fault_degree": DEGREE_REQUIRED})
+    if room is None and data.room_fault_degree is not None:
+        raise ValidationFailedError({"room_fault_degree": DEGREE_ONLY_FOR_ROOMS})
 
     fault = repository.add_fault(
         session,
@@ -410,10 +427,21 @@ def report_fault(session: Session, actor: User, data: FaultCreate) -> dict[str, 
             description=data.description,
             severity=data.severity,
             affected_qty=data.affected_qty,
+            room_fault_degree=data.room_fault_degree,
             status=FaultStatus.ACIK,
             reported_at=utc_now(),
         ),
     )
+    if (
+        room is not None
+        and fault.room_fault_degree == RoomFaultDegree.BUYUK
+        and room.status == FacilityStatus.ACIK
+    ):
+        # KAPSAM 4 / #133: a major fault closes the room (Arızalı); it reopens under BR-12 once
+        # the fault is solved. A minor fault keeps it open.
+        facilities_service.set_status(
+            session, actor, room, FacilityStatus.ARIZALI, BIG_FAULT_REASON.format(fault.fault_id)
+        )
     if fault.equipment_id is not None:
         # FR-35, BR-10: stock −qty, faulty +qty (409 BR-01 if the usable stock is smaller).
         _inventory().mark_faulty(
@@ -430,6 +458,7 @@ def report_fault(session: Session, actor: User, data: FaultCreate) -> dict[str, 
             "facility_id": fault.facility_id,
             "severity": fault.severity,
             "affected_qty": fault.affected_qty,
+            "room_fault_degree": fault.room_fault_degree,
             "source": "DEPO" if fault.equipment_id is not None else "SAHA",
         },
     )
