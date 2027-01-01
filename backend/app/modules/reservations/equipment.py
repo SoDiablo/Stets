@@ -17,7 +17,7 @@ from app.core.errors import (
     NotFoundError,
     ValidationFailedError,
 )
-from app.core.models import User
+from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, paginate
 from app.core.time import format_datetime, to_local, utc_now
 from app.modules.assignments import service as assignments
@@ -45,6 +45,9 @@ ENTITY = "equipment_request"
 NOT_OFFERED = "Seçilen ekipman bu alan türü için istenemez."
 REQUEST_NOT_FOUND = "Ekipman talebi bulunamadı."
 ALREADY_DECIDED = "Bu talep daha önce sonuçlandırılmış."
+APPROVE_DEPO_ONLY = (
+    "Ekipman talebini yalnızca Depo Sorumlusu onaylayabilir veya adedini değiştirebilir."
+)
 RESERVATION_OVER = "Randevu aktif olmadığı veya bittiği için talep onaylanamaz."
 ALREADY_HANDED_OUT = (
     "Randevu başladığı veya iade işlemi yapıldığı için zimmet buradan değiştirilemez. "
@@ -242,8 +245,12 @@ def _quantity(request: ReservationEquipmentRequest) -> int:
     return request.approved_qty or request.requested_qty
 
 
+def may_approve(user: User) -> bool:
+    return user.role.role_name == RoleName.DEPO_SORUMLUSU
+
+
 def list_requests(
-    session: Session, params: PageParams, *, open_only: bool
+    session: Session, actor: User, params: PageParams, *, open_only: bool
 ) -> Page[EquipmentRequestOut]:
     """`open_only`: what waits for Depo, i.e. BEKLIYOR, or assigned but with a note not seen yet."""
     now = utc_now()
@@ -273,7 +280,8 @@ def list_requests(
                 max_qty=limit.max_qty if limit else 0,
                 # An assigned request can keep what it already has.
                 available_qty=product.stock_qty + (_quantity(request) if assigned else 0),
-                can_approve=changeable or (waiting and active and reservation.ends_at > now),
+                can_approve=may_approve(actor)
+                and (changeable or (waiting and active and reservation.ends_at > now)),
                 can_reject=changeable or waiting,
             )
         )

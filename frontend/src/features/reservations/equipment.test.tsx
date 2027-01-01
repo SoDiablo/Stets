@@ -146,6 +146,25 @@ describe('Ekipman Talepleri', () => {
     expect(posted(mock)[0].body).toEqual({ reason: 'Raketler bakımda' })
   })
 
+  it('lets a Yönetici reject and edit limits, but not approve', async () => {
+    const mock = open('YONETICI', '/ekipman-talepleri', routes(request({ can_approve: false })))
+    expect(await screen.findByRole('button', { name: 'Ürün Ekle' })).toBeInTheDocument()
+    const dialog = await review()
+    expect(dialog.queryByRole('button', { name: /Onay/ })).not.toBeInTheDocument()
+    expect(dialog.queryByRole('textbox', { name: 'Adet' })).not.toBeInTheDocument()
+
+    await userEvent.type(dialog.getByLabelText('Gerekçe'), 'Turnuva var')
+    await userEvent.click(dialog.getByRole('button', { name: 'Talebi Reddet' }))
+
+    expect(await screen.findByText('Talep reddedildi.')).toBeInTheDocument()
+    expect(posted(mock)).toEqual([
+      {
+        path: '/api/v1/reservations/equipment-requests/7/reject',
+        body: { reason: 'Turnuva var' },
+      },
+    ])
+  })
+
   it('cannot approve without stock and shows why the server refused', async () => {
     open('DEPO_SORUMLUSU', '/ekipman-talepleri', {
       ...routes(request({ available_qty: 0 }), request({ request_id: 8, equipment_name: 'Top' })),
