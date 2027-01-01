@@ -7,6 +7,7 @@ names):
     has_overdue(session, person_id) -> bool
     open_assignment_exists_for_unit(session, equipment_id) -> bool
     get_assigned_qty_by_equipment(session, equipment_ids=None) -> dict[int, int]
+    use_booking_right(session, person_id)  (P3-H2, called by reservations)
     create_member_person / link_member_person / linkable_persons  (P3-K1, called by users)
 
 Other modules import only this file — never repository.py or models.py.
@@ -19,7 +20,13 @@ from sqlalchemy.orm import Session
 
 from app.core import alerts, audit
 from app.core.audit import AuditAction
-from app.core.errors import BusinessRuleError, ConflictError, ForbiddenError, NotFoundError
+from app.core.errors import (
+    BusinessRuleError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationFailedError,
+)
 from app.core.models import AlertType, RoleName, User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
 from app.core.time import today_local, utc_now
@@ -41,6 +48,13 @@ from app.modules.assignments.schemas import (
 
 PERSON_NOT_FOUND = "Kişi bulunamadı."
 PERSON_ALREADY_LINKED = "Bu kişi kaydı başka bir üye hesabına bağlı."
+PHONE_REQUIRED = "Telefon numarası zorunludur."
+NO_PHONE_ASSIGNMENT = "Telefon numarası kayıtlı olmayan kişiye zimmet yapılamaz."
+NO_PHONE_BOOKING = "Telefon numarası kayıtlı olmayan kişiye randevu yapılamaz."
+OVERDUE_BOOKING = (
+    "Gecikmiş zimmeti olan üye randevu alamaz. Önce zimmet iade edilmeli veya Yönetici istisna "
+    "tanımalıdır."
+)
 PERSON_PASSIVE = "Pasif kişi kaydına üye hesabı bağlanamaz."
 
 
@@ -56,13 +70,21 @@ def _assignment_view(
     open_qty = assignment.quantity - assignment.returned_qty
     return {
         "assignment_id": assignment.assignment_id,
-        "person": {"person_id": person.person_id, "full_name": person.full_name},
+        "person": {
+            "person_id": person.person_id,
+            "full_name": person.full_name,
+            "phone": person.phone,
+        },
         "equipment": {
             "equipment_id": _equipment_field(equipment, "equipment_id"),
             "name": _equipment_field(equipment, "name"),
             "serial_no": _equipment_field(equipment, "serial_no"),
         },
-        "issued_by": {"user_id": issued_by.user_id, "full_name": issued_by.full_name},
+        "issued_by": {
+            "user_id": issued_by.user_id,
+            "full_name": issued_by.full_name,
+            "phone": issued_by.phone,
+        },
         "quantity": assignment.quantity,
         "returned_qty": assignment.returned_qty,
         "open_qty": open_qty,
@@ -137,6 +159,8 @@ def create_person(session: Session, actor: User, data: PersonCreate) -> Person:
 
 def update_person(session: Session, actor: User, person_id: int, data: PersonUpdate) -> Person:
     person = _person_or_404(session, person_id)
+    if not (data.phone or person.phone):
+        raise ValidationFailedError({"phone": PHONE_REQUIRED})
     changes = {
         field: value
         for field, value in data.model_dump(exclude_unset=True).items()
@@ -213,6 +237,8 @@ def create_assignment(session: Session, actor: User, data: AssignmentCreate) -> 
     person = _person_or_404(session, data.person_id)
     if not person.is_active:
         raise BusinessRuleError("FR-16", "Pasif kişi yeni zimmet alamaz.")
+    if not person.phone:
+        raise ConflictError(NO_PHONE_ASSIGNMENT)
     overdue = repository.has_overdue(session, person.person_id)
     if actor.role.role_name == RoleName.YONETICI and not overdue:
         raise ForbiddenError("Yönetici yalnızca BR-09 istisnası ile zimmet verebilir.")
@@ -259,6 +285,24 @@ def create_assignment(session: Session, actor: User, data: AssignmentCreate) -> 
     session.commit()
     row = repository.assignment_rows(session, assignment_id=assignment.assignment_id)[0]
     return _assignment_view(*row)
+
+
+def use_booking_right(session: Session, person_id: int) -> None:
+    """P3-H2: may this person get a new reservation? Call it in the booking's transaction.
+
+    Refused without a phone, and with an overdue assignment (BR-09) unless the Yönetici gave an
+    exception. That exception is for one action, a zimmet or a booking: it is used up here. No
+    commit, so a booking that fails must roll this back too.
+    """
+    person = _person_or_404(session, person_id)
+    if not person.phone:
+        raise ConflictError(NO_PHONE_BOOKING)
+    if repository.has_overdue(session, person_id):
+        exception_source = repository.overdue_assignment(session, person_id, for_update=True)
+        if exception_source is None:
+            raise BusinessRuleError("BR-09", OVERDUE_BOOKING)
+        exception_source.exception_consumed_at = utc_now()
+        session.flush()
 
 
 def grant_assignment_exception(

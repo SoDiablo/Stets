@@ -10,6 +10,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.phone import Phone
 from app.modules.assignments.models import PersonType, ReturnCondition
 
 
@@ -106,7 +107,7 @@ class PersonCreate(BaseModel):
     full_name: str = Field(min_length=1, max_length=120)
     person_type: PersonType
     team_unit: str | None = Field(default=None, max_length=120)
-    phone: str | None = Field(default=None, max_length=30)
+    phone: Phone
 
     @field_validator("full_name")
     @classmethod
@@ -121,7 +122,7 @@ class PersonUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=120)
     person_type: PersonType | None = None
     team_unit: str | None = Field(default=None, max_length=120)
-    phone: str | None = Field(default=None, max_length=30)
+    phone: Phone | None = None  # a record without one must get it with its next edit (P3-H2)
 
 
 class PersonStatusUpdate(BaseModel):

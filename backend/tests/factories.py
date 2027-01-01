@@ -257,6 +257,7 @@ def make_person(session: Session, **overrides: Any) -> Person:
         "full_name": f"Sporcu {_next()}",
         "person_type": PersonType.SPORCU,
         "team_unit": "U19",
+        "phone": "0532 000 00 00",
     }
     values.update(overrides)
     return _save(session, Person(**values))

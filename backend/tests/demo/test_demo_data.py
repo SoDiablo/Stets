@@ -265,7 +265,7 @@ def test_only_fictional_people():
     for name in all_names():
         assert not any(first in name for first in TEAM_FIRST_NAMES), name
     assert "@" not in " ".join(all_names())  # e-mail addresses only come from app.seed
-    assert all(email.endswith("@stets.local") for _, email, _ in DEMO_USERS)
+    assert all(email.endswith("@stets.local") for _, email, _, _ in DEMO_USERS)
 
 
 def test_references_inside_the_data_set_exist():

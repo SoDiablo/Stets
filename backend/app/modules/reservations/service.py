@@ -25,6 +25,7 @@ from app.core.errors import (
 from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, paginate
 from app.core.time import format_datetime, to_iso_utc, today_local, utc_now
+from app.modules.assignments import service as assignments
 from app.modules.facilities.facilities import service as facilities
 from app.modules.facilities.facilities.service import AreaType
 from app.modules.notifications import service as notifications
@@ -76,6 +77,11 @@ NO_CREDIT = "Kullanılabilir saat hakkı kalmadı. Randevu oluşturulmadı."
 MEMBER_REQUIRED = "Randevunun sahibi olan üyeyi seçin."
 MEMBER_NOT_FOUND = "Üye hesabı bulunamadı."
 MEMBER_INACTIVE = "Pasif üye hesabına randevu oluşturulamaz."
+RESERVATION_NOT_FOUND = "Randevu bulunamadı."
+NOT_ACTIVE = "Yalnızca aktif bir randevu iptal edilebilir."
+ALREADY_STARTED = "Başlamış bir randevu iptal edilemez."
+CANCELLED_BY_MEMBER = "Üye tarafından iptal edildi."
+CANCELLED_BY_STAFF = "Tesis personeli tarafından iptal edildi."
 OWN_ONLY = "Yalnızca kendi adınıza randevu alabilirsiniz."
 
 
@@ -260,7 +266,8 @@ def _add_reservations(
         for starts_at, ends_at in slots
     ]
     try:
-        with session.begin_nested():
+        with session.begin_nested():  # a refused booking must not use up the BR-09 exception
+            assignments.use_booking_right(session, member.person_id)
             repository.add_all(session, rows)
     except IntegrityError as error:
         if error.orig is None or error.orig.args[0] != MYSQL_DUPLICATE_KEY:
@@ -328,6 +335,7 @@ def list_reservations(
         params,
     )
     names = _facility_names(session, (row.facility_id for row, _, _ in page.items))
+    now = utc_now()
     return Page[ReservationOut](
         items=[
             ReservationOut(
@@ -342,6 +350,7 @@ def list_reservations(
                 status=row.status,
                 status_reason=row.status_reason,
                 is_fixed_hour=row.subscription_id is not None,
+                can_cancel=row.status == ReservationStatus.AKTIF and row.starts_at > now,
             )
             for row, member_name, created_by_name in page.items
         ],
@@ -411,14 +420,55 @@ def list_for_user(session: Session, member_user_id: int) -> list[ReservationSumm
 
 
 def cancel(session: Session, actor: User, reservation_id: int) -> bool:
-    """Cancel an AKTIF reservation that has not started; True if the used hour was given back.
+    """Cancel an AKTIF reservation that has not started; True if the used hour is given back.
 
     A member may cancel only their own (another member's is 404), Yönetici and Teknik Personel any.
-    Owns the transaction: status, credit (FREE_CANCEL_BEFORE), equipment and audit log, one commit.
+    The hour goes back more than FREE_CANCEL_BEFORE before the start, and always when staff cancel.
+    Owns the transaction: status, credit, equipment, notification and audit log, one commit.
     ConflictError when it is not AKTIF any more or has already started.
     """
-    # STUB: P3-H2 (#122)
-    raise NotFoundError("Randevu bulunamadı.")
+    by_member = actor.role.role_name == RoleName.UYE
+    found = repository.get_reservation(session, reservation_id)
+    if found is None or (by_member and found.member_user_id != actor.user_id):
+        raise NotFoundError(RESERVATION_NOT_FOUND)
+    # Member first, then the reservation: the order a booking takes its locks in.
+    repository.get_user(session, found.member_user_id, for_update=True)
+    row = repository.get_reservation(session, reservation_id, for_update=True)
+    now = utc_now()
+    if row.status != ReservationStatus.AKTIF:
+        raise ConflictError(NOT_ACTIVE)
+    if row.starts_at <= now:
+        raise ConflictError(ALREADY_STARTED)
+
+    refund = not by_member or row.starts_at - now > FREE_CANCEL_BEFORE
+    _close(
+        session,
+        [row],
+        ReservationStatus.IPTAL,
+        AuditAction.RESERVATION_CANCELLED,
+        CANCELLED_BY_MEMBER if by_member else CANCELLED_BY_STAFF,
+        user_id=actor.user_id,
+    )
+    if refund:
+        subscriptions.grant_credit(
+            session,
+            row.member_user_id,
+            subscriptions.CreditMovementType.IADE,
+            reservation_id=row.reservation_id,
+        )
+    if not by_member:
+        area_name = facilities.get_facility(session, row.facility_id).name
+        notifications.notify_user(
+            session,
+            row.member_user_id,
+            "Randevunuz iptal edildi",
+            f"{area_name} alanındaki {format_datetime(row.starts_at)} randevunuz tesis personeli "
+            "tarafından iptal edildi.",
+            entity_type=ENTITY,
+            entity_id=row.reservation_id,
+        )
+    session.commit()
+    return refund
 
 
 # --- For fixed_slots.py (P3-L1, Lina), postponement.py (P3-Hi3, Hilana) and the reports (P3-L5) ---
@@ -467,6 +517,8 @@ def create_reservations_bulk(
     `created_by` is the user who books. `source` names the flow for the audit log (for example
     "fixed_slots"); the table has no column for it. Uses no credit. The rules of a single booking
     apply (working hours, closures, not in the past), but not the BOOKING_WINDOW_DAYS limit.
+    The member needs a phone, and an overdue one an exception (BusinessRuleError BR-09, P3-H2);
+    the whole series uses up that one exception.
 
     ConflictError when a slot is taken, also when a simultaneous booking wins the unique index.
     It lists every taken slot, in ISO 8601 UTC:

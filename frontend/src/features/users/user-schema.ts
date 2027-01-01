@@ -28,13 +28,27 @@ export const password = z
     'Parola çok uzun (en fazla 72 bayt).',
   )
 
+/** Turkish numbers, or `+` and a country code for other countries (at most 15 digits). */
+const PHONE = /^(?:(?:\+90|0090|90|0)?[2-5][0-9]{9}|\+(?!90)[1-9][0-9]{6,14})$/
+
+export const phone = z
+  .string()
+  .trim()
+  .min(1, 'Telefon numarası zorunludur.')
+  .refine(
+    (value) => value === '' || PHONE.test(value.replace(/[\s().-]/g, '')),
+    'Geçerli bir telefon numarası girin (ör. 0532 000 00 00 veya +49 151 23456789).',
+  )
+
 export type UserFormMode = 'create' | 'edit'
 
 /** The initial password is set only when creating; editing never changes it (FR-05 is separate). */
-export function userFormSchema(mode: UserFormMode) {
+export function userFormSchema(mode: UserFormMode, isMember = false) {
   return z.object({
     full_name: fullName,
     email,
+    // A member's phone is on the person record; this form does not show it.
+    phone: isMember ? z.string() : phone,
     role_id: z.string().min(1, 'Rol seçin.'),
     password: mode === 'create' ? password : z.string(),
   })

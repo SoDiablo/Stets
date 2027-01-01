@@ -22,6 +22,14 @@ def get_user(session: Session, user_id: int, *, for_update: bool = False) -> Use
     return session.get(User, user_id, with_for_update=for_update)
 
 
+def get_reservation(
+    session: Session, reservation_id: int, *, for_update: bool = False
+) -> Reservation | None:
+    return session.get(
+        Reservation, reservation_id, with_for_update=for_update, populate_existing=for_update
+    )
+
+
 def add_all(session: Session, rows: list[Reservation]) -> None:
     session.add_all(rows)
     session.flush()
