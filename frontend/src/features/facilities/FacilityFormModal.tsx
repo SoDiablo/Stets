@@ -264,7 +264,7 @@ export function FacilityFormModal({ facility, onClose }: FacilityFormModalProps)
         >
           <Input type="time" {...register('closes_at')} />
         </Field>
-        <Checkbox label="QR/turnike etkin" {...register('qr_enabled')} />
+        {support ? null : <Checkbox label="QR/turnike etkin" {...register('qr_enabled')} />}
       </form>
     </Modal>
   )

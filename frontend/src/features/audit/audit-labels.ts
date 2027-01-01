@@ -59,6 +59,7 @@ export const ACTION_LABELS: Record<string, string> = {
   ACCESS_POINT_CREATED: 'Kapı kodu oluşturuldu',
   ACCESS_PASS_CREATED: "Erişim QR'ı oluşturuldu",
   ACCESS_PASS_USED: "Erişim QR'ı kullanıldı",
+  ACCESS_ENTRY_CLOSED: 'Çıkış okutulmadan yapıldı',
 }
 
 export function actionLabel(action: string): string {
@@ -95,6 +96,7 @@ const ENTITY_NOUN: Record<string, string> = {
   maintenance_record: 'Bakım kaydı',
   access_point: 'Kapı kodu',
   access_pass: "Erişim QR'ı",
+  access_log: 'Geçiş kaydı',
   reservation: 'Randevu',
   equipment_request: 'Ekipman talebi',
   area_equipment_limit: 'Azami ekipman adedi',

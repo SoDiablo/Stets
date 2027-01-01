@@ -100,6 +100,27 @@ function lastListQuery(api: ReturnType<typeof mockApi>) {
 }
 
 describe('Denetim Kayıtları (UI-2)', () => {
+  it('names the system for what a scheduled job did (P3-H4)', async () => {
+    const row = log({
+      audit_id: 9,
+      user_id: null,
+      user_name: null,
+      user_role: null,
+      action: 'ACCESS_ENTRY_CLOSED',
+    })
+    mockApi({
+      'GET /api/v1/auth/me': SESSION,
+      'GET /api/v1/audit-logs': page([row]),
+      'GET /api/v1/users': USERS,
+      ...NAME_ROUTES,
+    })
+    openAudit()
+
+    const table = await screen.findByRole('table', { name: 'Denetim kayıtları' })
+    expect(within(table).getByText('Sistem')).toBeInTheDocument()
+    expect(within(table).getByText('Çıkış okutulmadan yapıldı')).toBeInTheDocument()
+  })
+
   it('shows Turkish badges, names and key/value details, never raw JSON', async () => {
     const api = mockApi({
       'GET /api/v1/auth/me': SESSION,

@@ -71,8 +71,9 @@ export const facilityFormSchema = z
       })
     }
   })
-  .transform(({ area_type, parent_facility_id, ...rest }) => ({
+  .transform(({ area_type, parent_facility_id, qr_enabled, ...rest }) => ({
     ...rest,
+    qr_enabled: qr_enabled && !isSupportArea(area_type), // P3-H4: only sport areas have a gate
     area_type: area_type as AreaType,
     parent_facility_id:
       isSupportArea(area_type) && parent_facility_id !== '' ? Number(parent_facility_id) : null,
