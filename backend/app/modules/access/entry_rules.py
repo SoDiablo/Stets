@@ -22,6 +22,7 @@ from app.modules.subscriptions import service as subscriptions
 EARLY_ENTRY = timedelta(minutes=30)
 
 AREA_CLOSED = "Bu alan şu an kapalı, giriş yapılamaz."
+AREA_NOT_OPEN = "Bu alan şu an kullanıma açık değil, giriş yapılamaz."
 NOT_INSIDE = "İçeride görünmüyorsunuz. Çıkış için önce giriş yapmış olmalısınız."
 NO_RESERVATION = "Bu alanda şu an için geçerli bir randevunuz yok."
 NO_SUBSCRIPTION = "Bu alan için geçerli bir sınırsız aboneliğiniz yok."
@@ -40,18 +41,21 @@ def entry_decision(session: Session, member_user_id: int, facility_id: int) -> A
     """May the member enter this area now (30-min early entry, anti-passback, valid booking)?"""
     inside = inside_log(session, member_user_id)
     if inside is not None:
-        area = facilities.get_facility(session, inside.facility_id).name
-        return AccessDecision(False, f"Zaten içeride görünüyorsunuz: {area}. Önce çıkış yapın.")
+        name = facilities.get_facility(session, inside.facility_id).name
+        return AccessDecision(False, f"Zaten içeride görünüyorsunuz: {name}. Önce çıkış yapın.")
+    area = facilities.get_facility(session, facility_id)
+    if area.status != facilities.FacilityStatus.ACIK:
+        return AccessDecision(False, AREA_NOT_OPEN)
     now = utc_now()
     if facilities.is_closed(session, facility_id, now, now + timedelta(seconds=1)):
         return AccessDecision(False, AREA_CLOSED)
-    if is_open_access(facilities.get_facility(session, facility_id)):
+    if is_open_access(area):
         return _by_subscription(session, member_user_id, facility_id)
     return _by_reservation(session, member_user_id, facility_id)
 
 
 def exit_decision(session: Session, member_user_id: int, facility_id: int) -> AccessDecision:
-    """May the member leave this area now (only someone who is inside)? Also from a closed area."""
+    """May the member leave this area now? Only someone who is inside, whatever its status."""
     inside = inside_log(session, member_user_id)
     if inside is None:
         return AccessDecision(False, NOT_INSIDE)
