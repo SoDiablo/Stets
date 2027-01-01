@@ -6,7 +6,7 @@ subscriptions.grant_credit is still a stub (P3-L1, #125, not merged), so it is r
 the make-up rights; its effect on the member's balance is NOT tested yet.
 """
 
-from datetime import datetime
+from datetime import datetime, time
 
 import pytest
 from sqlalchemy import select
@@ -132,3 +132,28 @@ def test_a_postponed_slot_can_be_booked_again_after_the_closure(db_session: Sess
     assert reservations.is_slot_free(db_session, court.facility_id, at(10), at(11)) is True
     assert facilities.is_closed(db_session, court.facility_id, at(10), at(11)) is True
     assert facilities.is_closed(db_session, court.facility_id, at(11), at(12)) is False
+
+
+def test_an_area_outside_its_working_hours_is_not_suggested(db_session: Session):
+    """#132: "Alternatif öneri yalnızca gerçekten boş alanları içerir." An area that is closed for
+    the day at that hour cannot be booked then (P3-H1 working hours), so it is no alternative."""
+    closed = make_facility(db_session, name="Kort 1", area_type=AreaType.TENIS)
+    make_facility(
+        db_session,
+        name="Kort 2 (öğlene kadar)",
+        area_type=AreaType.TENIS,
+        opens_at=time(8),
+        closes_at=time(12),
+    )
+    make_facility(db_session, name="Kort 3", area_type=AreaType.TENIS)
+
+    # 12:00 UTC = 15:00 Istanbul: Kort 2 is closed then, Kort 3 is open.
+    names = postponement.alternative_area_names(db_session, closed, at(12), at(13))
+    # 06:00 UTC = 09:00 Istanbul: both are open.
+    morning = postponement.alternative_area_names(db_session, closed, at(6), at(7))
+
+    assert [name for name in names if name.startswith("Kort")] == ["Kort 3"]
+    assert [name for name in morning if name.startswith("Kort")] == [
+        "Kort 2 (öğlene kadar)",
+        "Kort 3",
+    ]

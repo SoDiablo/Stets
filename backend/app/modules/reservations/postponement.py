@@ -28,6 +28,7 @@ from app.modules.facilities.facilities import service as facilities
 from app.modules.notifications import service as notifications
 from app.modules.reservations import service as reservations
 from app.modules.reservations.models import Reservation
+from app.modules.reservations.slots import is_working_slot
 from app.modules.subscriptions import service as subscriptions
 
 MAKEUP_HOURS = 1  # KAPSAM.md decision 3: +1 hour on the member's account
@@ -151,12 +152,14 @@ def _reservations(session: Session, reservation_ids: list[int]) -> list[Reservat
 def alternative_area_names(
     session: Session, closed_area, starts_at: datetime, ends_at: datetime
 ) -> list[str]:
-    """Other areas of the same type that are open (Kullanıma Açık), not closed and free then."""
+    """Other areas of the same type that are open (Kullanıma Açık), within their working hours at
+    that time (the P3-H1 booking rule), not closed and free then."""
     return [
         candidate.name
         for candidate in facilities.list_available(session)
         if candidate.facility_id != closed_area.facility_id
         and candidate.area_type == closed_area.area_type
+        and is_working_slot((starts_at, ends_at), candidate.opens_at, candidate.closes_at)
         and not facilities.is_closed(session, candidate.facility_id, starts_at, ends_at)
         and reservations.is_slot_free(session, candidate.facility_id, starts_at, ends_at)
     ]
