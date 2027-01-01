@@ -114,8 +114,21 @@ describe('Randevularım', () => {
   })
 
   it.each([
-    ['free', inHours(2), /iade edilir/, true, 'Randevu iptal edildi, saat hakkınız iade edildi.'],
-    ['late', inHours(-2), /iade edilmez/, false, 'Randevu iptal edildi.'],
+    [
+      'free',
+      inHours(2),
+      /iade edilir/,
+      true,
+      'Randevunuz iptal edildi, saat hakkınız iade edildi.',
+    ],
+    [
+      'no-package',
+      inHours(2),
+      /saat hakkı kullanıldıysa iade edilir/i,
+      false,
+      'Randevunuz iptal edildi.',
+    ],
+    ['late', inHours(-2), /iade edilmez/, false, 'Randevunuz iptal edildi.'],
   ])('asks before a %s cancel', async (_name, until, consequence, credit_returned, message) => {
     let rows = [booking({ free_cancel_until: until })]
     const mock = open('/randevularim', {

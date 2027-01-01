@@ -5,7 +5,8 @@ Owner: Hilana (hilananassar). Filled by: M2-HIL-02 (plans), M2-HIL-03 (records).
 Business rules live here. Other modules import only this file — never repository.py or models.py.
 
 Plans (FR-27, FR-28, BR-11):
-- Six maintenance types; the period is 1–365 days (schema + database CHECK).
+- Maintenance types per area type (P3-Hi2, #131: MAINTENANCE_TYPES_BY_AREA); the period is
+  1–365 days (schema + database CHECK).
 - `next_date = last_date + period_days`. Without a last date the user gives the first planned
   date; a different `next_date` next to a `last_date` breaks BR-11 and is refused.
 - A new period recalculates `next_date` from `last_date`. A plan without a last date keeps its
@@ -35,6 +36,7 @@ from app.core.errors import NotFoundError, ValidationFailedError
 from app.core.models import AlertType, User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
 from app.core.time import today_local
+from app.modules.facilities.facilities.service import AreaType
 from app.modules.facilities.maintenance import repository
 from app.modules.facilities.maintenance.models import (
     MaintenancePlan,
@@ -61,7 +63,39 @@ MAINTENANCE_TYPE_LABELS: dict[MaintenanceType, str] = {
     MaintenanceType.SULAMA: "Sulama",
     MaintenanceType.CIM_EKIMI: "Çim Ekimi",
     MaintenanceType.ILACLAMA: "İlaçlama",
+    MaintenanceType.ZEMIN_TEMIZLIGI: "Zemin Temizliği",
+    MaintenanceType.CIZGI_ZEMIN_BOYAMA: "Çizgi / Zemin Boyama",
+    MaintenanceType.FILE_KONTROLU: "File Kontrolü",
+    MaintenanceType.POTA_KONTROLU: "Pota Kontrolü",
+    MaintenanceType.SU_ANALIZI: "Su Analizi (Klor / pH)",
+    MaintenanceType.FILTRE_TEMIZLIGI: "Filtre Temizliği",
+    MaintenanceType.HIJYEN_DEZENFEKSIYON: "Hijyen / Dezenfeksiyon",
+    MaintenanceType.CIHAZ_BAKIMI: "Cihaz Bakımı",
+    MaintenanceType.TESISAT_KONTROLU: "Tesisat Kontrolü",
 }
+
+# P3-Hi2 (#131): the maintenance types of each area type (mapping approved by Kusai).
+_M = MaintenanceType
+_SUPPORT_AREA_TYPES = (_M.HIJYEN_DEZENFEKSIYON, _M.TESISAT_KONTROLU)
+MAINTENANCE_TYPES_BY_AREA: dict[AreaType, tuple[MaintenanceType, ...]] = {
+    AreaType.HALI_SAHA: (
+        _M.BICME,
+        _M.HAVALANDIRMA,
+        _M.GUBRELEME,
+        _M.SULAMA,
+        _M.CIM_EKIMI,
+        _M.ILACLAMA,
+    ),
+    AreaType.TENIS: (_M.ZEMIN_TEMIZLIGI, _M.CIZGI_ZEMIN_BOYAMA, _M.FILE_KONTROLU),
+    AreaType.BASKETBOL: (_M.ZEMIN_TEMIZLIGI, _M.CIZGI_ZEMIN_BOYAMA, _M.POTA_KONTROLU),
+    AreaType.VOLEYBOL: (_M.ZEMIN_TEMIZLIGI, _M.CIZGI_ZEMIN_BOYAMA, _M.FILE_KONTROLU),
+    AreaType.YUZME_HAVUZU: (_M.SU_ANALIZI, _M.FILTRE_TEMIZLIGI, _M.HIJYEN_DEZENFEKSIYON),
+    AreaType.FITNESS: (_M.CIHAZ_BAKIMI, _M.HIJYEN_DEZENFEKSIYON),
+    AreaType.SOYUNMA_ODASI: _SUPPORT_AREA_TYPES,
+    AreaType.DUS: _SUPPORT_AREA_TYPES,
+    AreaType.ORTAK_ALAN: _SUPPORT_AREA_TYPES,
+}
+del _M
 MAINTENANCE_ALERTS = (AlertType.BAKIM_YAKLASIYOR, AlertType.BAKIM_GECIKTI)
 
 FACILITY_NOT_FOUND = "Saha bulunamadı."
@@ -76,6 +110,25 @@ FUTURE_DATE = "Bakım tarihi gelecekte olamaz."
 PLAN_OF_OTHER_FACILITY = "Seçilen bakım planı bu sahaya ait değil."
 NOT_SERIAL = "Bakım kaydı yalnızca seri numaralı ekipmana girilebilir."
 DATE_RANGE = "Başlangıç tarihi bitiş tarihinden sonra olamaz."
+TYPE_NOT_FOR_AREA = "Bu bakım türü bu alanın türüne uygun değil. Uygun türler: {types}."
+
+
+def maintenance_types_for(area_type: AreaType) -> tuple[MaintenanceType, ...]:
+    """P3-Hi2 (#131): the maintenance types allowed for an area type."""
+    return MAINTENANCE_TYPES_BY_AREA.get(area_type, ())
+
+
+def _check_type_for_area(field: str, maintenance_type: str, area_type: AreaType) -> None:
+    """400 when a maintenance type code does not belong to the area type (Turkish message)."""
+    allowed = maintenance_types_for(area_type)
+    if maintenance_type not in allowed:
+        raise ValidationFailedError(
+            {
+                field: TYPE_NOT_FOR_AREA.format(
+                    types=", ".join(MAINTENANCE_TYPE_LABELS[item] for item in allowed),
+                )
+            }
+        )
 
 
 # --- Date rules ----------------------------------------------------------------------------------
@@ -156,19 +209,29 @@ def _plan_or_404(session: Session, plan_id: int, *, for_update: bool = False) ->
     return plan
 
 
-def _facility_name(session: Session, facility_id: int) -> str:
+def _facility(session: Session, facility_id: int):
     facility = repository.get_facility(session, facility_id)
     if facility is None:
         raise NotFoundError(FACILITY_NOT_FOUND)
-    return facility.name
+    return facility
+
+
+def _facility_name(session: Session, facility_id: int) -> str:
+    return _facility(session, facility_id).name
 
 
 # --- Plans: writing (Teknik Personel) -----------------------------------------------------------
 
 
 def create_plan(session: Session, actor: User, data: MaintenancePlanCreate) -> dict[str, Any]:
-    """FR-27, FR-28, BR-11: a new active plan with its next date."""
-    facility_name = _facility_name(session, data.facility_id)
+    """FR-27, FR-28, BR-11: a new active plan with its next date.
+
+    P3-Hi2 (#131): the type must belong to the area type. Older plans keep their type; they are
+    not checked again when edited (only the period and the active flag can change).
+    """
+    facility = _facility(session, data.facility_id)
+    facility_name = facility.name
+    _check_type_for_area("maintenance_type", data.maintenance_type, facility.area_type)
 
     if data.last_date is not None:
         next_date = calculate_next_date(data.last_date, data.period_days)
@@ -326,9 +389,10 @@ def create_record(session: Session, actor: User, data: MaintenanceRecordCreate) 
     if data.maintenance_date > today_local():
         raise ValidationFailedError({"maintenance_date": FUTURE_DATE})
 
-    facility_name = None
+    facility = facility_name = None
     if data.facility_id is not None:
-        facility_name = _facility_name(session, data.facility_id)
+        facility = _facility(session, data.facility_id)
+        facility_name = facility.name
     else:
         # FR-32: a serial-numbered unit from Lina's inventory (404 if it does not exist,
         # 400 for a counted SAYIMLI product).
@@ -342,6 +406,15 @@ def create_record(session: Session, actor: User, data: MaintenanceRecordCreate) 
         plan = _plan_or_404(session, data.plan_id, for_update=True)
         if plan.facility_id != data.facility_id:
             raise ValidationFailedError({"plan_id": PLAN_OF_OTHER_FACILITY})
+
+    # P3-Hi2 (#131): a maintenance type code must fit the area. A free text (a repair, FR-32)
+    # is not a type; an older plan's own type is still accepted for that plan.
+    if (
+        facility is not None
+        and data.maintenance_type in MaintenanceType.__members__
+        and not (plan is not None and data.maintenance_type == plan.maintenance_type)
+    ):
+        _check_type_for_area("maintenance_type", data.maintenance_type, facility.area_type)
 
     record = repository.add_record(
         session,

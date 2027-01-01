@@ -9,6 +9,7 @@ import { Button, IconButton } from '../../shared/ui/Button'
 import { Checkbox, Field, Input } from '../../shared/ui/Field'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { EyeIcon } from '../../shared/ui/icons'
+import { InstallApp } from '../../shared/pwa/InstallApp'
 import { AuthLayout } from './AuthLayout'
 import {
   loginSchema,
@@ -154,6 +155,8 @@ export function LoginPage() {
             Hesap oluştur
           </Link>
         </p>
+
+        <InstallApp dismissible />
 
         {problem ? (
           <InlineAlert tone="danger" title={problem.title} rule={problem.rule}>

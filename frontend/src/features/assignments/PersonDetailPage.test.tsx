@@ -106,7 +106,7 @@ describe('UI-6 F5 Kisi Detayi', () => {
             assignment_id: 2,
             person: { person_id: 1, full_name: 'Elif Sahin' },
             equipment: { equipment_id: 1, name: 'Kaleci Eldiveni', serial_no: 'STETS-KAL-001' },
-            issued_by: { user_id: 1, full_name: 'Depo' },
+            issued_by: { user_id: 1, full_name: 'Ahmet Demir', phone: '0533 444 55 66' },
             quantity: 2,
             returned_qty: 0,
             open_qty: 2,
@@ -174,6 +174,9 @@ describe('UI-6 F5 Kisi Detayi', () => {
     expect(table).toBeInTheDocument()
     expect(screen.getByText('Kaleci Eldiveni')).toBeInTheDocument()
     expect(screen.getByText('STETS-KAL-001')).toBeInTheDocument()
+    expect(screen.getByText('Ahmet Demir')).toBeInTheDocument()
+    expect(screen.getByText('0533 444 55 66')).toBeInTheDocument()
+    expect(screen.getByText('Telefon kayıtlı değil')).toBeInTheDocument()
 
     // The returns as an expandable row with the condition badge and the fault link.
     expect(screen.getByText('1 kayıt')).toBeInTheDocument()

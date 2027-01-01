@@ -17,6 +17,7 @@ from app.modules.facilities.facilities.models import (
     SUPPORT_AREA_TYPES,
     AreaType,
     Facility,
+    FacilityClosure,
     FacilityStatus,
     FacilityStatusHistory,
 )
@@ -66,15 +67,49 @@ def facilities_query(
     return statement
 
 
-def support_areas(session: Session, parent_facility_id: int) -> list[Facility]:
-    """Support areas linked to a sport area, by name (P3-Hi1)."""
-    return list(
-        session.scalars(
-            select(Facility)
-            .where(Facility.parent_facility_id == parent_facility_id)
-            .order_by(Facility.name, Facility.facility_id)
-        )
+def support_areas(
+    session: Session, parent_facility_id: int, *, for_update: bool = False
+) -> list[Facility]:
+    """Support areas linked to a sport area, by name (P3-Hi1). `for_update` locks them and reads
+    their latest committed state (a plain read in MySQL sees the transaction's first snapshot)."""
+    statement = (
+        select(Facility)
+        .where(Facility.parent_facility_id == parent_facility_id)
+        .order_by(Facility.name, Facility.facility_id)
     )
+    if for_update:
+        statement = statement.with_for_update().execution_options(populate_existing=True)
+    return list(session.scalars(statement))
+
+
+def closures_query(facility_id: int) -> Select[Any]:
+    """Closures of one facility with the creator's name, newest start first."""
+    return (
+        select(FacilityClosure, User.full_name)
+        .join(User, User.user_id == FacilityClosure.created_by)
+        .where(FacilityClosure.facility_id == facility_id)
+        .order_by(FacilityClosure.starts_at.desc(), FacilityClosure.closure_id.desc())
+    )
+
+
+def add_closure(session: Session, closure: FacilityClosure) -> FacilityClosure:
+    session.add(closure)
+    session.flush()
+    return closure
+
+
+def active_closure_overlaps(
+    session: Session, facility_id: int, starts_at: datetime, ends_at: datetime
+) -> bool:
+    """An active closure of the facility overlaps [starts_at, ends_at): both ranges half-open, so
+    ranges that only touch (one ends when the other starts) do not overlap (P3-Hi3)."""
+    statement = select(FacilityClosure.closure_id).where(
+        FacilityClosure.facility_id == facility_id,
+        FacilityClosure.is_active.is_(True),
+        FacilityClosure.starts_at < ends_at,
+        FacilityClosure.ends_at > starts_at,
+    )
+    return session.scalar(statement.limit(1)) is not None
 
 
 def has_support_areas(session: Session, facility_id: int) -> bool:

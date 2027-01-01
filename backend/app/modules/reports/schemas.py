@@ -4,3 +4,32 @@ Owner: Kusai (SoDiablo). Filled by: M2-KUS-06 (framework, export), M3-KUS-03 (re
 
 Field names and shapes follow api-contracts §3, §3.2; Turkish messages (NFR-09).
 """
+
+from datetime import date
+
+from pydantic import BaseModel
+
+from app.core.time import UtcDateTime
+from app.modules.reservations.service import ReservationStatus
+from app.modules.subscriptions.service import PaymentStatus, SubscriptionState, SubscriptionType
+
+
+class ReservationReportItem(BaseModel):
+    reservation_id: int
+    facility_name: str
+    member_name: str
+    starts_at: UtcDateTime
+    ends_at: UtcDateTime
+    status: ReservationStatus
+
+
+class SubscriptionReportItem(BaseModel):
+    subscription_id: int
+    member_name: str
+    subscription_type: SubscriptionType
+    facility_name: str | None
+    starts_on: date
+    ends_on: date
+    remaining_hours: int | None
+    state: SubscriptionState
+    payment_status: PaymentStatus

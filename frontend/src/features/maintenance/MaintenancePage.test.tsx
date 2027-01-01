@@ -20,6 +20,7 @@ const FACILITIES = {
       location: null,
       capacity: 22,
       status: 'ACIK',
+      area_type: 'HALI_SAHA',
     },
     {
       facility_id: 2,
@@ -29,6 +30,7 @@ const FACILITIES = {
       location: null,
       capacity: 22,
       status: 'ACIK',
+      area_type: 'HALI_SAHA',
     },
   ],
   total: 2,

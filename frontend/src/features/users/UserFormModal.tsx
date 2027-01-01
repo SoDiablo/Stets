@@ -26,7 +26,7 @@ import {
 } from './user-schema'
 import styles from './UsersPage.module.css'
 
-const FORM_FIELDS = ['full_name', 'email', 'role_id', 'password'] as const
+const FORM_FIELDS = ['full_name', 'email', 'phone', 'role_id', 'password'] as const
 
 export interface UserFormModalProps {
   mode: UserFormMode
@@ -53,25 +53,28 @@ export function UserFormModal({ mode, user, roles, isSelf, onClose }: UserFormMo
     setFocus,
     formState: { errors },
   } = useForm<UserFormInput, unknown, UserFormValues>({
-    resolver: zodResolver(userFormSchema(mode)),
+    resolver: zodResolver(userFormSchema(mode, isMember)),
     defaultValues: {
       full_name: user?.full_name ?? '',
       email: user?.email ?? '',
+      phone: user?.phone ?? '',
       role_id: user ? String(user.role.role_id) : '',
       password: '',
     },
   })
 
   const save = useMutation({
-    mutationFn: ({ full_name, email, role_id, password }: UserFormValues) => {
+    mutationFn: ({ full_name, email, phone, role_id, password }: UserFormValues) => {
       if (mode === 'create') {
-        return usersApi.create({ full_name, email, role_id: Number(role_id), password })
+        return usersApi.create({ full_name, email, phone, role_id: Number(role_id), password })
       }
       // Own account (D-29) and member accounts (P3-K1): the role is shown but never sent.
-      return usersApi.update(
-        user!.user_id,
-        roleFixed ? { full_name, email } : { full_name, email, role_id: Number(role_id) },
-      )
+      return usersApi.update(user!.user_id, {
+        full_name,
+        email,
+        ...(isMember ? {} : { phone }),
+        ...(roleFixed ? {} : { role_id: Number(role_id) }),
+      })
     },
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: userKeys.all })
@@ -140,6 +143,12 @@ export function UserFormModal({ mode, user, roles, isSelf, onClose }: UserFormMo
         <Field label="E-posta adresi" error={errors.email?.message}>
           <Input type="email" autoComplete="off" spellCheck={false} {...register('email')} />
         </Field>
+
+        {isMember ? null : (
+          <Field label="Telefon" error={errors.phone?.message}>
+            <Input type="tel" autoComplete="off" {...register('phone')} />
+          </Field>
+        )}
 
         <Field
           label="Rol"

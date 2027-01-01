@@ -30,7 +30,13 @@ from app.core.security import hash_password
 from app.core.time import utc_now
 from app.modules.assignments import service as assignments
 from app.modules.users import repository
-from app.modules.users.schemas import MemberCreate, MemberRegister, UserCreate, UserUpdate
+from app.modules.users.schemas import (
+    MemberCreate,
+    MemberRegister,
+    MemberUpdate,
+    UserCreate,
+    UserUpdate,
+)
 
 ENTITY = "user"
 
@@ -39,6 +45,8 @@ OWN_STATUS = "Kendi hesabınızı pasife alamazsınız."
 OWN_ROLE = "Kendi rolünüzü değiştiremezsiniz."
 USER_NOT_FOUND = "Kullanıcı bulunamadı."
 MEMBER_ROLE_NOT_HERE = "Üye hesapları bu ekrandan açılamaz."
+MEMBER_PHONE_NOT_HERE = "Üyenin telefonu Üyeler ekranından düzenlenir."
+MEMBER_NOT_FOUND = "Üye bulunamadı."
 MEMBER_ROLE_FIXED = "Üye hesabının rolü değiştirilemez."
 
 
@@ -95,6 +103,7 @@ def create_user(session: Session, actor: User, data: UserCreate) -> User:
         User(
             full_name=data.full_name,
             email=data.email,
+            phone=data.phone,
             role_id=role.role_id,
             password_hash=hash_password(data.password),
             is_active=True,
@@ -122,6 +131,11 @@ def update_user(session: Session, actor: User, user_id: int, data: UserUpdate) -
     if "email" in sent and data.email != user.email:
         _ensure_email_free(session, data.email, except_user_id=user.user_id)  # type: ignore[arg-type]
         changes["email"] = {"old": user.email, "new": data.email}
+
+    if "phone" in sent and data.phone != user.phone:
+        if user.role.role_name == RoleName.UYE:
+            raise ValidationFailedError({"phone": MEMBER_PHONE_NOT_HERE})
+        changes["phone"] = {"old": user.phone, "new": data.phone}
 
     new_role: Role | None = None
     if "role_id" in sent and data.role_id != user.role_id:
@@ -211,6 +225,32 @@ def register_member(session: Session, data: MemberRegister) -> User:
 
 def create_member(session: Session, actor: User, data: MemberCreate) -> User:
     return _add_member(session, actor, data, person_id=data.person_id)
+
+
+def update_member(session: Session, actor: User, user_id: int, data: MemberUpdate) -> User:
+    """Name and phone of the account and its person record, in one transaction."""
+    member = repository.get_user(session, user_id, for_update=True)
+    if member is None or member.role.role_name != RoleName.UYE:
+        raise NotFoundError(MEMBER_NOT_FOUND)
+    changes = {
+        field: {"old": getattr(member, field), "new": value}
+        for field, value in data.model_dump().items()
+        if getattr(member, field) != value
+    }
+    for field, change in changes.items():
+        setattr(member, field, change["new"])
+    if changes:
+        audit.log(session, actor.user_id, AuditAction.USER_UPDATED, ENTITY, user_id, changes)
+    if member.person_id is not None:
+        assignments.update_member_person(
+            session,
+            actor.user_id,
+            member.person_id,
+            full_name=data.full_name if "full_name" in changes else None,
+            phone=data.phone,
+        )
+    session.commit()
+    return member
 
 
 def _add_member(

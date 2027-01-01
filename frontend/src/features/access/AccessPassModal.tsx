@@ -31,7 +31,7 @@ export function AccessPassModal({ member, onClose }: AccessPassModalProps) {
   const [reservationId, setReservationId] = useState('')
   const [from, setFrom] = useState(() => toInput(Date.now()))
   const [until, setUntil] = useState(() => toInput(Date.now() + 3 * HOUR))
-  const [uses, setUses] = useState('2')
+  const [uses, setUses] = useState('1')
   const [invalid, setInvalid] = useState<string | null>(null)
 
   const reservations = useQuery({
@@ -94,7 +94,7 @@ export function AccessPassModal({ member, onClose }: AccessPassModalProps) {
           <QrImage svg={pass.svg} alt={`${pass.member_name} için erişim QR'ı`} />
           <p>
             {formatDateTime(pass.valid_from)} – {formatDateTime(pass.valid_until)} · {pass.max_uses}{' '}
-            okutma
+            giriş
           </p>
           <p>Pencere kapanınca kod tekrar gösterilmez; üyeye vermek için yazdırın.</p>
         </div>
@@ -151,11 +151,11 @@ export function AccessPassModal({ member, onClose }: AccessPassModalProps) {
             </Field>
           </>
         )}
-        <Field label="Kullanım hakkı" hint="Giriş ve çıkış ayrı sayılır.">
+        <Field label="Kullanım hakkı" hint="Çıkış kullanım sayılmaz.">
           <Select value={uses} onChange={(event) => setUses(event.target.value)}>
             {Array.from({ length: MAX_USES }, (_, index) => (
               <option key={index} value={index + 1}>
-                {index + 1} okutma
+                {index + 1} giriş
               </option>
             ))}
           </Select>

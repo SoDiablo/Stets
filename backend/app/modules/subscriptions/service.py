@@ -12,6 +12,7 @@ balances with locking reads (repository `locking=True`), so two requests for the
 handled one after the other and the second sees the first one's movement.
 """
 
+import enum
 from dataclasses import dataclass
 from datetime import date, datetime, time
 
@@ -159,6 +160,15 @@ def consume_credit(session: Session, member_user_id: int, reservation_id: int) -
         reservation_id=reservation_id,
     )
     return True
+
+
+def used_credit_for_reservation(session: Session, reservation_id: int) -> CreditMovementType | None:
+    """Which hour this reservation used and still holds: TELAFI or PAKET; None if none.
+
+    `reservations.cancel` gives back exactly that hour (P3-H2).
+    """
+    # STUB: P3-L1 (#125)
+    return None
 
 
 def grant_credit(
@@ -500,6 +510,52 @@ def get_active_for_user(session: Session, member_user_id: int) -> list[Subscript
 def get_makeup_hours(session: Session, member_user_id: int) -> int:
     """Unused make-up hours on the member's account (balance of the TELAFI pool)."""
     return repository.makeup_balance(session, member_user_id)
+
+
+class SubscriptionState(enum.StrEnum):
+    """Where a subscription stands today (Europe/Istanbul), for the Abonelikler report (P3-L5)."""
+
+    AKTIF = "AKTIF"  # not ended; also one that has not started yet
+    EK_SURE = "EK_SURE"  # ends_on is past, the grace period is not
+    KAPANDI = "KAPANDI"  # status KAPANDI, or past the grace period (even before the job closes it)
+
+
+@dataclass(frozen=True)
+class SubscriptionReportFilters:
+    """Filters of the Abonelikler report (P3-L5); None = no filter."""
+
+    subscription_type: SubscriptionType | None = None
+    state: SubscriptionState | None = None
+    payment_status: PaymentStatus | None = None
+    ends_from: date | None = None  # ends_on on or after this day
+    ends_to: date | None = None  # ends_on on or before this day
+
+
+@dataclass(frozen=True)
+class SubscriptionReportRow:
+    """One line of the Abonelikler report. Dates are local calendar dates."""
+
+    subscription_id: int
+    member_name: str
+    subscription_type: SubscriptionType
+    facility_id: int | None  # the report looks up the name; this module may not read facilities
+    starts_on: date
+    ends_on: date
+    remaining_hours: int | None  # PAKET only: balance of its credit movements
+    state: SubscriptionState
+    payment_status: PaymentStatus
+
+
+def list_for_report(
+    session: Session, filters: SubscriptionReportFilters
+) -> list[SubscriptionReportRow]:
+    """Every subscription that matches, earliest `ends_on` first, then the lowest id. Read-only.
+
+    No paging: the report pages the rows itself. Filters are combined with AND; `ends_from` and
+    `ends_to` are both included and compare `ends_on` itself, without the grace days.
+    """
+    # STUB: P3-L1 (#125)
+    return []
 
 
 def get_payment_status(session: Session, subscription_id: int) -> PaymentStatus:

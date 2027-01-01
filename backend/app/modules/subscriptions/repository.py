@@ -101,8 +101,12 @@ def subscription_movements(session: Session, subscription_id: int) -> list[Row[A
 def get_user(session: Session, user_id: int, *, for_update: bool = False) -> User | None:
     """The member's account (core table). `for_update` locks the row until the transaction ends;
     the credit functions use it to handle one member's credit at a time (same pattern as the
-    access module's entry check)."""
-    return session.get(User, user_id, with_for_update=for_update)
+    access module's entry check). Only the `users` row is locked (FOR UPDATE OF users): the
+    eager-loaded `roles` row is shared by every member, and locking it would make two members'
+    bookings wait for each other (same form as reservations/repository.get_user)."""
+    return session.get(
+        User, user_id, with_for_update={"of": User} if for_update else None, populate_existing=True
+    )
 
 
 def add_subscription(session: Session, subscription: Subscription) -> Subscription:

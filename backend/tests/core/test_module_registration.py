@@ -29,8 +29,13 @@ EXPECTED_ROUTER_MODULES = {
     "app.modules.dashboard.router",
     "app.modules.reports.router",
     "app.modules.audit.router",
+    "app.modules.reservations.router",
 }
-EXPECTED_JOB_MODULES = {"app.modules.assignments.jobs", "app.modules.facilities.jobs"}
+EXPECTED_JOB_MODULES = {
+    "app.modules.access.jobs",
+    "app.modules.assignments.jobs",
+    "app.modules.facilities.jobs",
+}
 
 
 def discover(file_stem: str) -> dict[str, ModuleType]:
@@ -89,6 +94,11 @@ def test_the_scheduler_starts_with_every_module_registered():
         job_ids = {job.id for job in running.get_jobs()}
         assert "assignments.mark_overdue" in job_ids
         assert "facilities.check_maintenance_due" in job_ids
+        assert {
+            "access.close_open_entries",
+            "access.finish_reservations",
+            "access.finish_reservations.quarterly",
+        } <= job_ids
     finally:
         running.shutdown(wait=False)
         scheduler.clear_registrations()

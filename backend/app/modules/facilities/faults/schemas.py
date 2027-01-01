@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.core.time import UtcDateTime
-from app.modules.facilities.faults.models import FaultSeverity, FaultStatus
+from app.modules.facilities.faults.models import FaultSeverity, FaultStatus, RoomFaultDegree
 
 
 def _required_text(value: str) -> str:
@@ -45,6 +45,8 @@ class FaultCreate(BaseModel):
     description: Description
     severity: FaultSeverity
     affected_qty: int | None = Field(None, gt=0)
+    # P3-Hi4 (#133): required for a changing-room fault, not allowed for anything else.
+    room_fault_degree: RoomFaultDegree | None = None
 
 
 class FaultTransition(BaseModel):
@@ -84,6 +86,7 @@ class FaultOut(BaseModel):
     description: str
     severity: FaultSeverity
     affected_qty: int | None
+    room_fault_degree: RoomFaultDegree | None = None
     status: FaultStatus
     reported_by: int
     reported_by_name: str
@@ -94,6 +97,17 @@ class FaultOut(BaseModel):
     scrap_requested_at: UtcDateTime | None
     # UI-6 / F2: the scrap requests of this fault (every role sees the history).
     scrap_requests: list["ScrapRequestOut"] = []
+    # P3-Hi4 (#133): only in the answer to POST /faults for a major changing-room fault; the open
+    # changing rooms of the same sport area. Empty everywhere else.
+    alternative_rooms: list["AlternativeRoomOut"] = []
+    # P3-Hi4 (#133): only in the answer to POST /faults when a major fault closed the last open
+    # changing room and the sport area was closed until the end of today. None everywhere else.
+    postponed_count: int | None = None
+
+
+class AlternativeRoomOut(BaseModel):
+    facility_id: int
+    name: str
 
 
 class ScrapRequestCreate(BaseModel):

@@ -76,6 +76,7 @@ class UserOut(BaseModel):
     user_id: int
     full_name: str
     email: str
+    phone: str | None
     role: UserRoleOut
     is_active: bool
     locked_until: UtcDateTime | None
@@ -87,6 +88,7 @@ class UserCreate(BaseModel):
 
     full_name: FullName
     email: Email
+    phone: Phone  # P3-H2 (#122): shown on the zimmet details to the person who receives it
     role_id: int = Field(ge=1)
     password: Password
 
@@ -98,6 +100,7 @@ class UserUpdate(BaseModel):
 
     full_name: FullName | None = None
     email: Email | None = None
+    phone: Phone | None = None
     role_id: int | None = Field(default=None, ge=1)
 
 
@@ -127,8 +130,16 @@ class MemberCreate(MemberRegister):
     person_id: int | None = Field(default=None, ge=1)
 
 
+class MemberUpdate(BaseModel):
+    """`PATCH /members/{user_id}` (staff). Nothing else can be sent: no role, e-mail or password."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: FullName
+    phone: Phone
+
+
 class MemberOut(UserOut):
-    phone: str | None
     person_id: int | None
 
 

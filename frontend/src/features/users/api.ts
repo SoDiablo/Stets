@@ -2,11 +2,13 @@
  * /roles and /users (api-contracts §3). Owner: Kusai — M2-KUS-01.
  * Yönetici only; there is no delete (BR-16) — users are made passive with `setStatus`.
  */
-import type { User } from '../../shared/api/auth'
+import type { User as SessionUser } from '../../shared/api/auth'
 import { api, type Page } from '../../shared/api/client'
 import type { RoleName } from '../../shared/labels/tr'
 
-export type { User }
+export interface User extends SessionUser {
+  phone: string | null
+}
 
 export interface RoleOption {
   role_id: number
@@ -26,6 +28,7 @@ export interface UserFilters {
 export interface UserCreateBody {
   full_name: string
   email: string
+  phone: string
   role_id: number
   password: string
 }

@@ -4,6 +4,7 @@ In backend/, after `alembic upgrade head`, on a database without products:
 
     python -m app.demo --check    # list the steps: ready / waiting / not written yet
     python -m app.demo            # run every ready step, then list what is still missing
+    python -m app.demo --base-date 2027-01-08    # dates relative to that day instead of today
 
 Running it again on the same database creates nothing new: every step skips what already exists.
 
@@ -16,19 +17,21 @@ The steps skip what already exists, so the command can be run again: a second ru
 new and no duplicate stock movements. Refused when APP_ENV=production (same rule as app.seed).
 """
 
+import argparse
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+import app.models  # noqa: F401  (registers every table on Base.metadata)
 from app.core.config import get_settings
 from app.core.database import get_sessionmaker
 from app.core.models import RoleName, User
-from app.core.time import today_local
-from app.demo import data
+from app.core.time import frozen_time, local_timezone, today_local, utc_now
+from app.demo import data, reservations
 from app.demo.readiness import not_ready
 from app.modules.assignments import jobs as assignments_jobs
 from app.modules.assignments import service as assignments_service
@@ -78,7 +81,7 @@ class Step:
 
 def _demo_user(session: Session, role: RoleName) -> User:
     """The demo account of a role (step 1): the author in the audit log."""
-    email = next(email for _, email, user_role in DEMO_USERS if user_role == role)
+    email = next(email for _, email, user_role, _ in DEMO_USERS if user_role == role)
     return session.scalars(select(User).where(User.email == email)).one()
 
 
@@ -352,6 +355,7 @@ STEPS: tuple[Step, ...] = (
     Step("İadeler: Sağlam, Hasarlı (arıza açar), Kayıp", ("H3", "F0", "F5"), _returns),
     Step("Depoda arıza ve onarım", ("F5", "F6"), _faults),
     Step("Gecikme ve bakım uyarıları (günlük işler)", ("H4", "F4"), _alerts),
+    Step("Üyeler, randevular, ekipman talepleri, giriş/çıkış", (), reservations.load),
 )
 
 
@@ -390,9 +394,34 @@ def run(session: Session, demo_password: str, steps: tuple[Step, ...] = STEPS) -
     return done
 
 
+def _base_date(text: str) -> date:
+    try:
+        return datetime.strptime(text, "%Y-%m-%d").date()
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"geçersiz tarih: {text!r}. Biçim YYYY-AA-GG olmalıdır, örneğin 2027-01-08."
+        ) from None
+
+
+def _start_of(day: date | None) -> datetime:
+    """The clock of a load: now, or the start of another base day."""
+    if day is None or day == today_local():
+        return utc_now()
+    return datetime.combine(day, time.min, local_timezone())
+
+
 def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="python -m app.demo")
+    parser.add_argument("--check", action="store_true", help="adımları listele, veri yükleme")
+    parser.add_argument(
+        "--base-date",
+        type=_base_date,
+        metavar="YYYY-AA-GG",
+        help="tüm tarihlerin göre hesaplandığı gün (varsayılan: bugün)",
+    )
+    args = parser.parse_args(argv)
     print("\n".join(report()))
-    if "--check" in argv:
+    if args.check:
         return 0
     try:
         demo_password = demo_password_from(get_settings())
@@ -401,6 +430,13 @@ def main(argv: list[str]) -> int:
         return 1
     with get_sessionmaker()() as session:
         if demo_data_loaded(session):
+            # Without the option a restart of the online demo (scripts/start-demo.sh) stays fine.
+            if args.base_date and args.base_date != reservations.loaded_base_date(session):
+                print(
+                    "Demo verisi yüklenmedi: veritabanında başka bir temel tarihle yüklenmiş demo "
+                    "verisi var. Önce veritabanını sıfırlayın (bkz. README)."
+                )
+                return 1
             print("Demo verisi zaten yüklü; yeni bir şey eklenmedi.")
             run(session, demo_password)  # every step skips what exists
             print(f"\n{len(STEPS)}/{len(STEPS)} adım hazır, veri zaten var.")
@@ -411,7 +447,8 @@ def main(argv: list[str]) -> int:
                 "Temiz bir veritabanı gerekir (bkz. README)."
             )
             return 1
-        done = run(session, demo_password)
+        with frozen_time(_start_of(args.base_date)):
+            done = run(session, demo_password)
     print(f"\n{len(done)}/{len(STEPS)} adım yüklendi.")
     return 0 if len(done) == len(STEPS) else 2
 

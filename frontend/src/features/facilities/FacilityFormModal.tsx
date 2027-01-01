@@ -20,6 +20,7 @@ import { useToast } from '../../shared/ui/toast-context'
 import { facilitiesApi, facilityKeys, type Facility, type FacilityFilters } from './api'
 import { SPORT_AREA_TYPES, SUPPORT_AREA_TYPES, areaTypeLabel, isSupportArea } from './area-types'
 import {
+  DEFAULT_HOURS,
   facilityFormSchema,
   type FacilityFormInput,
   type FacilityFormValues,
@@ -35,6 +36,8 @@ const FORM_FIELDS = [
   'surface_type',
   'location',
   'capacity',
+  'opens_at',
+  'closes_at',
 ] as const
 
 /** Sport areas a support area can be linked to (at most 100 — P-06). */
@@ -78,6 +81,8 @@ export function FacilityFormModal({ facility, onClose }: FacilityFormModalProps)
       surface_type: facility?.surface_type ?? '',
       location: facility?.location ?? '',
       capacity: facility?.capacity != null ? String(facility.capacity) : '',
+      opens_at: (facility?.opens_at ?? DEFAULT_HOURS.opens_at).slice(0, 5),
+      closes_at: (facility?.closes_at ?? DEFAULT_HOURS.closes_at).slice(0, 5),
     },
   })
 
@@ -249,7 +254,17 @@ export function FacilityFormModal({ facility, onClose }: FacilityFormModalProps)
           )}
         />
 
-        <Checkbox label="QR/turnike etkin" {...register('qr_enabled')} />
+        <Field label="Açılış saati" error={errors.opens_at?.message}>
+          <Input type="time" {...register('opens_at')} />
+        </Field>
+        <Field
+          label="Kapanış saati"
+          error={errors.closes_at?.message}
+          hint="İsteğe bağlı; boş bırakılırsa 08:00–23:00 kullanılır."
+        >
+          <Input type="time" {...register('closes_at')} />
+        </Field>
+        {support ? null : <Checkbox label="QR/turnike etkin" {...register('qr_enabled')} />}
       </form>
     </Modal>
   )

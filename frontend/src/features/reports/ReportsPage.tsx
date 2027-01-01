@@ -1,7 +1,8 @@
 /**
  * Raporlar - screen 9.7, route /raporlar. Owner: Kusai (SoDiablo). UI-4 (#96).
  *
- * A read-only report screen with four tabs: Stok Durumu, Stok Hareketleri, Zimmetler, Bakım.
+ * A read-only report screen with the tabs Stok Durumu, Stok Hareketleri, Zimmetler, Bakım,
+ * Randevular and Abonelikler (P3-L5).
  * Each role sees only its own tabs (REPORT_TABS). "Yazdır" prints the open tab; the print
  * stylesheet hides the menu, the top bar and the filters' chrome. "PDF indir" and "Excel indir"
  * in each tab's toolbar download every row of the tab's filters (FR-41).
@@ -17,7 +18,9 @@ import { REPORT_TABS, type ReportTab } from './api'
 import { AssignmentReport } from './AssignmentReport'
 import { MaintenanceReport } from './MaintenanceReport'
 import { MovementReport } from './MovementReport'
+import { ReservationReport } from './ReservationReport'
 import { StockReport } from './StockReport'
+import { SubscriptionReport } from './SubscriptionReport'
 import styles from './Reports.module.css'
 
 const ID_PREFIX = 'rapor'
@@ -27,6 +30,8 @@ const PANELS: Record<ReportTab, ComponentType> = {
   hareketler: MovementReport,
   zimmetler: AssignmentReport,
   bakim: MaintenanceReport,
+  randevular: ReservationReport,
+  abonelikler: SubscriptionReport,
 }
 
 export function ReportsPage() {
