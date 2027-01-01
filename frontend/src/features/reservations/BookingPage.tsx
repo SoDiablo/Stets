@@ -3,7 +3,7 @@
  * The member books at /randevularim/yeni, staff for a member at /randevular/yeni.
  */
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import { formatDate } from '../../shared/format'
@@ -18,6 +18,7 @@ import { BookingModal } from './BookingModal'
 import { addDays } from '../maintenance/plan-schema'
 import { todayIso } from '../maintenance/record-schema'
 import styles from './Reservations.module.css'
+import { readLastChoice, saveLastChoice } from './last-choice'
 import { SlotGrid } from './SlotGrid'
 
 const WEEK = 7
@@ -26,10 +27,14 @@ const messageOf = (error: unknown) => (error instanceof ApiError ? error.message
 
 export function BookingPage({ forMember }: { forMember: boolean }) {
   const navigate = useNavigate()
-  const [sport, setSport] = useState('')
-  const [areaId, setAreaId] = useState('')
-  const [start, setStart] = useState(() => todayIso())
+  const [last] = useState(() => (forMember ? readLastChoice() : null))
+  const [sport, setSport] = useState(last?.sport ?? '')
+  const [areaId, setAreaId] = useState(last?.areaId ?? '')
+  const [start, setStart] = useState(last?.start ?? todayIso())
   const [picked, setPicked] = useState<Slot | null>(null)
+  useEffect(() => {
+    if (forMember) saveLastChoice({ sport, areaId, start })
+  }, [forMember, sport, areaId, start])
   const listPath = forMember ? '/randevular' : '/randevularim'
 
   const areas = useQuery({

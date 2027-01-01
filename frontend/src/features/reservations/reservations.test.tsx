@@ -149,6 +149,15 @@ describe('Randevu Al (üye)', () => {
 
 describe('Randevular (personel)', () => {
   const MEMBER = { user_id: 42, full_name: 'Elif Şahin', email: 'elif@test.local', phone: null }
+  const INFO = {
+    ...MEMBER,
+    phone: '0532 111 22 33',
+    is_active: true,
+    has_overdue_assignment: false,
+    has_open_assignment_exception: false,
+    subscriptions: [],
+    makeup_hours: 0,
+  }
 
   it('books for the chosen active member', async () => {
     const api = open('TEKNIK_PERSONEL', '/randevular/yeni', {
@@ -161,6 +170,7 @@ describe('Randevular (personel)', () => {
         page: 1,
         page_size: 20,
       },
+      'GET /api/v1/reservations/members/42': INFO,
       'GET /api/v1/reservations': { items: [], total: 0, page: 1, page_size: 20 },
       'GET /api/v1/facilities': { items: [], total: 0, page: 1, page_size: 100 },
       'POST /api/v1/reservations': jsonResponse({ reservation_id: 5, equipment: [] }, 201),
@@ -172,16 +182,119 @@ describe('Randevular (personel)', () => {
     await userEvent.click(save)
     expect(within(dialog).getByText('Randevunun sahibi olan üyeyi seçin.')).toBeInTheDocument()
 
-    await userEvent.type(within(dialog).getByLabelText('Üye ara'), 'eli')
+    const search = within(dialog).getByRole('combobox', { name: 'Üye' })
+    await userEvent.type(search, 'eli')
     await within(dialog).findByRole('option', { name: /Elif Şahin/ })
     expect(within(dialog).queryByRole('option', { name: /Pasif Üye/ })).not.toBeInTheDocument()
-    await userEvent.selectOptions(within(dialog).getByLabelText('Üye'), '42')
+    await userEvent.click(within(dialog).getByRole('option', { name: /Elif Şahin/ }))
+    const card = await within(dialog).findByRole('region', { name: 'Seçilen üye' })
+    expect(card).toHaveTextContent('Elif Şahin')
     await userEvent.click(save)
 
     await waitFor(() => expect(window.location.pathname).toBe('/randevular'))
     expect(api.calls.find((call) => call.method === 'POST')?.body).toMatchObject({
       member_user_id: 42,
     })
+  })
+
+  const chooseElif = async (role: string, info: object) => {
+    const api = open(role, '/randevular/yeni', {
+      'GET /api/v1/members': {
+        items: [
+          { ...MEMBER, is_active: true, role: { role_id: 4, role_name: 'UYE' }, person_id: 7 },
+        ],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      },
+      'GET /api/v1/reservations/members/42': () => info,
+      'PATCH /api/v1/members/42': MEMBER,
+    })
+    await pickTennis()
+    await userEvent.click(await freeHour())
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Üye' }), 'eli')
+    await userEvent.click(await screen.findByRole('option', { name: /Elif/ }))
+    return { api, card: await screen.findByRole('region', { name: 'Seçilen üye' }) }
+  }
+
+  it('shows phone, subscription, package and make-up hours of the member', async () => {
+    const { card } = await chooseElif('TEKNIK_PERSONEL', {
+      ...INFO,
+      subscriptions: [
+        {
+          subscription_id: 1,
+          subscription_type: 'PAKET',
+          ends_on: '2027-02-01',
+          remaining_hours: 5,
+        },
+      ],
+      makeup_hours: 2,
+    })
+
+    expect(await within(card).findByText('0532 111 22 33')).toBeInTheDocument()
+    expect(card).toHaveTextContent('Paket (01.02.2027)')
+    expect(card).toHaveTextContent('Kalan paket saati5')
+    expect(card).toHaveTextContent('Telafi saati2')
+  })
+
+  it('warns about an overdue zimmet and a missing phone, and shows — without a subscription', async () => {
+    const { card } = await chooseElif('TEKNIK_PERSONEL', {
+      ...INFO,
+      phone: null,
+      has_overdue_assignment: true,
+    })
+
+    expect(await within(card).findByText(/Bu üyenin gecikmiş zimmeti var/)).toBeInTheDocument()
+    expect(within(card).getByText(/randevu yapılamaz/)).toBeInTheDocument()
+    expect(card).toHaveTextContent('Abonelik—')
+    expect(card).toHaveTextContent('Telafi saati—')
+  })
+
+  it.each(['YONETICI', 'TEKNIK_PERSONEL'])(
+    'lets %s add the missing phone without losing the booking',
+    async (role) => {
+      const info = { ...INFO, phone: null as string | null }
+      const { api, card } = await chooseElif(role, info)
+      await within(card).findByText(/randevu yapılamaz/)
+      await userEvent.click(within(card).getByRole('button', { name: 'Üye bilgilerini düzenle' }))
+
+      const editor = screen.getByRole('dialog', { name: 'Üyeyi Düzenle' })
+      await userEvent.type(within(editor).getByLabelText('Telefon'), '05334445566')
+      info.phone = '0533 444 55 66'
+      await userEvent.click(within(editor).getByRole('button', { name: 'Değişiklikleri Kaydet' }))
+
+      await waitFor(() => expect(card).toHaveTextContent('0533 444 55 66'))
+      expect(within(card).queryByText(/randevu yapılamaz/)).not.toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'Randevu oluşturulsun mu?' })).toBeInTheDocument()
+      expect(api.calls.find((call) => call.method === 'PATCH')?.body).toEqual({
+        full_name: 'Elif Şahin',
+        phone: '05334445566',
+      })
+      expect(api.calls.some((call) => call.method === 'POST')).toBe(false)
+    },
+  )
+
+  it('opens with the area and day chosen last in this session', async () => {
+    window.sessionStorage.setItem(
+      'stets.v1.lastBooking',
+      JSON.stringify({ sport: 'HALI_SAHA', areaId: '3', start: TOMORROW }),
+    )
+    open('TEKNIK_PERSONEL', '/randevular/yeni')
+
+    expect(await screen.findByLabelText('Alan')).toHaveValue('3')
+    expect(screen.getByLabelText('Başlangıç günü')).toHaveValue(TOMORROW)
+    await userEvent.selectOptions(screen.getByLabelText('Alan'), '2')
+    expect(window.sessionStorage.getItem('stets.v1.lastBooking')).toContain('"areaId":"2"')
+  })
+
+  it('does not open on a day that is over', async () => {
+    window.sessionStorage.setItem(
+      'stets.v1.lastBooking',
+      JSON.stringify({ sport: 'TENIS', areaId: '1', start: addDays(TODAY, -3) }),
+    )
+    open('TEKNIK_PERSONEL', '/randevular/yeni')
+
+    expect(await screen.findByLabelText('Başlangıç günü')).toHaveValue(TODAY)
   })
 
   it('lists today first and filters by area', async () => {

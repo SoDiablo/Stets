@@ -14,7 +14,7 @@ Sistemin çalışan bir sürümü, demo verisiyle birlikte çevrim içi olarak d
 
 | Rol             | E-posta                | Ne görülebilir                                                   |
 | --------------- | ---------------------- | ---------------------------------------------------------------- |
-| Yönetici        | `yonetici@stets.local` | Tüm ekranlar, kullanıcı yönetimi, denetim kayıtları             |
+| Yönetici        | `yonetici@stets.local` | Tüm ekranlar, kullanıcı yönetimi, denetim kayıtları              |
 | Depo Sorumlusu  | `depo@stets.local`     | Ürünler, stok hareketleri, kişiler, zimmet ve iade, hurda onayı  |
 | Teknik Personel | `teknik@stets.local`   | Sahalar, bakım planları ve kayıtları, arıza takibi, hurda talebi |
 
@@ -551,11 +551,11 @@ Komutlar aksi belirtilmedikçe deponun kök klasöründe (`Stets`) çalıştır�
 
 Önkoşulların (Git, Docker Desktop, Python 3.12+, Node.js 24+) kurulu olduğu Windows bilgisayarda depo kökünden şu betikler kullanılabilir:
 
-| Betik                            | Ne zaman                      | Ne yapar                                                                                                                                                                                                    |
-| -------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts\windows\setup.bat`      | İlk kurulum (yeni klon)       | Gereksinimleri kontrol eder, `.env` yoksa oluşturur ve doldurmanız için durur, backend/frontend bağımlılıklarını kurar, Docker/MySQL'i başlatır, şemayı ve demo verisini yükler, sonra uygulamayı başlatır. |
-| `scripts\windows\start.bat`      | Her gün                       | Docker/MySQL'i hazırlar, migration uygular, backend ve frontend'i açar, tarayıcıyı açar.                                                                                                                    |
-| `scripts\windows\reset-demo.bat` | Demo verisini temizlemek için | **Tüm yerel veriyi siler** (Docker volume'ları). Onaydan sonra veritabanını sıfırlar ve demo verisini yeniden yükler.                                                                                       |
+| Betik                            | Ne zaman                      | Ne yapar                                                                                                                                                                                                                                                         |
+| -------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts\windows\setup.bat`      | İlk kurulum (yeni klon)       | Gereksinimleri kontrol eder, `.env` yoksa oluşturur ve doldurmanız için durur, backend/frontend bağımlılıklarını kurar, Docker/MySQL'i başlatır, şemayı ve demo verisini yükler, sonra uygulamayı başlatır.                                                      |
+| `scripts\windows\start.bat`      | Her gün                       | Önce temiz `main` dalını GitHub'dan güvenle günceller ve değişen bağımlılıkları kurar (başka dalda veya yerel değişiklik varsa atlar; `--no-pull` ile kapatılır). Sonra Docker/MySQL'i hazırlar, migration uygular, backend ve frontend'i açar, tarayıcıyı açar. |
+| `scripts\windows\reset-demo.bat` | Demo verisini temizlemek için | **Tüm yerel veriyi siler** (Docker volume'ları). Onaydan sonra veritabanını sıfırlar ve demo verisini yeniden yükler.                                                                                                                                            |
 
 > Not: `.env` dosyasındaki gerçek değerleri (parola, gizli anahtar vb.) betiklere yazmayın ve paylaşmayın.
 

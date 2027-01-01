@@ -120,3 +120,24 @@ def test_a_missing_build_is_reported_clearly(tmp_path: Path, monkeypatch: pytest
             create_app()
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.parametrize(
+    ("name", "content_type"),
+    [("sw.js", "text/javascript"), ("manifest.webmanifest", "application/manifest+json")],
+)
+def test_pwa_files_have_their_type_and_are_not_kept(
+    spa_client: TestClient, dist_folder: Path, name: str, content_type: str
+):
+    (dist_folder / name).write_text("{}", encoding="utf-8")
+
+    response = spa_client.get(f"/{name}")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith(content_type)
+    assert response.headers["cache-control"] == "no-cache"
+
+
+@pytest.mark.parametrize("path", ["/", "/index.html", "/zimmet"])
+def test_index_is_asked_again_after_a_deploy(spa_client: TestClient, path: str):
+    assert spa_client.get(path).headers["cache-control"] == "no-cache"

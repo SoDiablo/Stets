@@ -9,6 +9,7 @@ from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.models import Role, RoleName, User
+from app.core.phone import phone_contains
 from app.core.security import normalize_email
 
 SORT_FIELDS: dict[str, Any] = {
@@ -49,12 +50,14 @@ def users_query(
     statement = select(User)
     term = (q or "").strip()
     if term:
-        statement = statement.where(
-            or_(
-                User.full_name.contains(term, autoescape=True),
-                User.email.contains(normalize_email(term), autoescape=True),
-            )
-        )
+        matches = [
+            User.full_name.contains(term, autoescape=True),
+            User.email.contains(normalize_email(term), autoescape=True),
+        ]
+        by_phone = phone_contains(User.phone, term)
+        if by_phone is not None:
+            matches.append(by_phone)
+        statement = statement.where(or_(*matches))
     if role is not None:
         statement = statement.join(User.role).where(Role.role_name == role.value)
     if is_active is not None:

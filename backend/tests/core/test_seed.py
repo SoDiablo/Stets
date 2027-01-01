@@ -1,16 +1,24 @@
 """Seed data tests (M1-KUS-02): fictional demo users per role and initial categories."""
 
+import os
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.models import Role, User
 from app.core.security import verify_password
 from app.modules.inventory.models import Category
-from app.seed import CATEGORY_NAMES, SeedError, demo_password_from, seed_demo_data
+from app.seed import CATEGORY_NAMES, DEMO_USERS, SeedError, demo_password_from, seed_demo_data
+from tests.conftest import safe_test_database_name
 
 PASSWORD = "demo-password-1"
+BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
 def make_settings(**overrides) -> Settings:
@@ -63,3 +71,47 @@ def test_seed_is_refused(overrides: dict, message: str):
 
 def test_seed_accepts_development_password():
     assert demo_password_from(make_settings(app_demo_password="long-enough")) == "long-enough"
+
+
+# --- The commands themselves ----------------------------------------------------------------------
+
+
+@pytest.fixture
+def remove_seed_rows(migrated_engine: Engine) -> Iterator[None]:
+    """A command commits for real, so its rows are removed by hand from the shared test database."""
+    yield
+    with migrated_engine.begin() as connection:
+        emails = [email for _, email, _, _ in DEMO_USERS]
+        connection.execute(delete(User).where(User.email.in_(emails)))
+        connection.execute(delete(Category).where(Category.category_name.in_(CATEGORY_NAMES)))
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        (["app.seed"], "Seed complete: 3 user(s) and 6 category(ies) created."),
+        (["app.demo", "--check"], "1. [hazır] Kullanıcılar"),
+    ],
+    ids=["seed", "demo-check"],
+)
+def test_command_runs_in_a_fresh_process(
+    remove_seed_rows: None, settings: Settings, command: list[str], expected: str
+):
+    """This process has every model loaded already, so only a new one shows a missing import."""
+    result = subprocess.run(  # noqa: S603  (fixed commands above, no outside input)
+        [sys.executable, "-m", *command],
+        cwd=BACKEND_DIR,
+        env={
+            **os.environ,
+            "APP_ENV": "development",
+            "APP_DEMO_PASSWORD": PASSWORD,
+            "DB_NAME": safe_test_database_name(settings),
+            "PYTHONUTF8": "1",
+        },
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert expected in result.stdout
+    assert PASSWORD not in result.stdout + result.stderr

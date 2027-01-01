@@ -28,6 +28,7 @@ from app.modules.reservations.schemas import (
     EquipmentRequestApprove,
     EquipmentRequestOut,
     EquipmentRequestReject,
+    MemberBookingInfo,
     ReservationCancelled,
     ReservationCreate,
     ReservationCreated,
@@ -112,6 +113,21 @@ def list_reservations(
     session: Session = Depends(get_db),
 ) -> Page[ReservationOut]:
     return service.list_reservations(session, page, day=day, facility_id=facility_id, status=status)
+
+
+@router.get(
+    "/members/{member_user_id}",
+    response_model=MemberBookingInfo,
+    summary="Randevu formundaki üye kartı (personel)",
+    description="Telefon, gecikmiş zimmet, açık abonelikler ve kullanılmamış telafi saatleri.",
+    responses={401: {}, 403: {}, 404: {}},
+)
+def member_booking_info(
+    member_user_id: int,
+    _user: User = Depends(desk_staff),
+    session: Session = Depends(get_db),
+) -> MemberBookingInfo:
+    return service.member_booking_info(session, member_user_id)
 
 
 @router.post(
