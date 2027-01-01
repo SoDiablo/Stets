@@ -85,7 +85,11 @@ def test_at_br_11_year_boundary_through_the_api(teknik_client: ApiClient, db_ses
 # --- FR-27: create (six types, Teknik Personel only) --------------------------------------------
 
 
-@pytest.mark.parametrize("maintenance_type", [item.value for item in MaintenanceType])
+@pytest.mark.parametrize(
+    # The six grass types on a grass field (the default area); other area types: #131 tests.
+    "maintenance_type",
+    [item.value for item in service.maintenance_types_for(service.AreaType.HALI_SAHA)],
+)
 def test_at_fr_27_plan_for_each_of_the_six_types(
     maintenance_type: str, teknik_client: ApiClient, db_session: Session
 ):

@@ -8,7 +8,7 @@
  */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useForm, useWatch, Controller } from 'react-hook-form'
 import { ApiError } from '../../shared/api/client'
 import { formatDate } from '../../shared/format'
@@ -20,7 +20,8 @@ import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
 import { useToast } from '../../shared/ui/toast-context'
 import { facilitiesApi, facilityKeys } from '../facilities/api'
-import { MAINTENANCE_TYPES, maintenanceApi, maintenanceKeys, type PlanBody } from './api'
+import type { AreaType } from '../facilities/area-types'
+import { maintenanceApi, maintenanceKeys, maintenanceTypesFor, type PlanBody } from './api'
 import { addDays, planFormSchema, type PlanFormInput, type PlanFormValues } from './plan-schema'
 import styles from './Maintenance.module.css'
 
@@ -37,7 +38,7 @@ const FACILITY_OPTIONS = { q: '', status: '', availableOnly: false, page: 1 } as
 
 export interface MaintenancePlanModalProps {
   /** Opened from Saha Detay: the plan is for this facility. */
-  facility?: { facility_id: number; name: string }
+  facility?: { facility_id: number; name: string; area_type?: AreaType }
   onClose: () => void
 }
 
@@ -59,6 +60,8 @@ export function MaintenancePlanModal({ facility, onClose }: MaintenancePlanModal
     handleSubmit,
     setError,
     setFocus,
+    setValue,
+    getValues,
     formState: { errors },
   } = useForm<PlanFormInput, unknown, PlanFormValues>({
     resolver: zodResolver(planFormSchema),
@@ -70,7 +73,20 @@ export function MaintenancePlanModal({ facility, onClose }: MaintenancePlanModal
       next_date: '',
     },
   })
-  const [lastDate, period] = useWatch({ control, name: ['last_date', 'period_days'] })
+  const [lastDate, period, facilityId] = useWatch({
+    control,
+    name: ['last_date', 'period_days', 'facility_id'],
+  })
+  // P3-Hi2 (#131): only the maintenance types of the chosen area's type.
+  const areaType =
+    facility?.area_type ??
+    facilities.data?.items.find((item) => String(item.facility_id) === facilityId)?.area_type
+  const types = maintenanceTypesFor(areaType)
+  const typesKey = types.join()
+  useEffect(() => {
+    const chosen = getValues('maintenance_type')
+    if (chosen && !typesKey.split(',').includes(chosen)) setValue('maintenance_type', '')
+  }, [typesKey, getValues, setValue])
   const periodDays = /^\d+$/.test(period.trim()) ? Number(period) : NaN
   const calculated =
     lastDate && periodDays >= 1 && periodDays <= 365 ? addDays(lastDate, periodDays) : null
@@ -167,9 +183,9 @@ export function MaintenancePlanModal({ facility, onClose }: MaintenancePlanModal
         )}
 
         <Field label="Bakım türü" error={errors.maintenance_type?.message}>
-          <Select {...register('maintenance_type')}>
-            <option value="">Bakım türü seçin</option>
-            {MAINTENANCE_TYPES.map((type) => (
+          <Select {...register('maintenance_type')} disabled={types.length === 0}>
+            <option value="">{types.length === 0 ? 'Önce saha seçin' : 'Bakım türü seçin'}</option>
+            {types.map((type) => (
               <option key={type} value={type}>
                 {maintenanceTypeLabel[type]}
               </option>

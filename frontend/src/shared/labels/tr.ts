@@ -91,7 +91,22 @@ export const returnConditionTone: Record<ReturnCondition, Tone> = {
 }
 
 export type MaintenanceType =
-  'BICME' | 'HAVALANDIRMA' | 'GUBRELEME' | 'SULAMA' | 'CIM_EKIMI' | 'ILACLAMA'
+  | 'BICME'
+  | 'HAVALANDIRMA'
+  | 'GUBRELEME'
+  | 'SULAMA'
+  | 'CIM_EKIMI'
+  | 'ILACLAMA'
+  // P3-Hi2 (#131)
+  | 'ZEMIN_TEMIZLIGI'
+  | 'CIZGI_ZEMIN_BOYAMA'
+  | 'FILE_KONTROLU'
+  | 'POTA_KONTROLU'
+  | 'SU_ANALIZI'
+  | 'FILTRE_TEMIZLIGI'
+  | 'HIJYEN_DEZENFEKSIYON'
+  | 'CIHAZ_BAKIMI'
+  | 'TESISAT_KONTROLU'
 export const maintenanceTypeLabel: Record<MaintenanceType, string> = {
   BICME: 'Biçme',
   HAVALANDIRMA: 'Havalandırma',
@@ -99,6 +114,15 @@ export const maintenanceTypeLabel: Record<MaintenanceType, string> = {
   SULAMA: 'Sulama',
   CIM_EKIMI: 'Çim Ekimi',
   ILACLAMA: 'İlaçlama',
+  ZEMIN_TEMIZLIGI: 'Zemin Temizliği',
+  CIZGI_ZEMIN_BOYAMA: 'Çizgi / Zemin Boyama',
+  FILE_KONTROLU: 'File Kontrolü',
+  POTA_KONTROLU: 'Pota Kontrolü',
+  SU_ANALIZI: 'Su Analizi (Klor / pH)',
+  FILTRE_TEMIZLIGI: 'Filtre Temizliği',
+  HIJYEN_DEZENFEKSIYON: 'Hijyen / Dezenfeksiyon',
+  CIHAZ_BAKIMI: 'Cihaz Bakımı',
+  TESISAT_KONTROLU: 'Tesisat Kontrolü',
 }
 
 export type FaultSeverity = 'DUSUK' | 'ORTA' | 'YUKSEK'
