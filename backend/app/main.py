@@ -39,7 +39,9 @@ from app.modules.member_panel.router import router as member_panel_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.reports.router import router as reports_router
 from app.modules.reservations import room_faults
+from app.modules.reservations import service as reservations_service
 from app.modules.reservations.router import router as reservations_router
+from app.modules.subscriptions import jobs as subscription_jobs
 from app.modules.users.router import router as users_router
 
 API_PREFIX = "/api/v1"
@@ -68,11 +70,15 @@ JOB_REGISTRATIONS = (
     assignment_jobs.register_jobs,  # Hussam — mark_overdue (M2-HUS-04)
     facility_jobs.register_jobs,  # Hilana — check_maintenance_due (M2-HIL-04)
     access_jobs.register_jobs,  # Hussam — finish_reservations (P3-H4)
+    subscription_jobs.register_jobs,  # Lina — renewal notice, closing (P3-L3)
 )
 
 # P3-Hi4 (#133): facilities may not import reservations, so the reservations side that notifies or
 # postpones after a Büyük changing-room fault is registered here (runs in the report's transaction).
 faults_service.register_closed_room_handler(room_faults.handle_closed_room)
+# P3-L3 (#127): subscriptions may not import reservations either; a closing fixed-hour
+# subscription releases its reservations through this (runs in the closing job's transaction).
+subscription_jobs.register_fixed_slot_release(reservations_service.release_reservations)
 
 
 @asynccontextmanager

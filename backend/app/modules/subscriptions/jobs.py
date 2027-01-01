@@ -3,10 +3,10 @@
 Owner: Lina. KAPSAM decision 7: a notice 5 days before the end; 5 days of grace after the end
 (`subscriptions.grace_days`); not renewed by then -> KAPANDI.
 
-NOT REGISTERED YET. This file becomes `jobs.py` when it is registered: app/main.py
-(JOB_REGISTRATIONS) and tests/core/test_module_registration.py (EXPECTED_JOB_MODULES and the
-scheduler job ids) are shared files and wait for Kusai. Under the name `jobs.py` the
-registration test would fail until then, because it finds every jobs.py on disk.
+Registered in app/main.py (JOB_REGISTRATIONS). Fixed-hour (SABIT_SAAT) subscriptions release
+their reservations when they close; this module may not import reservations, so app/main.py
+registers the reservations side (`reservations.service.release_reservations`) with
+`register_fixed_slot_release`, the same way facilities gets its changing-room handler (P3-Hi4).
 
 Both jobs run inside `core.scheduler.session_job` (one transaction, commit on success, rollback
 on failure) and are idempotent: they may run daily and at every start, also twice at once.
@@ -31,13 +31,18 @@ LOCKING CONTRACT (for these jobs and the future `request_renewal`, #127):
    fails) AND set `renewal_requested_at` on the old row. The jobs see a renewal through that
    column on the locked row; a NOT EXISTS subquery in a locking read is a snapshot read in MySQL
    and could miss a renewal committed a moment earlier.
-3. `close_expired` locks only subscription rows and never waits for a `users` row, so it cannot
+3. `close_expired` locks subscription rows and never waits for a `users` row, so it cannot
    close a cycle with the order above. It closes only after the grace period, and a renewal is
    only accepted until the grace end, both re-checked under the row lock; whichever commits first
    wins at the midnight boundary (KAPANDI -> the renewal is refused).
+4. For a fixed-hour subscription `close_expired` then locks its reservations (subscription ->
+   reservations). By then its period and grace period are over, so normally no reservation of it
+   is left in the future; only a reservation postponed past the end can be released.
 """
 
+import logging
 from datetime import date, timedelta
+from typing import Protocol
 
 from apscheduler.schedulers.base import BaseScheduler
 from sqlalchemy import exists, func, select
@@ -60,10 +65,28 @@ TYPE_LABELS = {
     SubscriptionType.SABIT_SAAT: "Sabit Saat",
 }
 NOTICE_TITLE = "Aboneliğinizi yenilemek ister misiniz?"  # wording of #127
+CLOSE_REASON = "Ek süre içinde yenilenmedi."
+# status_reason of a released reservation; the member sees it on "Randevularım".
+RELEASE_REASON = "Sabit saat aboneliği kapandı."
+
+logger = logging.getLogger(__name__)
 
 
-class AuditUnavailableError(RuntimeError):
-    """Closing is a critical operation and must be audited; the audit action does not exist."""
+class FixedSlotRelease(Protocol):
+    """`reservations.service.release_reservations`: cancel the subscription's reservations that
+    have not started, inside the caller's transaction (no commit); how many were cancelled."""
+
+    def __call__(self, session: Session, *, subscription_id: int, reason: str) -> int: ...
+
+
+_release_fixed_slots: FixedSlotRelease | None = None
+
+
+def register_fixed_slot_release(handler: FixedSlotRelease | None) -> None:
+    """Called once by app/main.py; None removes it. Without it fixed-hour subscriptions stay open
+    (they must never close while their reserved hours stay blocked)."""
+    global _release_fixed_slots
+    _release_fixed_slots = handler
 
 
 # --- Renewal notice ------------------------------------------------------------------------------
@@ -149,36 +172,31 @@ def notify_expiring(session: Session) -> int:
 # --- Automatic closing ---------------------------------------------------------------------------
 
 
-def _closing_audit_action() -> AuditAction | None:
-    """BLOCKED on Kusai (core/audit.py is shared): there is no SUBSCRIPTION_CLOSED action yet."""
-    return getattr(AuditAction, "SUBSCRIPTION_CLOSED", None)
-
-
 def close_expired(session: Session) -> int:
     """Close AKTIF subscriptions whose grace period is over; return how many were closed.
 
     - The grace period ends on ends_on + grace_days (that day is still inside it); the
       subscription closes from the next day on.
-    - SABIT_SAAT is left unchanged: closing it must release its reservations and reserved slots
-      in the same transaction (#127), and that needs the reservations side (P3-H1, #121).
+    - SABIT_SAAT also releases its reservations that have not started (the reserved hours become
+      free), in the same transaction: either both happen or neither. Without a registered release
+      (see `register_fixed_slot_release`) fixed-hour subscriptions are left open.
     - A renewed period closes like any other once its own grace period is over (PROVISIONAL, see
       the report: whether a renewed period should close at its end instead is open).
-    - Every closing writes an audit entry with no user (the system). Without the audit action
-      nothing is closed: AuditUnavailableError, before any row is touched.
+    - Every closing writes SUBSCRIPTION_CLOSED with no user (the system), like the reservations
+      side does for the reservations it releases.
     """
-    action = _closing_audit_action()
-    if action is None:
-        raise AuditUnavailableError(
-            "AuditAction.SUBSCRIPTION_CLOSED is missing; automatic closing must be audited."
-        )
+    release = _release_fixed_slots
     today = today_local()
+    due = [
+        Subscription.status == SubscriptionStatus.AKTIF,
+        func.adddate(Subscription.ends_on, Subscription.grace_days) < today,
+    ]
+    if release is None:
+        due.append(Subscription.subscription_type != SubscriptionType.SABIT_SAAT)
+        logger.warning("No fixed-slot release registered; fixed-hour subscriptions stay open.")
     candidates = session.scalars(
         select(Subscription)
-        .where(
-            Subscription.status == SubscriptionStatus.AKTIF,
-            Subscription.subscription_type != SubscriptionType.SABIT_SAAT,
-            func.adddate(Subscription.ends_on, Subscription.grace_days) < today,
-        )
+        .where(*due)
         .order_by(Subscription.subscription_id)
         .with_for_update()
         .execution_options(populate_existing=True)
@@ -193,31 +211,45 @@ def close_expired(session: Session) -> int:
             continue
         item.status = SubscriptionStatus.KAPANDI
         item.closed_at = now
+        session.flush()
+        details: dict[str, object] = {
+            "member": _member_name(session, item.member_user_id),
+            "grace_ends_on": grace_end,
+            "reason": CLOSE_REASON,
+        }
+        if item.subscription_type == SubscriptionType.SABIT_SAAT and release is not None:
+            details["released_reservations"] = release(
+                session, subscription_id=item.subscription_id, reason=RELEASE_REASON
+            )
         audit.log(
             session,
             None,
-            action,
+            AuditAction.SUBSCRIPTION_CLOSED,
             "subscription",
             item.subscription_id,
-            details={
-                "member_user_id": item.member_user_id,
-                "subscription_type": item.subscription_type,
-                "ends_on": item.ends_on,
-                "grace_ends_on": grace_end,
-                "reason": "Ek süre içinde yenilenmedi.",
-            },
+            details=details,
         )
         closed += 1
     session.flush()
     return closed
 
 
-# --- Registration (used once this file is registered as jobs.py) ---------------------------------
+def _member_name(session: Session, member_user_id: int) -> str | None:
+    return session.scalar(select(User.full_name).where(User.user_id == member_user_id))
+
+
+# --- Registration --------------------------------------------------------------------------------
 
 
 def register_jobs(scheduler: BaseScheduler) -> None:
-    """Only the notice for now. close_expired is added when AuditAction.SUBSCRIPTION_CLOSED
-    exists (it refuses to run without it) and the fixed-hour release is agreed."""
+    """Daily, shortly after Istanbul midnight (the dates are local calendar dates)."""
+    add_daily_job(
+        scheduler,
+        close_expired,
+        job_id="subscriptions.close_expired",
+        hour=0,
+        minute=5,
+    )
     add_daily_job(
         scheduler,
         notify_expiring,

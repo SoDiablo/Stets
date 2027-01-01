@@ -60,6 +60,7 @@ export const ACTION_LABELS: Record<string, string> = {
   ACCESS_PASS_CREATED: "Erişim QR'ı oluşturuldu",
   ACCESS_PASS_USED: "Erişim QR'ı kullanıldı",
   ACCESS_ENTRY_CLOSED: 'Çıkış okutulmadan yapıldı',
+  SUBSCRIPTION_CLOSED: 'Abonelik kapandı',
 }
 
 export function actionLabel(action: string): string {
@@ -199,6 +200,9 @@ const KEY_LABELS: Record<string, string> = {
   valid_until: 'Bitiş',
   max_uses: 'Kullanım hakkı',
   used_count: 'Kullanım',
+  // SUBSCRIPTION_CLOSED (P3-L3)
+  grace_ends_on: 'Ek süre sonu',
+  released_reservations: 'Serbest kalan randevu',
 }
 
 const REASON_LABELS: Record<string, string> = {

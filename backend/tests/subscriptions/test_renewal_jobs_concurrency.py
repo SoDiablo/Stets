@@ -21,7 +21,7 @@ from app.core.scheduler import session_job
 from app.core.time import today_local
 from app.modules.notifications import service as notifications
 from app.modules.notifications.models import Notification
-from app.modules.subscriptions import pending_jobs
+from app.modules.subscriptions import jobs
 from app.modules.subscriptions.models import Subscription, SubscriptionStatus
 from tests.factories import make_member, make_subscription
 
@@ -118,18 +118,13 @@ def count_rows(rows: SimpleNamespace, model, **where) -> int:
 
 
 def test_two_notice_runs_at_once_send_one_notice(committed):
-    assert race(committed, pending_jobs.notify_expiring) == (1, 0)
+    assert race(committed, jobs.notify_expiring) == (1, 0)
 
     assert count_rows(committed, Notification, entity_id=committed.expiring) == 1
 
 
-def test_two_closing_runs_at_once_close_and_audit_once(committed, monkeypatch):
-    # Stand-in for the missing SUBSCRIPTION_CLOSED, only to test the closing logic.
-    monkeypatch.setattr(
-        pending_jobs, "_closing_audit_action", lambda: AuditAction.USER_STATUS_CHANGED
-    )
-
-    assert race(committed, pending_jobs.close_expired) == (1, 0)
+def test_two_closing_runs_at_once_close_and_audit_once(committed):
+    assert race(committed, jobs.close_expired) == (1, 0)
 
     with committed.make_session() as session:
         lapsed = session.get(Subscription, committed.lapsed)
@@ -137,9 +132,9 @@ def test_two_closing_runs_at_once_close_and_audit_once(committed, monkeypatch):
         audits = session.scalar(
             text(
                 "SELECT COUNT(*) FROM audit_logs WHERE entity_type = 'subscription'"
-                " AND entity_id = :id"
+                " AND entity_id = :id AND action = :action"
             ),
-            {"id": committed.lapsed},
+            {"id": committed.lapsed, "action": AuditAction.SUBSCRIPTION_CLOSED.value},
         )
     assert audits == 1
 
@@ -157,7 +152,7 @@ def test_the_notice_takes_the_member_lock_first_and_never_deadlocks_the_credit_o
     def run_notice() -> None:
         try:
             with committed.make_session() as session:
-                results.append(pending_jobs.notify_expiring(session))
+                results.append(jobs.notify_expiring(session))
                 session.commit()
         except BaseException as error:  # noqa: BLE001 - reported to the test thread below
             failures.append(error)
@@ -184,17 +179,14 @@ def test_the_notice_takes_the_member_lock_first_and_never_deadlocks_the_credit_o
 
 def test_a_failing_audit_write_leaves_every_subscription_open(committed, monkeypatch):
     """No closing persists without its audit entry: session_job rolls the whole run back."""
-    monkeypatch.setattr(
-        pending_jobs, "_closing_audit_action", lambda: AuditAction.USER_STATUS_CHANGED
-    )
 
     def broken_audit(*_args, **_kwargs):
         raise RuntimeError("audit write failed")
 
-    monkeypatch.setattr(pending_jobs.audit, "log", broken_audit)
+    monkeypatch.setattr(jobs.audit, "log", broken_audit)
 
     with pytest.raises(RuntimeError):
-        session_job(pending_jobs.close_expired, committed.make_session)()
+        session_job(jobs.close_expired, committed.make_session)()
 
     with committed.make_session() as session:
         lapsed = session.get(Subscription, committed.lapsed)
@@ -226,7 +218,7 @@ def test_a_failing_notice_run_is_rolled_back_completely(committed, monkeypatch):
     monkeypatch.setattr(notifications, "notify_user", failing_second)
     try:
         with pytest.raises(RuntimeError):
-            session_job(pending_jobs.notify_expiring, committed.make_session)()
+            session_job(jobs.notify_expiring, committed.make_session)()
 
         assert len(calls) == 2
         for subscription_id in (committed.expiring, second.subscription_id):
