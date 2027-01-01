@@ -6,6 +6,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ApiError } from '../../shared/api/client'
 import type { PaymentStatus } from '../../shared/labels/tr'
 import { Button } from '../../shared/ui/Button'
@@ -65,18 +66,23 @@ export function MarkPaidAction({
       >
         {MARK_PAID_LABEL}
       </Button>
-      <ConfirmDialog
-        open={confirming}
-        title="Ödeme alındı olarak kaydedilsin mi?"
-        confirmLabel={MARK_PAID_LABEL}
-        tone="primary"
-        busy={markPaid.isPending}
-        onConfirm={() => markPaid.mutate()}
-        onCancel={() => setConfirming(false)}
-      >
-        {memberName}: {summary}. Durum &quot;Ödendi&quot; olur; işlemi yapan ve zaman denetim
-        kaydına yazılır. Bu işlem geri alınamaz.
-      </ConfirmDialog>
+      {/* Portal: in the list the button sits in a table cell whose nowrap / right alignment the
+          dialog would inherit (cut-off text). */}
+      {createPortal(
+        <ConfirmDialog
+          open={confirming}
+          title="Ödeme alındı olarak kaydedilsin mi?"
+          confirmLabel={MARK_PAID_LABEL}
+          tone="primary"
+          busy={markPaid.isPending}
+          onConfirm={() => markPaid.mutate()}
+          onCancel={() => setConfirming(false)}
+        >
+          {memberName}: {summary}. Durum &quot;Ödendi&quot; olur; işlemi yapan ve zaman denetim
+          kaydına yazılır. Bu işlem geri alınamaz.
+        </ConfirmDialog>,
+        document.body,
+      )}
     </>
   )
 }
