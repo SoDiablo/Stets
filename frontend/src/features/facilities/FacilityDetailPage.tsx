@@ -33,16 +33,19 @@ import {
   type FacilityStatusChangeEntry,
 } from './api'
 import { areaTypeLabel, isSupportArea } from './area-types'
+import { ClosuresSection } from './ClosuresSection'
 import { FacilityFormModal } from './FacilityFormModal'
 import { StatusChangeModal } from './StatusChangeModal'
 import styles from './Facilities.module.css'
 
-type TabKey = 'genel' | 'gecmis' | 'planlar' | 'durum'
+type TabKey = 'genel' | 'gecmis' | 'planlar' | 'durum' | 'kapanislar'
 const TABS = [
   { key: 'genel', label: 'Genel Bilgiler' },
   { key: 'gecmis', label: 'Bakım Geçmişi' },
   { key: 'planlar', label: 'Planlanan Bakımlar' },
   { key: 'durum', label: 'Durum Geçmişi' },
+  // P3-Hi3 (#132): Yönetici and Teknik Personel only.
+  { key: 'kapanislar', label: 'Kapanışlar' },
 ] as const satisfies readonly { key: TabKey; label: string }[]
 const TAB_PREFIX = 'saha-detay'
 
@@ -121,7 +124,9 @@ export function FacilityDetailPage() {
         <Card>
           <Tabs
             tabs={TABS.filter(
-              (item) => item.key !== 'planlar' || hasRole('YONETICI', 'TEKNIK_PERSONEL'),
+              (item) =>
+                (item.key !== 'planlar' && item.key !== 'kapanislar') ||
+                hasRole('YONETICI', 'TEKNIK_PERSONEL'),
             )}
             value={tab}
             onChange={setTab}
@@ -138,6 +143,9 @@ export function FacilityDetailPage() {
             {tab === 'gecmis' ? <MaintenanceHistory facility={facility} /> : null}
             {tab === 'planlar' ? <PlannedMaintenance facility={facility} /> : null}
             {tab === 'durum' ? <StatusHistory facilityId={facility.facility_id} /> : null}
+            {tab === 'kapanislar' && hasRole('YONETICI', 'TEKNIK_PERSONEL') ? (
+              <ClosuresSection facilityId={facility.facility_id} />
+            ) : null}
           </TabPanel>
         </Card>
       </div>

@@ -49,6 +49,9 @@ def test_stubs_allow_by_default(db_session: Session):
     assert subscriptions.get_active_for_user(db_session, 1) == []
     assert subscriptions.get_makeup_hours(db_session, 1) == 0
     assert (
+        subscriptions.list_for_report(db_session, subscriptions.SubscriptionReportFilters()) == []
+    )
+    assert (
         subscriptions.get_payment_status(db_session, 1)
         is subscriptions.PaymentStatus.ODEME_BEKLENIYOR
     )
