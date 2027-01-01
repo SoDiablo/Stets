@@ -35,6 +35,8 @@ const capacity = z
   .transform((value) => (value === '' ? null : Number(value)))
   .refine((value) => value === null || value > 0, "Kapasite 0'dan büyük olmalıdır.")
 
+export const DEFAULT_HOURS = { opens_at: '08:00', closes_at: '23:00' }
+
 /**
  * P3-Hi1 (#130): the area type is required; a support area (soyunma odası, duş, ortak alan) is
  * linked to one sport area, a sport area to none (the parent is then sent as `null`).
@@ -49,8 +51,18 @@ export const facilityFormSchema = z
     surface_type: optionalText('Zemin tipi', 60),
     location: optionalText('Konum', 190),
     capacity,
+    // P3-H1: an empty time means the default working hours.
+    opens_at: z.string().transform((value) => value || DEFAULT_HOURS.opens_at),
+    closes_at: z.string().transform((value) => value || DEFAULT_HOURS.closes_at),
   })
   .superRefine((values, context) => {
+    if (values.closes_at <= values.opens_at) {
+      context.addIssue({
+        code: 'custom',
+        path: ['closes_at'],
+        message: 'Kapanış saati açılış saatinden sonra olmalıdır.',
+      })
+    }
     if (isSupportArea(values.area_type) && values.parent_facility_id === '') {
       context.addIssue({
         code: 'custom',

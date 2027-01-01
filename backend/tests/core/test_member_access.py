@@ -30,6 +30,10 @@ MEMBER_ENDPOINTS = {
     ("GET", "/api/v1/me/reservations"),
     ("POST", "/api/v1/me/reservations/{reservation_id}/cancel"),
     ("GET", "/api/v1/me/subscriptions"),
+    # Booking (P3-H1): free/taken hours without names; a member books only for themself.
+    ("GET", "/api/v1/reservations/areas"),
+    ("GET", "/api/v1/reservations/areas/{facility_id}/slots"),
+    ("POST", "/api/v1/reservations"),
     ("PATCH", "/api/v1/notifications/{notification_id}/read"),
 }
 ALL_ENDPOINTS = {
