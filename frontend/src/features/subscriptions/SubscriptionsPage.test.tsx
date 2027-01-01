@@ -75,6 +75,52 @@ describe('SubscriptionsPage (container)', () => {
     expect(last.query.get('page_size')).toBe('20')
   })
 
+  it('filters by payment status and records a payment from the detail (P3-L2)', async () => {
+    let paid = false
+    const api = open({
+      'GET /api/v1/subscriptions': page([listItem({ subscription_id: 5 })]),
+      'GET /api/v1/subscriptions/:id': () =>
+        detail({
+          subscription_id: 5,
+          payment_status: paid ? 'ODENDI' : 'ODEME_BEKLENIYOR',
+          paid_at: paid ? '2027-01-05T09:30:00Z' : null,
+          paid_marked_by_name: paid ? 'Ayşe Yılmaz' : null,
+        }),
+      'POST /api/v1/subscriptions/:id/mark-paid': () => {
+        paid = true
+        return jsonResponse({
+          subscription_id: 5,
+          payment_status: 'ODENDI',
+          paid_at: '2027-01-05T09:30:00Z',
+          paid_marked_by: 1,
+        })
+      },
+    })
+
+    expect(await screen.findByText('Elif Şahin')).toBeInTheDocument()
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Ödeme durumu' }),
+      'ODEME_BEKLENIYOR',
+    )
+    expect(api.calls.at(-1)!.query.get('payment_status')).toBe('ODEME_BEKLENIYOR')
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Elif Şahin: abonelik ayrıntısı' }),
+    )
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Elif Şahin: Ödendi Olarak İşaretle' }),
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Ödeme alındı olarak kaydedilsin mi?' })
+    expect(dialog).toHaveTextContent('Paket, 04.01.2027 – 03.02.2027')
+    await userEvent.click(within(dialog).getByRole('button', { name: /Ödendi Olarak İşaretle/ }))
+
+    expect(await screen.findByText('Ödeme kaydedildi: Elif Şahin.')).toBeInTheDocument()
+    expect(api.calls.some((call) => call.path === '/api/v1/subscriptions/5/mark-paid')).toBe(true)
+    // the detail is loaded again and the action is gone
+    expect(await screen.findByText('Ayşe Yılmaz, 05.01.2027 12:30')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Ödendi Olarak İşaretle/ })).toBeNull()
+  })
+
   it("shows the server's message and retries", async () => {
     let fail = true
     open({

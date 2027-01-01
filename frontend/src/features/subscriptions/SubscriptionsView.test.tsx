@@ -2,18 +2,28 @@
  * Isolated component tests: the components get their data through props (no API, no router
  * entry yet). They are not end-to-end browser tests.
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '../../shared/ui/Toast'
 import { FixedSlotPreview } from './FixedSlotPreview'
 import { SubscriptionDetail } from './SubscriptionDetail'
 import { SubscriptionsView, type SubscriptionsViewProps } from './SubscriptionsView'
 import { detail, listItem, movement, page } from './test-data'
 import { EMPTY_FILTERS } from './types'
 
-const show = (ui: ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>)
+// The rows carry the payment action (P3-L2), which uses react-query and toasts.
+const show = (ui: ReactElement) =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ToastProvider>
+        <MemoryRouter>{ui}</MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
+  )
 
 function view(overrides: Partial<SubscriptionsViewProps> = {}) {
   const props: SubscriptionsViewProps = {
@@ -63,6 +73,10 @@ describe('Abonelikler list', () => {
     expect(rows[2]).toHaveTextContent('Her Salı 21:00')
     expect(rows[2]).toHaveTextContent('Kapandı')
 
+    // P3-L2: the payment action only on rows still waiting for payment
+    expect(within(rows[0]).getByRole('button', { name: 'Elif Şahin: Ödendi Olarak İşaretle' }))
+    expect(within(rows[1]).queryByRole('button', { name: /Ödendi Olarak İşaretle/ })).toBeNull()
+
     await userEvent.click(screen.getByRole('button', { name: 'Can Demir: abonelik ayrıntısı' }))
     expect(props.onOpen).toHaveBeenCalledWith(fixed)
     await userEvent.click(screen.getByRole('button', { name: 'Yeni Abonelik' }))
@@ -109,7 +123,7 @@ describe('Abonelikler list', () => {
     const onFiltersChange = vi.fn()
     view({
       list: { state: 'success', data: page([]) },
-      filters: { q: 'zeynep', type: 'PAKET', status: '' },
+      filters: { q: 'zeynep', type: 'PAKET', status: '', payment: '' },
       onFiltersChange,
     })
 
@@ -124,9 +138,26 @@ describe('Abonelikler list', () => {
       q: 'zeynep',
       type: 'PAKET',
       status: 'AKTIF',
+      payment: '',
     })
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Abonelik türü' }), '')
-    expect(onFiltersChange).toHaveBeenLastCalledWith({ q: 'zeynep', type: '', status: '' })
+    expect(onFiltersChange).toHaveBeenLastCalledWith({
+      q: 'zeynep',
+      type: '',
+      status: '',
+      payment: '',
+    })
+    // P3-L2: payment status filter
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Ödeme durumu' }),
+      'ODEME_BEKLENIYOR',
+    )
+    expect(onFiltersChange).toHaveBeenLastCalledWith({
+      q: 'zeynep',
+      type: 'PAKET',
+      status: '',
+      payment: 'ODEME_BEKLENIYOR',
+    })
 
     await userEvent.click(screen.getByRole('button', { name: 'Filtreleri Temizle' }))
     expect(onFiltersChange).toHaveBeenLastCalledWith(EMPTY_FILTERS)
@@ -227,6 +258,30 @@ describe('Abonelik detail', () => {
     expect(screen.getByText('İptalde iade edildi')).toBeInTheDocument()
     expect(screen.getByText('Ücretsiz iptal')).toBeInTheDocument()
     expect(screen.getByText('Telafi hakkı eklendi')).toBeInTheDocument()
+  })
+
+  it('shows the payment status, and who recorded the payment once paid (P3-L2)', () => {
+    const { unmount } = show(<SubscriptionDetail detail={{ state: 'success', data: detail() }} />)
+    expect(screen.getByText('Ödeme bekleniyor')).toBeInTheDocument()
+    expect(screen.queryByText('Ödemeyi kaydeden')).not.toBeInTheDocument()
+    unmount()
+
+    show(
+      <SubscriptionDetail
+        detail={{
+          state: 'success',
+          data: detail({
+            payment_status: 'ODENDI',
+            paid_at: '2027-01-05T09:30:00Z',
+            paid_marked_by_name: 'Zeynep Arslan',
+          }),
+        }}
+      />,
+    )
+    expect(screen.getByText('Ödendi')).toBeInTheDocument()
+    expect(screen.getByText('Ödemeyi kaydeden').nextSibling).toHaveTextContent(
+      'Zeynep Arslan, 05.01.2027 12:30', // Istanbul time
+    )
   })
 
   it('shows loading and error states', async () => {

@@ -61,6 +61,7 @@ def subscriptions_query(
     member_user_id: int | None = None,
     subscription_type: SubscriptionType | None = None,
     status: SubscriptionStatus | None = None,
+    payment_status: PaymentStatus | None = None,
 ) -> Select[Any]:
     """Filtered staff list (without order). The name search uses the column's turkish_ci
     collation; e-mail addresses are stored lower-case (same as the users list)."""
@@ -79,6 +80,8 @@ def subscriptions_query(
         statement = statement.where(Subscription.subscription_type == subscription_type)
     if status is not None:
         statement = statement.where(Subscription.status == status)
+    if payment_status is not None:
+        statement = statement.where(Subscription.payment_status == payment_status)
     return statement
 
 

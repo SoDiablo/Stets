@@ -20,6 +20,7 @@ export function listItem(overrides: Partial<SubscriptionListItem> = {}): Subscri
     fixed_weekday: null,
     fixed_start_time: null,
     payment_status: 'ODEME_BEKLENIYOR',
+    paid_at: null,
     status: 'AKTIF',
     created_at: '2027-01-04T07:30:00Z',
     created_by_name: 'Ayşe Yılmaz',
@@ -53,6 +54,7 @@ export function detail(overrides: Partial<SubscriptionDetailData> = {}): Subscri
       remaining_hours: 7,
     }),
     member_makeup_hours: 1,
+    paid_marked_by_name: null,
     movements: [
       movement({
         movement_id: 2,

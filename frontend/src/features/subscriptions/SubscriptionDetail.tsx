@@ -1,16 +1,13 @@
-/** One subscription with its hour-credit ledger (P3-L1). */
+/** One subscription with its hour-credit ledger (P3-L1) and payment status (P3-L2). */
 import type { ReactNode } from 'react'
 import { formatDate, formatDateTime } from '../../shared/format'
-import {
-  paymentStatusLabel,
-  paymentStatusTone,
-  subscriptionTypeLabel,
-} from '../../shared/labels/tr'
+import { subscriptionTypeLabel } from '../../shared/labels/tr'
 import { Badge } from '../../shared/ui/Badge'
 import { Card } from '../../shared/ui/Card'
 import { ErrorState, Skeleton } from '../../shared/ui/States'
 import { CreditMovementTable } from './CreditMovementTable'
 import { fixedSlotText, stateBadge } from './labels'
+import { PaymentStatusBadge } from './PaymentStatusBadge'
 import styles from './Subscriptions.module.css'
 import type { RemoteData, SubscriptionDetailData } from './types'
 
@@ -29,14 +26,15 @@ function facts(item: SubscriptionDetailData): [string, ReactNode][] {
   }
   list.push(
     ['Telafi hakkı (hesapta)', `${item.member_makeup_hours} saat`],
-    [
-      'Ödeme',
-      <Badge key="payment" tone={paymentStatusTone[item.payment_status]}>
-        {paymentStatusLabel[item.payment_status]}
-      </Badge>,
-    ],
-    ['Tanımlayan', `${item.created_by_name}, ${formatDateTime(item.created_at)}`],
+    ['Ödeme', <PaymentStatusBadge key="payment" status={item.payment_status} />],
   )
+  if (item.paid_at !== null) {
+    list.push([
+      'Ödemeyi kaydeden',
+      `${item.paid_marked_by_name ?? '—'}, ${formatDateTime(item.paid_at)}`,
+    ])
+  }
+  list.push(['Tanımlayan', `${item.created_by_name}, ${formatDateTime(item.created_at)}`])
   return list
 }
 

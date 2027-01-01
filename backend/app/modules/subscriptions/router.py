@@ -13,7 +13,7 @@ from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, page_params
 from app.core.rbac import require_roles
 from app.modules.subscriptions import service
-from app.modules.subscriptions.models import SubscriptionStatus, SubscriptionType
+from app.modules.subscriptions.models import PaymentStatus, SubscriptionStatus, SubscriptionType
 from app.modules.subscriptions.schemas import (
     SubscriptionCreate,
     SubscriptionDetailOut,
@@ -44,6 +44,9 @@ def list_subscriptions(
     subscription_status: SubscriptionStatus | None = Query(
         None, alias="status", description="AKTIF veya KAPANDI."
     ),
+    payment_status: PaymentStatus | None = Query(
+        None, description="Ödeme durumu: ODEME_BEKLENIYOR veya ODENDI."
+    ),
     sort: str | None = Query(None, description="Sıralama alanı, ör. `ends_on`, `-created_at`."),
     page: PageParams = Depends(page_params),
     _user: User = Depends(staff),
@@ -56,6 +59,7 @@ def list_subscriptions(
         member_user_id=member_user_id,
         subscription_type=subscription_type,
         status=subscription_status,
+        payment_status=payment_status,
         sort=sort,
     )
 

@@ -58,7 +58,11 @@ export function MarkPaidAction({
   if (paymentStatus === 'ODENDI') return null
   return (
     <>
-      <Button variant="secondary" onClick={() => setConfirming(true)}>
+      <Button
+        variant="secondary"
+        aria-label={`${memberName}: ${MARK_PAID_LABEL}`}
+        onClick={() => setConfirming(true)}
+      >
         {MARK_PAID_LABEL}
       </Button>
       <ConfirmDialog

@@ -41,14 +41,15 @@ function setup(props: Partial<MarkPaidActionProps> = {}) {
   return { invalidate, onPaid, user: userEvent.setup() }
 }
 
-const openButton = () => screen.getByRole('button', { name: 'Ödendi Olarak İşaretle' })
+// One per row in the list, so the member's name is part of its name.
+const openButton = () => screen.getByRole('button', { name: 'Elif Şahin: Ödendi Olarak İşaretle' })
 const dialog = () => screen.getByRole('dialog', { name: 'Ödeme alındı olarak kaydedilsin mi?' })
 const confirmButton = () => within(dialog()).getByRole('button', { name: /Ödendi Olarak İşaretle/ })
 
 describe('MarkPaidAction (P3-L2)', () => {
   it('offers the action only while the payment is pending', () => {
     setup({ paymentStatus: 'ODENDI' })
-    expect(screen.queryByRole('button', { name: 'Ödendi Olarak İşaretle' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Ödendi Olarak İşaretle/ })).toBeNull()
   })
 
   it('asks first and sends nothing when cancelled', async () => {

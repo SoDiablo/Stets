@@ -128,6 +128,7 @@ class SubscriptionOut(BaseModel):
     fixed_weekday: int | None  # SABIT_SAAT only, 0 = Monday
     fixed_start_time: time | None  # SABIT_SAAT only, local time
     payment_status: PaymentStatus
+    paid_at: UtcDateTime | None  # set when staff mark it paid (P3-L2)
     status: SubscriptionStatus
     created_at: UtcDateTime
     created_by_name: str
@@ -148,5 +149,6 @@ class SubscriptionDetailOut(SubscriptionOut):
     """GET /subscriptions/{id}: the subscription, the member's make-up balance (TELAFI, on the
     account, not on the subscription) and the package's credit movements, newest first."""
 
+    paid_marked_by_name: str | None  # who marked it paid (P3-L2); None while pending
     member_makeup_hours: int
     movements: list[CreditMovementOut]

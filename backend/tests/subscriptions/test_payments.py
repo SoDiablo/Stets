@@ -183,6 +183,67 @@ def test_the_audit_screen_lists_the_payment(yonetici_client, db_session):
     assert [item["entity_id"] for item in body["items"]] == [subscription.subscription_id]
 
 
+# --- Staff list and detail, member view (with P3-L1) -------------------------------------------
+
+
+def test_the_staff_list_shows_and_filters_the_payment_status(yonetici_client, db_session):
+    member = make_member(db_session, full_name="Ödeme Filtre Deneme")
+    pending = make_subscription(db_session, member)
+    paid = make_subscription(db_session, member)
+    yonetici_client.post(url(paid.subscription_id))
+    search = {"q": "Ödeme Filtre Deneme"}
+
+    def listed(**params):
+        body = yonetici_client.get("/api/v1/subscriptions", params=search | params).json()
+        return {item["subscription_id"]: item for item in body["items"]}
+
+    everything = listed()
+    assert everything[pending.subscription_id]["payment_status"] == "ODEME_BEKLENIYOR"
+    assert everything[pending.subscription_id]["paid_at"] is None
+    assert everything[paid.subscription_id]["payment_status"] == "ODENDI"
+    assert everything[paid.subscription_id]["paid_at"].endswith("Z")
+    assert set(listed(payment_status="ODEME_BEKLENIYOR")) == {pending.subscription_id}
+    assert set(listed(payment_status="ODENDI")) == {paid.subscription_id}
+    bad = yonetici_client.get("/api/v1/subscriptions", params={"payment_status": "BORCLU"})
+    assert bad.status_code == 400
+
+
+def test_the_detail_names_who_marked_it_paid(client_as, db_session):
+    subscription = make_subscription(db_session)
+    teknik = client_as(RoleName.TEKNIK_PERSONEL, full_name="Zeynep Kasa")
+    detail = f"/api/v1/subscriptions/{subscription.subscription_id}"
+
+    before = teknik.get(detail).json()
+    assert (before["payment_status"], before["paid_at"], before["paid_marked_by_name"]) == (
+        "ODEME_BEKLENIYOR",
+        None,
+        None,
+    )
+    teknik.post(url(subscription.subscription_id))
+    after = teknik.get(detail).json()
+    assert (after["payment_status"], after["paid_marked_by_name"]) == ("ODENDI", "Zeynep Kasa")
+    assert after["paid_at"].endswith("Z")
+
+
+def test_the_member_sees_the_real_status_of_only_their_own_subscriptions(
+    client_as, yonetici_client, db_session
+):
+    member = make_member(db_session)
+    other = make_member(db_session)
+    own = make_subscription(db_session, member)
+    make_subscription(db_session, other)
+    member_client = client_as(user=member)
+
+    def mine():
+        body = member_client.get("/api/v1/me/subscriptions").json()
+        return {item["subscription_id"]: item["payment_status"] for item in body["subscriptions"]}
+
+    assert mine() == {own.subscription_id: "ODEME_BEKLENIYOR"}
+    yonetici_client.post(url(own.subscription_id))
+    assert mine() == {own.subscription_id: "ODENDI"}
+    assert member_client.get(f"/api/v1/subscriptions/{own.subscription_id}").status_code == 403
+
+
 # --- Dashboard count ----------------------------------------------------------------------------
 
 

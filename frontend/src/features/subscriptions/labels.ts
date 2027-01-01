@@ -1,4 +1,6 @@
 /** Turkish labels of the subscription screen (kept here; shared/labels/tr.ts is shared). */
+import { formatDate } from '../../shared/format'
+import { subscriptionTypeLabel } from '../../shared/labels/tr'
 import type { Tone } from '../../shared/ui/tone'
 import type {
   CreditMovementType,
@@ -70,6 +72,13 @@ export const WEEKDAYS = [
 /** "Her Salı 21:00" */
 export function fixedSlotText(weekday: number, startTime: string): string {
   return `Her ${WEEKDAYS[weekday]} ${startTime.slice(0, 5)}`
+}
+
+/** "Paket, 04.01.2027 – 03.02.2027": what a payment is for (P3-L2 confirmation). */
+export function paymentSummary(
+  item: Pick<SubscriptionListItem, 'subscription_type' | 'starts_on' | 'ends_on'>,
+): string {
+  return `${subscriptionTypeLabel[item.subscription_type]}, ${formatDate(item.starts_on)} – ${formatDate(item.ends_on)}`
 }
 
 /** +8 / −1 (real minus sign). */
