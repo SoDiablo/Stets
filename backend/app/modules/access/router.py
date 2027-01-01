@@ -164,7 +164,7 @@ def staff_exit(
     response_model=PassOut,
     status_code=201,
     summary="Üye için erişim QR'ı oluştur",
-    description="Bir randevuya veya en fazla 24 saatlik aralığa bağlıdır; en çok 10 okutma.",
+    description="Bir randevuya veya en fazla 24 saatlik aralığa bağlıdır; en çok 10 giriş.",
     responses={400: {}, 401: {}, 403: {}, 404: {}, 409: {}},
 )
 def create_pass(
