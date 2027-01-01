@@ -1,12 +1,21 @@
 /**
- * Raporlar (UI-4): read-only data for the four report tabs. Owner: Kusai (SoDiablo).
+ * Raporlar (UI-4): read-only data for the report tabs. Owner: Kusai (SoDiablo).
  *
- * Every tab reads an existing list endpoint (GET only; this screen never writes). "PDF" and
+ * Every tab reads a list endpoint (GET only; this screen never writes): the existing ones, and
+ * /reports/reservations and /reports/subscriptions for Randevular and Abonelikler (P3-L5). "PDF" and
  * "Excel" download the same rows (every page) from /reports/{type}/export (FR-41), with the
  * filters of the tab.
  */
 import { api, type DownloadedFile, type Page } from '../../shared/api/client'
-import type { AssignmentStatus, RoleName, StockState } from '../../shared/labels/tr'
+import type {
+  AssignmentStatus,
+  PaymentStatus,
+  ReservationStatus,
+  RoleName,
+  StockState,
+  SubscriptionState,
+  SubscriptionType,
+} from '../../shared/labels/tr'
 import type { Assignment, Person } from '../assignments/api'
 import type { Facility } from '../facilities/api'
 import type { Category, Equipment, MovementType, StockMovement } from '../inventory/api'
@@ -18,11 +27,11 @@ export const PAGE_SIZE = 20
 /** Filter option lists (products, persons, facilities): one page of at most 100. */
 const OPTION_PAGE = { page: 1, page_size: 100 }
 
-export type ReportTab = 'stok' | 'hareketler' | 'zimmetler' | 'bakim'
+export type ReportTab = 'stok' | 'hareketler' | 'zimmetler' | 'bakim' | 'randevular' | 'abonelikler'
 
 /**
  * Which role sees which tab. Follows permissions.ts and the backend readers: stock and
- * assignments are Yönetici + Depo Sorumlusu, maintenance is Yönetici + Teknik Personel.
+ * assignments are Yönetici + Depo Sorumlusu, the others are Yönetici + Teknik Personel.
  */
 export const REPORT_TABS: readonly { key: ReportTab; label: string; roles: readonly RoleName[] }[] =
   [
@@ -30,6 +39,8 @@ export const REPORT_TABS: readonly { key: ReportTab; label: string; roles: reado
     { key: 'hareketler', label: 'Stok Hareketleri', roles: ['YONETICI', 'DEPO_SORUMLUSU'] },
     { key: 'zimmetler', label: 'Zimmetler', roles: ['YONETICI', 'DEPO_SORUMLUSU'] },
     { key: 'bakim', label: 'Bakım', roles: ['YONETICI', 'TEKNIK_PERSONEL'] },
+    { key: 'randevular', label: 'Randevular', roles: ['YONETICI', 'TEKNIK_PERSONEL'] },
+    { key: 'abonelikler', label: 'Abonelikler', roles: ['YONETICI', 'TEKNIK_PERSONEL'] },
   ]
 
 export interface StockFilters {
@@ -64,12 +75,53 @@ export interface MaintenanceReportFilters {
   page: number
 }
 
+export interface ReservationReportFilters {
+  date_from: string
+  date_to: string
+  facility_id: string
+  status: ReservationStatus | ''
+  page: number
+}
+
+export interface SubscriptionReportFilters {
+  subscription_type: SubscriptionType | ''
+  state: SubscriptionState | ''
+  payment_status: PaymentStatus | ''
+  page: number
+}
+
+export interface ReservationReportRow {
+  reservation_id: number
+  facility_name: string
+  member_name: string
+  starts_at: string
+  ends_at: string
+  status: ReservationStatus
+}
+
+export interface SubscriptionReportRow {
+  subscription_id: number
+  member_name: string
+  subscription_type: SubscriptionType
+  facility_name: string | null
+  starts_on: string
+  ends_on: string
+  /** Paket only. */
+  remaining_hours: number | null
+  state: SubscriptionState
+  payment_status: PaymentStatus
+}
+
 export const reportKeys = {
   all: ['reports'] as const,
   stock: (filters: StockFilters) => ['reports', 'stock', filters] as const,
   movements: (filters: MovementReportFilters) => ['reports', 'movements', filters] as const,
   assignments: (filters: AssignmentReportFilters) => ['reports', 'assignments', filters] as const,
   maintenance: (filters: MaintenanceReportFilters) => ['reports', 'maintenance', filters] as const,
+  reservations: (filters: ReservationReportFilters) =>
+    ['reports', 'reservations', filters] as const,
+  subscriptions: (filters: SubscriptionReportFilters) =>
+    ['reports', 'subscriptions', filters] as const,
   categories: ['reports', 'options', 'categories'] as const,
   products: ['reports', 'options', 'products'] as const,
   persons: ['reports', 'options', 'persons'] as const,
@@ -110,6 +162,18 @@ export const reportsApi = {
       { date_from, date_to, facility_id, page, page_size: PAGE_SIZE },
       { signal },
     ),
+  reservations: (filters: ReservationReportFilters, signal?: AbortSignal) =>
+    api.get<Page<ReservationReportRow>>(
+      '/reports/reservations',
+      { ...filters, page_size: PAGE_SIZE },
+      { signal },
+    ),
+  subscriptions: (filters: SubscriptionReportFilters, signal?: AbortSignal) =>
+    api.get<Page<SubscriptionReportRow>>(
+      '/reports/subscriptions',
+      { ...filters, page_size: PAGE_SIZE },
+      { signal },
+    ),
   categories: (signal?: AbortSignal) => api.get<Category[]>('/categories', undefined, { signal }),
   products: async (signal?: AbortSignal) =>
     (await api.get<Page<Equipment>>('/equipment', { ...OPTION_PAGE, sort: 'name' }, { signal }))
@@ -129,6 +193,8 @@ export const EXPORT_TYPES: Record<ReportTab, string> = {
   hareketler: 'stock-movements',
   zimmetler: 'equipment-usage',
   bakim: 'maintenance',
+  randevular: 'reservations',
+  abonelikler: 'subscriptions',
 }
 
 type ExportFilters = Record<string, string>
@@ -163,6 +229,17 @@ export const exportFilters = {
     date_to,
     facility_id,
   }),
+  randevular: ({
+    date_from,
+    date_to,
+    facility_id,
+    status,
+  }: ReservationReportFilters): ExportFilters => ({ date_from, date_to, facility_id, status }),
+  abonelikler: ({
+    subscription_type,
+    state,
+    payment_status,
+  }: SubscriptionReportFilters): ExportFilters => ({ subscription_type, state, payment_status }),
 }
 
 export function downloadReport(

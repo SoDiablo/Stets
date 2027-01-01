@@ -2,10 +2,11 @@
 
 Owner: Kusai (SoDiablo). UI-4 (#96): the export of FR-41.
 
-Paths: /reports/{report_type}/export (api-contracts 3, 3.2). The filters are those of the
+Paths: /reports/{report_type}/export (api-contracts 3, 3.2); Randevular and Abonelikler (P3-L5)
+also have their screen list here, /reports/{report_type}. The filters are those of the
 Raporlar screen and its list endpoints; the roles are the readers of those lists
-(Stok Durumu, Stok Hareketleri, Zimmetler: Yönetici and Depo Sorumlusu; Bakım: Yönetici and
-Teknik Personel). Read only: nothing is written, not even an audit row.
+(Stok Durumu, Stok Hareketleri, Zimmetler: Yönetici and Depo Sorumlusu; Bakım, Randevular,
+Abonelikler: Yönetici and Teknik Personel). Read only: nothing is written, not even an audit row.
 Registered in app/main.py - do not edit main.py; add endpoints only in this file.
 Every endpoint declares require_roles(...) or current_user (system-architecture 5).
 """
@@ -19,14 +20,28 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.models import RoleName, User
+from app.core.pagination import Page, PageParams, page_params
 from app.core.rbac import require_roles
 from app.modules.reports import export, service
-from app.modules.reports.service import AssignmentStatus, ExportFormat, MovementType, StockState
+from app.modules.reports.schemas import ReservationReportItem, SubscriptionReportItem
+from app.modules.reports.service import (
+    AssignmentStatus,
+    ExportFormat,
+    MovementType,
+    PaymentStatus,
+    ReservationStatus,
+    StockState,
+    SubscriptionState,
+    SubscriptionType,
+)
+from app.modules.reservations.service import ReservationReportFilters
+from app.modules.subscriptions.service import SubscriptionReportFilters
 
 router = APIRouter(prefix="/reports", tags=["Raporlar"])
 
 stock_readers = require_roles(RoleName.YONETICI, RoleName.DEPO_SORUMLUSU)
 maintenance_readers = require_roles(RoleName.YONETICI, RoleName.TEKNIK_PERSONEL)
+desk_readers = require_roles(RoleName.YONETICI, RoleName.TEKNIK_PERSONEL)
 
 _FORMAT = Query(..., alias="format", description="Dosya biçimi: `pdf` veya `xlsx`.")
 _DATE_FROM = Query(None, description="Bu günden itibaren (YYYY-AA-GG, dahil).")
@@ -154,3 +169,97 @@ def export_maintenance(
         session, date_from=date_from, date_to=date_to, facility_id=facility_id
     )
     return _file(report, file_format)
+
+
+# --- Randevular and Abonelikler (P3-L5) --------------------------------------------------------
+
+
+def reservation_filters(
+    facility_id: int | None = Query(None, gt=0, description="Alan."),
+    date_from: date | None = _DATE_FROM,
+    date_to: date | None = _DATE_TO,
+    status_filter: ReservationStatus | None = Query(
+        None, alias="status", description="AKTIF, IPTAL, ERTELENDI, TAMAMLANDI veya GELMEDI."
+    ),
+) -> ReservationReportFilters:
+    return ReservationReportFilters(
+        facility_id=facility_id, date_from=date_from, date_to=date_to, status=status_filter
+    )
+
+
+def subscription_filters(
+    subscription_type: SubscriptionType | None = Query(
+        None, description="SINIRSIZ, PAKET veya SABIT_SAAT."
+    ),
+    state: SubscriptionState | None = Query(
+        None, description="Bugünkü durum: AKTIF, EK_SURE veya KAPANDI."
+    ),
+    payment_status: PaymentStatus | None = Query(None, description="ODEME_BEKLENIYOR veya ODENDI."),
+) -> SubscriptionReportFilters:
+    return SubscriptionReportFilters(
+        subscription_type=subscription_type, state=state, payment_status=payment_status
+    )
+
+
+@router.get(
+    "/reservations",
+    response_model=Page[ReservationReportItem],
+    summary="Randevu raporu",
+    description="Süzgece uyan randevular, en erken başlayan önce.",
+    responses={400: {}, 401: {}, 403: {}},
+)
+def list_reservations(
+    filters: ReservationReportFilters = Depends(reservation_filters),
+    params: PageParams = Depends(page_params),
+    _user: User = Depends(desk_readers),
+    session: Session = Depends(get_db),
+) -> Page[ReservationReportItem]:
+    return service.list_reservations(session, params, filters)
+
+
+@router.get(
+    "/reservations/export",
+    response_class=Response,
+    summary="Randevu raporunu indir",
+    description="Ekrandaki süzgeçlerle aynı randevular; PDF veya Excel.",
+    responses=FILE_RESPONSES,
+)
+def export_reservations(
+    file_format: ExportFormat = _FORMAT,
+    filters: ReservationReportFilters = Depends(reservation_filters),
+    _user: User = Depends(desk_readers),
+    session: Session = Depends(get_db),
+) -> Response:
+    return _file(service.reservation_report(session, filters), file_format)
+
+
+@router.get(
+    "/subscriptions",
+    response_model=Page[SubscriptionReportItem],
+    summary="Abonelik raporu",
+    description="Süzgece uyan abonelikler, bitişi en yakın olan önce.",
+    responses={400: {}, 401: {}, 403: {}},
+)
+def list_subscriptions(
+    filters: SubscriptionReportFilters = Depends(subscription_filters),
+    params: PageParams = Depends(page_params),
+    _user: User = Depends(desk_readers),
+    session: Session = Depends(get_db),
+) -> Page[SubscriptionReportItem]:
+    return service.list_subscriptions(session, params, filters)
+
+
+@router.get(
+    "/subscriptions/export",
+    response_class=Response,
+    summary="Abonelik raporunu indir",
+    description="Ekrandaki süzgeçlerle aynı abonelikler; PDF veya Excel.",
+    responses=FILE_RESPONSES,
+)
+def export_subscriptions(
+    file_format: ExportFormat = _FORMAT,
+    filters: SubscriptionReportFilters = Depends(subscription_filters),
+    _user: User = Depends(desk_readers),
+    session: Session = Depends(get_db),
+) -> Response:
+    return _file(service.subscription_report(session, filters), file_format)

@@ -102,6 +102,32 @@ const FACILITY = {
   location: null,
   capacity: 22,
   status: 'ACIK',
+  area_type: 'HALI_SAHA',
+}
+const CHANGING_ROOM = {
+  ...FACILITY,
+  facility_id: 8,
+  name: 'Soyunma Odası 1',
+  area_type: 'SOYUNMA_ODASI',
+}
+const RESERVATION = {
+  reservation_id: 7,
+  facility_name: 'Saha 2',
+  member_name: 'Elif Şahin',
+  starts_at: '2027-01-05T15:00:00Z',
+  ends_at: '2027-01-05T16:00:00Z',
+  status: 'GELMEDI',
+}
+const PACKAGE = {
+  subscription_id: 4,
+  member_name: 'Elif Şahin',
+  subscription_type: 'PAKET',
+  facility_name: null,
+  starts_on: '2027-01-01',
+  ends_on: '2027-01-31',
+  remaining_hours: 3,
+  state: 'EK_SURE',
+  payment_status: 'ODEME_BEKLENIYOR',
 }
 
 const pdfFile = (name: string) =>
@@ -127,7 +153,9 @@ function openReports(role: Role, routes: Parameters<typeof mockApi>[0] = {}): Mo
     'GET /api/v1/assignments': page([ASSIGNMENT]),
     'GET /api/v1/persons': page([PERSON]),
     'GET /api/v1/maintenance-records': page([RECORD]),
-    'GET /api/v1/facilities': page([FACILITY]),
+    'GET /api/v1/facilities': page([FACILITY, CHANGING_ROOM]),
+    'GET /api/v1/reports/reservations': page([RESERVATION]),
+    'GET /api/v1/reports/subscriptions': page([PACKAGE]),
     'GET /api/v1/reports/:type/export': ({ params, query }) =>
       pdfFile(`${params.type}-2026-12-15.${query.get('format')}`),
     ...routes,
@@ -156,12 +184,19 @@ function expectReadOnly(api: MockedApi) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('Raporlar (9.7) — tabs and roles (UI-4)', () => {
-  it('Yonetici sees the four tabs, the downloads and Yazdır', async () => {
+  it('Yonetici sees every tab, the downloads and Yazdır', async () => {
     openReports('YONETICI')
     await screen.findByRole('heading', { level: 1, name: 'Raporlar' }, PAGE_LOAD)
 
     await screen.findByRole('tablist', { name: 'Rapor türleri' })
-    expect(tabNames()).toEqual(['Stok Durumu', 'Stok Hareketleri', 'Zimmetler', 'Bakım'])
+    expect(tabNames()).toEqual([
+      'Stok Durumu',
+      'Stok Hareketleri',
+      'Zimmetler',
+      'Bakım',
+      'Randevular',
+      'Abonelikler',
+    ])
     expect(screen.queryByText(/sonraki sürümde/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'PDF indir' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Excel indir' })).toBeInTheDocument()
@@ -175,10 +210,10 @@ describe('Raporlar (9.7) — tabs and roles (UI-4)', () => {
     expect(tabNames()).toEqual(['Stok Durumu', 'Stok Hareketleri', 'Zimmetler'])
   })
 
-  it('Teknik Personel sees only the Bakım tab and never loads stock data', async () => {
+  it('Teknik Personel sees Bakım, Randevular and Abonelikler and never loads stock data', async () => {
     const api = openReports('TEKNIK_PERSONEL')
     await screen.findByRole('table', { name: 'Bakım raporu' }, PAGE_LOAD)
-    expect(tabNames()).toEqual(['Bakım'])
+    expect(tabNames()).toEqual(['Bakım', 'Randevular', 'Abonelikler'])
     expect(api.calls.some((call) => call.path.endsWith('/equipment'))).toBe(false)
     expect(api.calls.some((call) => call.path.endsWith('/assignments'))).toBe(false)
   })
@@ -337,6 +372,69 @@ describe('Raporlar — Bakım', () => {
   })
 })
 
+describe('Raporlar — Randevular (P3-L5)', () => {
+  it('lists reservations and sends the date range, area and status', async () => {
+    const api = openReports('TEKNIK_PERSONEL')
+    await openTab('Randevular')
+    const table = await screen.findByRole('table', { name: 'Randevu raporu' })
+    const row = within(table).getAllByRole('row')[1]
+    expect(row).toHaveTextContent('Saha 2')
+    expect(row).toHaveTextContent('Elif Şahin')
+    expect(row).toHaveTextContent('05.01.2027 18:00–19:00')
+    expect(within(row).getByText('Gelmedi')).toBeInTheDocument()
+
+    const user = userEvent.setup()
+    fireEvent.change(screen.getByLabelText('Başlangıç tarihi'), { target: { value: '2027-01-01' } })
+    fireEvent.change(screen.getByLabelText('Bitiş tarihi'), { target: { value: '2027-01-31' } })
+    const area = screen.getByRole('combobox', { name: 'Alan' })
+    await user.selectOptions(area, await within(area).findByRole('option', { name: 'Saha 2' }))
+    expect(within(area).queryByRole('option', { name: 'Soyunma Odası 1' })).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Randevu durumu' }), 'Gelmedi')
+    await waitFor(() =>
+      expect(Object.fromEntries(lastQuery(api, '/reports/reservations') ?? [])).toMatchObject({
+        date_from: '2027-01-01',
+        date_to: '2027-01-31',
+        facility_id: '2',
+        status: 'GELMEDI',
+      }),
+    )
+    expectReadOnly(api)
+  })
+})
+
+describe('Raporlar — Abonelikler (P3-L5)', () => {
+  it('lists subscriptions and sends the type, state and payment status', async () => {
+    const api = openReports('YONETICI')
+    await openTab('Abonelikler')
+    const table = await screen.findByRole('table', { name: 'Abonelik raporu' })
+    const row = within(table).getAllByRole('row')[1]
+    for (const text of ['Elif Şahin', 'Paket', '01.01.2027 – 31.01.2027', '3', 'Ek sürede']) {
+      expect(row).toHaveTextContent(text)
+    }
+    expect(row).toHaveTextContent('Ödeme bekleniyor')
+
+    const user = userEvent.setup()
+    for (const [name, option] of [
+      ['Abonelik türü', 'Paket'],
+      ['Abonelik durumu', 'Ek sürede'],
+      ['Ödeme durumu', 'Ödeme bekleniyor'],
+    ]) {
+      await user.selectOptions(screen.getByRole('combobox', { name }), option)
+    }
+    const chosen = {
+      subscription_type: 'PAKET',
+      state: 'EK_SURE',
+      payment_status: 'ODEME_BEKLENIYOR',
+    }
+    await waitFor(() =>
+      expect(Object.fromEntries(lastQuery(api, '/reports/subscriptions') ?? [])).toMatchObject(
+        chosen,
+      ),
+    )
+    expectReadOnly(api)
+  })
+})
+
 describe('Raporlar — PDF / Excel (FR-41)', () => {
   function stubDownload() {
     const created = vi.fn((blob: Blob) => (blob ? 'blob:rapor' : ''))
@@ -350,8 +448,7 @@ describe('Raporlar — PDF / Excel (FR-41)', () => {
     return { created, names }
   }
 
-  const exportCalls = (api: MockedApi) =>
-    api.calls.filter((call) => call.path.startsWith('/api/v1/reports/'))
+  const exportCalls = (api: MockedApi) => api.calls.filter((call) => call.path.endsWith('/export'))
 
   it('PDF indir downloads the stock report with the current filters', async () => {
     const { created, names } = stubDownload()
@@ -394,7 +491,24 @@ describe('Raporlar — PDF / Excel (FR-41)', () => {
     await user.click(screen.getByRole('button', { name: 'PDF indir' }))
     await waitFor(() => expect(exportCalls(api)).toHaveLength(2))
 
-    const [usage, maintenance] = exportCalls(api)
+    await openTab('Randevular')
+    await screen.findByRole('table', { name: 'Randevu raporu' })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Randevu durumu' }), 'GELMEDI')
+    await user.click(screen.getByRole('button', { name: 'PDF indir' }))
+    await waitFor(() => expect(exportCalls(api)).toHaveLength(3))
+
+    await openTab('Abonelikler')
+    await screen.findByRole('table', { name: 'Abonelik raporu' })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Abonelik türü' }), 'PAKET')
+    await user.click(screen.getByRole('button', { name: 'Excel indir' }))
+    await waitFor(() => expect(exportCalls(api)).toHaveLength(4))
+
+    const [usage, maintenance, reservations, subscriptions] = exportCalls(api)
+    expect(reservations.path).toBe('/api/v1/reports/reservations/export')
+    expect(reservations.query.get('status')).toBe('GELMEDI')
+    expect(reservations.query.has('page')).toBe(false)
+    expect(subscriptions.path).toBe('/api/v1/reports/subscriptions/export')
+    expect(subscriptions.query.get('subscription_type')).toBe('PAKET')
     expect(usage.path).toBe('/api/v1/reports/equipment-usage/export')
     expect(usage.query.get('format')).toBe('xlsx')
     expect(usage.query.get('status')).toBe('GECIKMIS')
