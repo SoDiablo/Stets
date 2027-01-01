@@ -38,6 +38,7 @@ from app.modules.facilities.facilities.models import (
 )
 from app.modules.facilities.facilities.models import (
     Facility,
+    FacilityClosure,
     FacilityStatus,
     FacilityStatusHistory,
 )
@@ -411,6 +412,73 @@ def is_closed(session: Session, facility_id: int, starts_at: datetime, ends_at: 
 
 def _naive_utc(value: datetime) -> datetime:
     return value if value.tzinfo is None else value.astimezone(UTC).replace(tzinfo=None)
+
+
+CLOSURE_REASON_MAX = 500
+CLOSURE_RANGE = "Kapanış bitişi başlangıcından sonra olmalıdır."
+CLOSURE_REASON = "Kapanış için gerekçe yazın."
+CLOSURE_REASON_LONG = f"Gerekçe en fazla {CLOSURE_REASON_MAX} karakter olabilir."
+
+
+def list_closures(session: Session, facility_id: int, params: PageParams) -> Page[Any]:
+    """P3-Hi3 (#132): closures of one area, newest first, with the creator's name. 404 for an
+    unknown area."""
+    _facility_or_404(session, facility_id)
+    rows = paginate(session, repository.closures_query(facility_id), params)
+    items = [
+        {
+            "closure_id": closure.closure_id,
+            "starts_at": closure.starts_at,
+            "ends_at": closure.ends_at,
+            "reason": closure.reason,
+            "created_by_name": full_name,
+        }
+        for closure, full_name in rows.items
+    ]
+    return Page(items=items, total=rows.total, page=rows.page, page_size=rows.page_size)
+
+
+def create_closure(
+    session: Session,
+    actor: User,
+    facility_id: int,
+    starts_at: datetime,
+    ends_at: datetime,
+    reason: str,
+    *,
+    fault_id: int | None = None,
+    plan_id: int | None = None,
+) -> FacilityClosure:
+    """P3-Hi3 (#132): a closed range [starts_at, ends_at) for an area, for a fault or maintenance.
+
+    Runs inside the caller's transaction and never commits: the reservations side
+    (`reservations/postponement.py`) records the closure and postpones the reservations it hits
+    in one transaction. Times are stored as naive UTC. 404 for an unknown area.
+    """
+    facility = _facility_or_404(session, facility_id, for_update=True)
+    starts_at, ends_at = _naive_utc(starts_at), _naive_utc(ends_at)
+    fields: dict[str, str] = {}
+    if ends_at <= starts_at:
+        fields["ends_at"] = CLOSURE_RANGE
+    reason = (reason or "").strip()
+    if not reason:
+        fields["reason"] = CLOSURE_REASON
+    elif len(reason) > CLOSURE_REASON_MAX:
+        fields["reason"] = CLOSURE_REASON_LONG
+    if fields:
+        raise ValidationFailedError(fields)
+    return repository.add_closure(
+        session,
+        FacilityClosure(
+            facility_id=facility.facility_id,
+            starts_at=starts_at,
+            ends_at=ends_at,
+            reason=reason,
+            fault_id=fault_id,
+            plan_id=plan_id,
+            created_by=actor.user_id,
+        ),
+    )
 
 
 def get_facility(session: Session, facility_id: int, *, for_update: bool = False) -> Facility:
