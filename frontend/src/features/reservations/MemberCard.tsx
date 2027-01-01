@@ -10,7 +10,7 @@ export interface MemberCardProps {
   name: string
   /** Undefined while it loads, or when it could not be loaded. */
   info: MemberBookingInfo | undefined
-  onEdit?: () => void
+  onEdit: () => void
 }
 
 export function MemberCard({ name, info, onEdit }: MemberCardProps) {
@@ -42,8 +42,7 @@ export function MemberCard({ name, info, onEdit }: MemberCardProps) {
     >
       {info && !info.phone ? (
         <InlineAlert tone="warning">
-          Telefon numarası kayıtlı değil, randevu yapılamaz. Numarayı Depo Sorumlusu, Zimmet / İade
-          ekranındaki kişi kaydına ekler.
+          Telefon numarası kayıtlı değil, randevu yapılamaz. Kalem ile numarayı ekleyin.
         </InlineAlert>
       ) : null}
       {info?.has_overdue_assignment && info.has_open_assignment_exception ? (

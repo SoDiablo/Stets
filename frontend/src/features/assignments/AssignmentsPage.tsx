@@ -49,6 +49,8 @@ export function AssignmentsPage() {
   const { hasRole } = usePermission()
   const canWrite = hasRole('DEPO_SORUMLUSU')
   const isManager = hasRole('YONETICI')
+  /** Yönetici edits persons too; adding one and the status stay with Depo. */
+  const canEdit = canWrite || isManager
   const [tab, setTab] = useState<'persons' | 'assignments'>('persons')
   const [people, setPeople] = useState<Person[]>([])
   const [peoplePage, setPeoplePage] = useState(1)
@@ -365,7 +367,7 @@ export function AssignmentsPage() {
       render: (person) =>
         person.has_open_assignment_exception ? <Badge tone="warning">Açık</Badge> : '',
     },
-    ...(canWrite
+    ...(canEdit
       ? [
           {
             key: 'actions',
@@ -376,17 +378,19 @@ export function AssignmentsPage() {
                 <Button variant="ghost" onClick={() => openEdit(person)}>
                   Düzenle
                 </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() =>
-                    void personsApi.status(person.person_id, !person.is_active).then(() => {
-                      refreshPersons()
-                      return load()
-                    })
-                  }
-                >
-                  {person.is_active ? 'Pasife Al' : 'Aktifleştir'}
-                </Button>
+                {canWrite ? (
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      void personsApi.status(person.person_id, !person.is_active).then(() => {
+                        refreshPersons()
+                        return load()
+                      })
+                    }
+                  >
+                    {person.is_active ? 'Pasife Al' : 'Aktifleştir'}
+                  </Button>
+                ) : null}
               </span>
             ),
           },
@@ -618,7 +622,7 @@ export function AssignmentsPage() {
                     }
                     isOverdue={isOverdue}
                     isManager={isManager}
-                    onEdit={canWrite ? () => openEdit(person) : undefined}
+                    onEdit={canEdit ? () => openEdit(person) : undefined}
                   />
                 ) : null}
                 {isManager && isOverdue && !person?.has_open_assignment_exception ? (
@@ -681,7 +685,7 @@ export function AssignmentsPage() {
                 />
               </Field>
             </div>
-            {canWrite || isManager ? (
+            {canEdit ? (
               <div className={styles.formActions}>
                 <Button onClick={() => void createAssignment()}>Zimmet Ver</Button>
               </div>

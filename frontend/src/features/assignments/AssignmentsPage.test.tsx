@@ -222,7 +222,7 @@ describe('Person editing and filters (#52)', () => {
     })
   })
 
-  it('does not show person editing controls to a read-only role', async () => {
+  it('lets the Yönetici edit persons, but not add or deactivate them (#116)', async () => {
     mockApi({
       ...baseRoutes(),
       'GET /api/v1/auth/me': MANAGER,
@@ -231,7 +231,8 @@ describe('Person editing and filters (#52)', () => {
     openAssignments()
 
     await screen.findByRole('table', { name: 'Kişi listesi' })
-    expect(screen.queryByRole('button', { name: 'Düzenle' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Düzenle' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pasife Al' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Kişi Ekle' })).not.toBeInTheDocument()
   })
 })

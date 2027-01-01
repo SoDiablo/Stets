@@ -9,9 +9,8 @@ import { Modal } from '../../shared/ui/Modal'
 import { NumberField } from '../../shared/ui/NumberField'
 import { useToast } from '../../shared/ui/toast-context'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
-import { usePermission } from '../../shared/hooks/useAuth'
 import { memberKeys, membersApi, type Member } from '../members/api'
-import { UserFormModal } from '../users/UserFormModal'
+import { MemberEditModal } from '../members/MemberEditModal'
 import { reservationKeys, reservationsApi, type BookableArea, type Slot } from './api'
 import { slotText } from './dates'
 import { MemberCard } from './MemberCard'
@@ -36,7 +35,6 @@ export function BookingModal({ area, slot, forMember, onClose, onBooked }: Booki
   const formId = useId()
   const toast = useToast()
   const queryClient = useQueryClient()
-  const { hasRole } = usePermission()
   const [member, setMember] = useState<Member | null>(null)
   const [editing, setEditing] = useState(false)
   const [missing, setMissing] = useState(false)
@@ -137,7 +135,7 @@ export function BookingModal({ area, slot, forMember, onClose, onBooked }: Booki
                 <MemberCard
                   name={member.full_name}
                   info={info.data}
-                  onEdit={hasRole('YONETICI') ? () => setEditing(true) : undefined}
+                  onEdit={() => setEditing(true)}
                 />
               ) : null}
               {info.isError ? (
@@ -187,14 +185,10 @@ export function BookingModal({ area, slot, forMember, onClose, onBooked }: Booki
       </Modal>
       {editing && member ? (
         // Beside the booking dialog, not inside its form.
-        <UserFormModal
-          mode="edit"
-          user={{ ...member, ...(info.data ?? {}) }}
-          roles={[]}
-          isSelf={false}
+        <MemberEditModal
+          member={info.data ?? member}
           onClose={() => {
             setEditing(false)
-            void queryClient.invalidateQueries({ queryKey: memberKeys.all })
             void info.refetch()
           }}
         />

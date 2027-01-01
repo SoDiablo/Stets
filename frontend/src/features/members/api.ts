@@ -28,6 +28,8 @@ export interface LinkablePerson {
   phone: string | null
 }
 
+export type MemberUpdateBody = Pick<MemberRegisterBody, 'full_name' | 'phone'>
+
 export const PAGE_SIZE = 20
 
 export const memberKeys = {
@@ -43,6 +45,7 @@ export const membersApi = {
   list: (q: string, page: number, signal?: AbortSignal) =>
     api.get<Page<Member>>('/members', { q, page, page_size: PAGE_SIZE }, { signal }),
   create: (body: MemberCreateBody) => api.post<Member>('/members', body),
+  update: (userId: number, body: MemberUpdateBody) => api.patch<Member>(`/members/${userId}`, body),
   linkablePersons: (q: string, signal?: AbortSignal) =>
     api.get<LinkablePerson[]>('/members/linkable-persons', { q }, { signal }),
 }

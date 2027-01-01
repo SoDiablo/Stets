@@ -208,7 +208,7 @@ describe('Randevular (personel)', () => {
         page_size: 20,
       },
       'GET /api/v1/reservations/members/42': () => info,
-      'PATCH /api/v1/users/42': MEMBER,
+      'PATCH /api/v1/members/42': MEMBER,
     })
     await pickTennis()
     await userEvent.click(await freeHour())
@@ -235,10 +235,6 @@ describe('Randevular (personel)', () => {
     expect(card).toHaveTextContent('Paket (01.02.2027)')
     expect(card).toHaveTextContent('Kalan paket saati5')
     expect(card).toHaveTextContent('Telafi saati2')
-    // Teknik Personel may not edit an account.
-    expect(
-      within(card).queryByRole('button', { name: 'Üye bilgilerini düzenle' }),
-    ).not.toBeInTheDocument()
   })
 
   it('warns about an overdue zimmet and a missing phone, and shows — without a subscription', async () => {
@@ -254,23 +250,29 @@ describe('Randevular (personel)', () => {
     expect(card).toHaveTextContent('Telafi saati—')
   })
 
-  it('lets a Yönetici edit the member without losing the booking', async () => {
-    const info = { ...INFO }
-    const { api, card } = await chooseElif('YONETICI', info)
-    await within(card).findByText('0532 111 22 33')
-    await userEvent.click(within(card).getByRole('button', { name: 'Üye bilgilerini düzenle' }))
+  it.each(['YONETICI', 'TEKNIK_PERSONEL'])(
+    'lets %s add the missing phone without losing the booking',
+    async (role) => {
+      const info = { ...INFO, phone: null as string | null }
+      const { api, card } = await chooseElif(role, info)
+      await within(card).findByText(/randevu yapılamaz/)
+      await userEvent.click(within(card).getByRole('button', { name: 'Üye bilgilerini düzenle' }))
 
-    const editor = screen.getByRole('dialog', { name: 'Kullanıcıyı Düzenle' })
-    const name = within(editor).getByLabelText('Ad Soyad')
-    await userEvent.clear(name)
-    await userEvent.type(name, 'Elif Yılmaz')
-    info.full_name = 'Elif Yılmaz'
-    await userEvent.click(within(editor).getByRole('button', { name: 'Değişiklikleri Kaydet' }))
+      const editor = screen.getByRole('dialog', { name: 'Üyeyi Düzenle' })
+      await userEvent.type(within(editor).getByLabelText('Telefon'), '05334445566')
+      info.phone = '0533 444 55 66'
+      await userEvent.click(within(editor).getByRole('button', { name: 'Değişiklikleri Kaydet' }))
 
-    await waitFor(() => expect(card).toHaveTextContent('Elif Yılmaz'))
-    expect(screen.getByRole('dialog', { name: 'Randevu oluşturulsun mu?' })).toBeInTheDocument()
-    expect(api.calls.some((call) => call.method === 'POST')).toBe(false)
-  })
+      await waitFor(() => expect(card).toHaveTextContent('0533 444 55 66'))
+      expect(within(card).queryByText(/randevu yapılamaz/)).not.toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'Randevu oluşturulsun mu?' })).toBeInTheDocument()
+      expect(api.calls.find((call) => call.method === 'PATCH')?.body).toEqual({
+        full_name: 'Elif Şahin',
+        phone: '05334445566',
+      })
+      expect(api.calls.some((call) => call.method === 'POST')).toBe(false)
+    },
+  )
 
   it('opens with the area and day chosen last in this session', async () => {
     window.sessionStorage.setItem(

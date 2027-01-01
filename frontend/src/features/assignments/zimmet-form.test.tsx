@@ -156,10 +156,9 @@ describe('person card', () => {
 
     expect(await within(card).findByText(/istisna tanındı/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Yönetici istisnası formu')).not.toBeInTheDocument()
-    // The server lets only Depo edit a person.
     expect(
-      within(card).queryByRole('button', { name: 'Kişi bilgilerini düzenle' }),
-    ).not.toBeInTheDocument()
+      within(card).getByRole('button', { name: 'Kişi bilgilerini düzenle' }),
+    ).toBeInTheDocument()
   })
 
   it('warns about a passive person and a missing phone', async () => {

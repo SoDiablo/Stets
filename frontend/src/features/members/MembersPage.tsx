@@ -19,6 +19,7 @@ import { AccessPassModal } from '../access/AccessPassModal'
 import { accessApi, accessKeys, type InsideMember } from '../access/api'
 import styles from '../users/UsersPage.module.css'
 import { memberKeys, membersApi, PAGE_SIZE, type Member } from './api'
+import { MemberEditModal } from './MemberEditModal'
 import { MemberFormModal } from './MemberFormModal'
 
 export function MembersPage() {
@@ -26,6 +27,7 @@ export function MembersPage() {
   // Changing the key clears the search box when "Filtreleri Temizle" is used.
   const [searchKey, setSearchKey] = useState(0)
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<Member | null>(null)
   const [passFor, setPassFor] = useState<Member | null>(null)
   const [leaving, setLeaving] = useState<Member | null>(null)
   const inside = useQuery({
@@ -67,6 +69,13 @@ export function MembersPage() {
       align: 'actions',
       render: (member) => (
         <>
+          <Button
+            variant="ghost"
+            aria-label={`${member.full_name}: düzenle`}
+            onClick={() => setEditing(member)}
+          >
+            Düzenle
+          </Button>
           {entryOf(member) ? (
             <Button
               variant="ghost"
@@ -168,6 +177,7 @@ export function MembersPage() {
         {body}
       </Card>
       {adding ? <MemberFormModal onClose={() => setAdding(false)} /> : null}
+      {editing ? <MemberEditModal member={editing} onClose={() => setEditing(null)} /> : null}
       {passFor ? <AccessPassModal member={passFor} onClose={() => setPassFor(null)} /> : null}
       {leaving ? (
         <ExitDialog member={leaving} entry={entryOf(leaving)} onClose={() => setLeaving(null)} />

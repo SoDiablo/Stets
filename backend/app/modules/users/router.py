@@ -20,6 +20,7 @@ from app.modules.users.schemas import (
     MemberCreate,
     MemberOut,
     MemberRegister,
+    MemberUpdate,
     RoleOut,
     UserCreate,
     UserOut,
@@ -171,6 +172,25 @@ def create_member(
     body: MemberCreate, user: User = Depends(member_staff), session: Session = Depends(get_db)
 ) -> User:
     return service.create_member(session, user, body)
+
+
+@router.patch(
+    "/members/{user_id}",
+    response_model=MemberOut,
+    summary="Üyenin adını ve telefonunu düzenle",
+    description=(
+        "Yönetici veya Teknik Personel. Bağlı kişi kaydı aynı işlemde güncellenir. "
+        "Üye olmayan hesap 404."
+    ),
+    responses={400: {}, 401: {}, 403: {}, 404: {}},
+)
+def update_member(
+    user_id: int,
+    body: MemberUpdate,
+    user: User = Depends(member_staff),
+    session: Session = Depends(get_db),
+) -> User:
+    return service.update_member(session, user, user_id, body)
 
 
 @router.get(

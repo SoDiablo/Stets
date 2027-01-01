@@ -55,6 +55,13 @@ def person_has_account(session: Session, person_id: int) -> bool:
     return session.scalar(select(User.user_id).where(User.person_id == person_id)) is not None
 
 
+def linked_user(session: Session, person_id: int) -> User | None:
+    """The account of this person, locked. Found without a lock first: locking a missing row would
+    lock the gap around it and hold up new accounts."""
+    user_id = session.scalar(select(User.user_id).where(User.person_id == person_id))
+    return None if user_id is None else session.get(User, user_id, with_for_update=True)
+
+
 def linkable_persons(session: Session, q: str, limit: int) -> list[Person]:
     statement = (
         persons_query(q=q, is_active=True)

@@ -130,6 +130,15 @@ class MemberCreate(MemberRegister):
     person_id: int | None = Field(default=None, ge=1)
 
 
+class MemberUpdate(BaseModel):
+    """`PATCH /members/{user_id}` (staff). Nothing else can be sent: no role, e-mail or password."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: FullName
+    phone: Phone
+
+
 class MemberOut(UserOut):
     person_id: int | None
 
