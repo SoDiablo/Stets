@@ -38,6 +38,7 @@ export const MAIN_NAV: readonly NavItem[] = [
     icon: BoxIcon,
   },
   { page: 'uyeler', label: 'Üyeler', path: '/uyeler', icon: UsersIcon },
+  { page: 'abonelikler', label: 'Abonelikler', path: '/abonelikler', icon: ClipboardIcon },
   { page: 'kapilar', label: 'QR Kapıları', path: '/kapilar', icon: QrIcon },
   { page: 'kullanicilar', label: 'Kullanıcı Yönetimi', path: '/kullanicilar', icon: UsersIcon },
   { page: 'denetim', label: 'Denetim Kayıtları', path: '/denetim', icon: ClipboardIcon },
