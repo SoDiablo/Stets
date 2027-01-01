@@ -53,7 +53,7 @@ interface BigRoomFault {
 
 /** Kusai (#133): the message after the sport area was closed for the rest of today. */
 function postponedMessage(count: number): string {
-  return `${count} randevu ertelendi.`
+  return `${count} randevu ertelendi. Onarım daha uzun sürerse Kapanışlar sekmesinden daha uzun bir kapanış ekleyin.`
 }
 
 /** The open changing rooms of the same sport area, after a Büyük room fault. */

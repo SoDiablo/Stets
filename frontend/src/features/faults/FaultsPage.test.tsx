@@ -894,20 +894,31 @@ describe('Büyük oda arızasında erteleme sayısı (#133)', () => {
     openFaults('TEKNIK_PERSONEL', { 'POST /api/v1/faults': reply([], 3) })
     await reportBig()
 
-    const alert = screen.getByRole('status', { name: '' })
+    // The warning under the form (the toast is a status region too).
+    const alert = screen
+      .getByText('Soyunma Odası A için büyük arıza bildirildi.')
+      .closest('[role="status"]') as HTMLElement
     expect(
       within(alert).getByText('Bu alanda kullanıma açık başka soyunma odası yok.', {
         exact: false,
       }),
     ).toBeInTheDocument()
-    expect(within(alert).getByText('3 randevu ertelendi.')).toBeInTheDocument()
+    expect(
+      within(alert).getByText(
+        '3 randevu ertelendi. Onarım daha uzun sürerse Kapanışlar sekmesinden daha uzun bir kapanış ekleyin.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('shows zero when the area had no reservation left today', async () => {
     openFaults('YONETICI', { 'POST /api/v1/faults': reply([], 0) })
     await reportBig()
 
-    expect(screen.getByText('0 randevu ertelendi.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        '0 randevu ertelendi. Onarım daha uzun sürerse Kapanışlar sekmesinden daha uzun bir kapanış ekleyin.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('says nothing about postponing when an alternative room exists', async () => {
