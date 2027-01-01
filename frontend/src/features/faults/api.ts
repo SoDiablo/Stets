@@ -18,6 +18,8 @@ export interface Fault {
   description: string
   severity: FaultSeverity
   affected_qty: number | null
+  /** P3-Hi4 (#133): only for a changing-room fault. */
+  room_fault_degree?: RoomFaultDegree | null
   status: FaultStatus
   reported_by: number
   reported_by_name: string
@@ -40,6 +42,16 @@ export interface FaultBody {
   description: string
   severity: FaultSeverity
   affected_qty?: number
+  /** P3-Hi4 (#133): required for a changing room, not sent for anything else. */
+  room_fault_degree?: RoomFaultDegree
+}
+
+/** P3-Hi4 (#133): Küçük keeps a changing room open, Büyük closes it. */
+export type RoomFaultDegree = 'KUCUK' | 'BUYUK'
+export const ROOM_FAULT_DEGREES: readonly RoomFaultDegree[] = ['KUCUK', 'BUYUK']
+export const roomFaultDegreeLabel: Record<RoomFaultDegree, string> = {
+  KUCUK: 'Küçük (oda açık kalır)',
+  BUYUK: 'Büyük (oda kapanır)',
 }
 
 export interface ScrapRequest {
