@@ -26,6 +26,8 @@ Rules (FR-33, FR-34, FR-35, BR-10, BR-14; SRS §8.4, integration-map F3):
   imported when first needed.
 """
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -50,6 +52,37 @@ from app.modules.facilities.faults.models import (
 from app.modules.facilities.faults.schemas import FaultCreate, FaultTransition
 
 ENTITY = "fault_report"
+
+
+# --- P3-Hi4 (#133): what happens after a Büyük fault closes a changing room ---------------------
+# Notifying the sport area's members and postponing their reservations needs the reservations
+# module, which `facilities` may not import (test_import_graph.py). So the reservations side
+# registers its handler here at start-up (app/main.py, like the scheduler jobs) and report_fault
+# calls it inside its own transaction, before the commit.
+
+
+@dataclass(frozen=True)
+class ClosedRoom:
+    """A changing room that a Büyük fault has just closed (ACIK -> ARIZALI)."""
+
+    fault_id: int
+    room_id: int
+    room_name: str
+    sport_area_id: int
+    alternative_room_names: tuple[str, ...]
+
+
+# Returns how many reservations were postponed, or None when nothing was postponed (an
+# alternative room exists). Must not commit.
+ClosedRoomHandler = Callable[[Session, User, ClosedRoom], int | None]
+_closed_room_handler: ClosedRoomHandler | None = None
+
+
+def register_closed_room_handler(handler: ClosedRoomHandler) -> None:
+    """Set the function run after a Büyük fault closes a changing room (one handler)."""
+    global _closed_room_handler
+    _closed_room_handler = handler
+
 
 STATUS_LABELS: dict[FaultStatus, str] = {
     FaultStatus.ACIK: "Açık",
@@ -435,6 +468,7 @@ def report_fault(session: Session, actor: User, data: FaultCreate) -> dict[str, 
     if room is not None and fault.room_fault_degree == RoomFaultDegree.BUYUK:
         # Locked like every other status change, so a parallel change is not lost.
         room = facilities_service.get_facility(session, room.facility_id, for_update=True)
+    closed_now = False
     if (
         room is not None
         and fault.room_fault_degree == RoomFaultDegree.BUYUK
@@ -445,6 +479,7 @@ def report_fault(session: Session, actor: User, data: FaultCreate) -> dict[str, 
         facilities_service.set_status(
             session, actor, room, FacilityStatus.ARIZALI, BIG_FAULT_REASON.format(fault.fault_id)
         )
+        closed_now = True
     if fault.equipment_id is not None:
         # FR-35, BR-10: stock −qty, faulty +qty (409 BR-01 if the usable stock is smaller).
         _inventory().mark_faulty(
@@ -475,8 +510,33 @@ def report_fault(session: Session, actor: User, data: FaultCreate) -> dict[str, 
         if room is not None and fault.room_fault_degree == RoomFaultDegree.BUYUK
         else []
     )
+    postponed_count = None
+    if (
+        closed_now
+        and room is not None
+        and room.parent_facility_id is not None
+        and _closed_room_handler is not None
+    ):
+        # Kusai (#133): an open alternative -> staff and today's members are told which room to
+        # use; none -> the sport area closes until the end of today (the #132 postponement).
+        # Only when this report closed the room: a repeated report changes and sends nothing.
+        postponed_count = _closed_room_handler(
+            session,
+            actor,
+            ClosedRoom(
+                fault_id=fault.fault_id,
+                room_id=room.facility_id,
+                room_name=room.name,
+                sport_area_id=room.parent_facility_id,
+                alternative_room_names=tuple(item["name"] for item in alternatives),
+            ),
+        )
     session.commit()
-    return {**_out(session, fault), "alternative_rooms": alternatives}
+    return {
+        **_out(session, fault),
+        "alternative_rooms": alternatives,
+        "postponed_count": postponed_count,
+    }
 
 
 def create_fault_from_return(

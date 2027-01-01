@@ -100,6 +100,9 @@ class FaultOut(BaseModel):
     # P3-Hi4 (#133): only in the answer to POST /faults for a major changing-room fault; the open
     # changing rooms of the same sport area. Empty everywhere else.
     alternative_rooms: list["AlternativeRoomOut"] = []
+    # P3-Hi4 (#133): only in the answer to POST /faults when a major fault closed the last open
+    # changing room and the sport area was closed until the end of today. None everywhere else.
+    postponed_count: int | None = None
 
 
 class AlternativeRoomOut(BaseModel):

@@ -224,3 +224,10 @@
   margin: var(--s-1) 0 0;
   padding-left: var(--s-5);
 }
+
+/* P3-Hi4 (#133): the postponed-count line under "no other room". */
+.postponed {
+  display: block;
+  margin-top: var(--s-1);
+  font-weight: 600;
+}

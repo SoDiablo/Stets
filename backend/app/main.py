@@ -31,12 +31,14 @@ from app.modules.auth.router import router as auth_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.facilities import jobs as facility_jobs
 from app.modules.facilities.facilities.router import router as facilities_router
+from app.modules.facilities.faults import service as faults_service
 from app.modules.facilities.faults.router import router as faults_router
 from app.modules.facilities.maintenance.router import router as maintenance_router
 from app.modules.inventory.router import router as inventory_router
 from app.modules.member_panel.router import router as member_panel_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.reports.router import router as reports_router
+from app.modules.reservations import room_faults
 from app.modules.reservations.router import router as reservations_router
 from app.modules.users.router import router as users_router
 
@@ -67,6 +69,10 @@ JOB_REGISTRATIONS = (
     facility_jobs.register_jobs,  # Hilana — check_maintenance_due (M2-HIL-04)
     access_jobs.register_jobs,  # Hussam — finish_reservations (P3-H4)
 )
+
+# P3-Hi4 (#133): facilities may not import reservations, so the reservations side that notifies or
+# postpones after a Büyük changing-room fault is registered here (runs in the report's transaction).
+faults_service.register_closed_room_handler(room_faults.handle_closed_room)
 
 
 @asynccontextmanager

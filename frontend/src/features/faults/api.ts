@@ -34,6 +34,11 @@ export interface Fault {
    * rooms of the same sport area. Empty everywhere else.
    */
   alternative_rooms?: AlternativeRoom[]
+  /**
+   * P3-Hi4 (#133): only in the answer to a new Büyük room fault that closed the last open room —
+   * the sport area was closed until the end of today and this many reservations were postponed.
+   */
+  postponed_count?: number | null
 }
 
 export interface AlternativeRoom {
