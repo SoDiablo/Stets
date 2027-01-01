@@ -35,6 +35,8 @@ READERS = {
     "stock-movements": {Y, D},
     "equipment-usage": {Y, D},
     "maintenance": {Y, T},
+    "reservations": {Y, T},
+    "subscriptions": {Y, T},
 }
 
 

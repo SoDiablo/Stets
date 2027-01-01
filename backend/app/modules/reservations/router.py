@@ -6,6 +6,7 @@ limits are for Depo Sorumlusu and Yönetici.
 """
 
 from datetime import date
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -15,7 +16,9 @@ from app.core.errors import ForbiddenError
 from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, page_params
 from app.core.rbac import require_roles
-from app.modules.reservations import equipment, service
+from app.modules.facilities.facilities import service as facilities
+from app.modules.reservations import equipment, postponement, service
+from app.modules.reservations.closure_schemas import ClosureCreate, ClosureCreated, ClosureOut
 from app.modules.reservations.models import ReservationStatus
 from app.modules.reservations.schemas import (
     BookableArea,
@@ -127,6 +130,53 @@ def cancel_reservation(
     session: Session = Depends(get_db),
 ) -> ReservationCancelled:
     return ReservationCancelled(credit_returned=service.cancel(session, user, reservation_id))
+
+
+# --- Closures (P3-Hi3, #132; owner Hilana) -----------------------------------------------------
+
+
+@router.post(
+    "/closures",
+    response_model=ClosureCreated,
+    status_code=201,
+    summary="Alan kapanışı tanımla",
+    description=(
+        "Alana kapanış aralığı tanımlar. Aralıkla çakışan aktif randevular (sabit saat dahil) "
+        "ertelenir; etkilenen her üyeye bir kez 1 saat telafi hakkı ve bir bildirim gider. "
+        "Tek işlemdir. Yönetici ve Teknik Personel."
+    ),
+    responses={400: {}, 401: {}, 403: {}, 404: {}},
+)
+def create_closure(
+    body: ClosureCreate,
+    user: User = Depends(desk_staff),
+    session: Session = Depends(get_db),
+) -> ClosureCreated:
+    result = postponement.close_area(
+        session, user, body.facility_id, body.starts_at, body.ends_at, body.reason
+    )
+    return ClosureCreated(
+        closure_id=result.closure_id,
+        postponed_count=len(result.postponed_reservation_ids),
+    )
+
+
+@router.get(
+    "/closures",
+    response_model=Page[ClosureOut],
+    summary="Alanın kapanışları",
+    description=(
+        "Seçilen alanın kapanış kayıtları, en yeni başlangıç önce. Yönetici ve Teknik Personel."
+    ),
+    responses={400: {}, 401: {}, 403: {}, 404: {}},
+)
+def list_closures(
+    facility_id: int = Query(gt=0, description="Alan."),
+    page: PageParams = Depends(page_params),
+    _user: User = Depends(desk_staff),
+    session: Session = Depends(get_db),
+) -> Page[Any]:
+    return facilities.list_closures(session, facility_id, page)
 
 
 # --- Equipment (P3-H3) ----------------------------------------------------------------------------
