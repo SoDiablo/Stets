@@ -343,7 +343,8 @@ echo.
 echo     Next time use: scripts\windows\start.bat
 echo.
 
-call "%~dp0start.bat"
+REM --no-pull: an update now could replace this file while it is still running.
+call "%~dp0start.bat" --no-pull
 set "START_RC=%ERRORLEVEL%"
 
 endlocal & exit /b %START_RC%
