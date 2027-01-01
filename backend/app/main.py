@@ -22,6 +22,7 @@ from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging_config import configure_logging
 from app.core.security import SessionRefreshMiddleware
+from app.modules.access import jobs as access_jobs
 from app.modules.access.router import router as access_router
 from app.modules.assignments import jobs as assignment_jobs
 from app.modules.assignments.router import router as assignments_router
@@ -64,6 +65,7 @@ MODULE_ROUTERS = (
 JOB_REGISTRATIONS = (
     assignment_jobs.register_jobs,  # Hussam — mark_overdue (M2-HUS-04)
     facility_jobs.register_jobs,  # Hilana — check_maintenance_due (M2-HIL-04)
+    access_jobs.register_jobs,  # Hussam — finish_reservations (P3-H4)
 )
 
 

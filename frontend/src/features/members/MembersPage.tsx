@@ -1,5 +1,5 @@
 /** Üyeler — /uyeler (P3-K1). Yönetici and Teknik Personel list and open member accounts. */
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ApiError } from '../../shared/api/client'
 import { formatDateTime } from '../../shared/format'
@@ -8,11 +8,15 @@ import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { PlusIcon, UsersIcon } from '../../shared/ui/icons'
+import { InlineAlert } from '../../shared/ui/InlineAlert'
+import { Modal } from '../../shared/ui/Modal'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, NoResults, Skeleton } from '../../shared/ui/States'
-import { Pagination, Table, type Column } from '../../shared/ui/Table'
+import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
+import { useToast } from '../../shared/ui/toast-context'
 import { SearchInput, Toolbar } from '../../shared/ui/Toolbar'
 import { AccessPassModal } from '../access/AccessPassModal'
+import { accessApi, accessKeys, type InsideMember } from '../access/api'
 import styles from '../users/UsersPage.module.css'
 import { memberKeys, membersApi, PAGE_SIZE, type Member } from './api'
 import { MemberFormModal } from './MemberFormModal'
@@ -23,8 +27,25 @@ export function MembersPage() {
   const [searchKey, setSearchKey] = useState(0)
   const [adding, setAdding] = useState(false)
   const [passFor, setPassFor] = useState<Member | null>(null)
+  const [leaving, setLeaving] = useState<Member | null>(null)
+  const inside = useQuery({
+    queryKey: accessKeys.inside,
+    queryFn: ({ signal }) => accessApi.inside(signal),
+  })
+  const entryOf = (member: Member) => inside.data?.find((entry) => entry.user_id === member.user_id)
   const columns: Column<Member>[] = [
-    { key: 'name', header: 'Ad Soyad', render: (member) => member.full_name },
+    {
+      key: 'name',
+      header: 'Ad Soyad',
+      render: (member) => {
+        const entry = entryOf(member)
+        return entry ? (
+          <CellText main={member.full_name} sub={`İçeride: ${entry.facility_name}`} />
+        ) : (
+          member.full_name
+        )
+      },
+    },
     { key: 'email', header: 'E-posta', render: (member) => member.email },
     { key: 'phone', header: 'Telefon', render: (member) => member.phone ?? 'Telefon eksik' },
     {
@@ -44,16 +65,28 @@ export function MembersPage() {
       key: 'actions',
       header: 'İşlemler',
       align: 'actions',
-      render: (member) =>
-        member.is_active ? (
-          <Button
-            variant="ghost"
-            aria-label={`${member.full_name}: erişim QR'ı`}
-            onClick={() => setPassFor(member)}
-          >
-            Erişim QR'ı
-          </Button>
-        ) : null,
+      render: (member) => (
+        <>
+          {entryOf(member) ? (
+            <Button
+              variant="ghost"
+              aria-label={`${member.full_name}: çıkış yap`}
+              onClick={() => setLeaving(member)}
+            >
+              Çıkış Yap
+            </Button>
+          ) : null}
+          {member.is_active ? (
+            <Button
+              variant="ghost"
+              aria-label={`${member.full_name}: erişim QR'ı`}
+              onClick={() => setPassFor(member)}
+            >
+              Erişim QR'ı
+            </Button>
+          ) : null}
+        </>
+      ),
     },
   ]
   const members = useQuery({
@@ -127,10 +160,68 @@ export function MembersPage() {
             onSearch={(q) => setFilter({ q, page: 1 })}
           />
         </Toolbar>
+        {inside.isError ? (
+          <InlineAlert tone="warning" title="İçerideki üyeler gösterilemiyor. ">
+            Sayfayı yenileyip tekrar deneyin.
+          </InlineAlert>
+        ) : null}
         {body}
       </Card>
       {adding ? <MemberFormModal onClose={() => setAdding(false)} /> : null}
       {passFor ? <AccessPassModal member={passFor} onClose={() => setPassFor(null)} /> : null}
+      {leaving ? (
+        <ExitDialog member={leaving} entry={entryOf(leaving)} onClose={() => setLeaving(null)} />
+      ) : null}
     </Page>
+  )
+}
+
+/** P3-H4: the exit of a member who left without scanning the gate. */
+function ExitDialog({
+  member,
+  entry,
+  onClose,
+}: {
+  member: Member
+  entry?: InsideMember
+  onClose: () => void
+}) {
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const exit = useMutation({
+    mutationFn: () => accessApi.staffExit(member.user_id),
+    onSuccess: () => {
+      toast.show(`Çıkış yapıldı: ${member.full_name}.`)
+      onClose()
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: accessKeys.inside }),
+  })
+  return (
+    <Modal
+      open
+      onClose={exit.isPending ? () => undefined : onClose}
+      title="Üyenin çıkışı yapılsın mı?"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={exit.isPending}>
+            Vazgeç
+          </Button>
+          <Button onClick={() => exit.mutate()} busy={exit.isPending} busyText="Kaydediliyor…">
+            Çıkış Yap
+          </Button>
+        </>
+      }
+    >
+      {exit.error ? (
+        <InlineAlert tone="danger" title="Çıkış yapılamadı. ">
+          {exit.error instanceof ApiError ? exit.error.message : 'Beklenmeyen bir hata oluştu.'}
+        </InlineAlert>
+      ) : null}
+      <p>
+        {member.full_name}
+        {entry ? `, ${entry.facility_name} alanına ${formatDateTime(entry.entered_at)} girdi` : ''}.
+        Yalnızca üye alandan ayrıldıysa onaylayın.
+      </p>
+    </Modal>
   )
 }

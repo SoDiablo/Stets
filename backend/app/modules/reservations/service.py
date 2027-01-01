@@ -5,7 +5,7 @@ member's credit (P3-L1) cannot change in between. The unique index on (facility_
 active_starts_at) is the final guard against a double booking.
 """
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple
@@ -36,7 +36,9 @@ from app.modules.reservations.models import (  # re-export
 from app.modules.reservations.models import Reservation
 from app.modules.reservations.models import ReservationStatus as ReservationStatus
 from app.modules.reservations.schemas import (
-    BOOKABLE_AREA_TYPES,
+    BOOKABLE_AREA_TYPES as BOOKABLE_AREA_TYPES,  # re-export
+)
+from app.modules.reservations.schemas import (
     BookableArea,
     DaySlots,
     RequestedEquipment,
@@ -628,6 +630,33 @@ def postpone_reservations(
     rows = repository.active_overlapping(session, facility_id, starts_at, ends_at, for_update=True)
     _close(session, rows, ReservationStatus.ERTELENDI, AuditAction.RESERVATION_POSTPONED, reason)
     return [PostponedReservation(row.reservation_id, row.member_user_id) for row in rows]
+
+
+class EndedReservation(NamedTuple):
+    reservation_id: int
+    member_user_id: int
+    facility_id: int
+    starts_at: datetime
+
+
+def finish_ended(session: Session, attended: Callable[[EndedReservation], bool]) -> int:
+    """AKTIF reservations whose end has passed: TAMAMLANDI if `attended`, else GELMEDI (P3-H4).
+
+    Called by the job of the access module, which knows who entered. Requests still waiting for
+    Depo are closed; equipment that was given stays on the member until it is returned. No commit.
+    """
+    now = utc_now()
+    rows = repository.ended_active_for_update(session, now)
+    for row in rows:
+        came = attended(
+            EndedReservation(row.reservation_id, row.member_user_id, row.facility_id, row.starts_at)
+        )
+        row.status = ReservationStatus.TAMAMLANDI if came else ReservationStatus.GELMEDI
+        row.status_changed_at = now
+    session.flush()
+    if rows:
+        repository.cancel_waiting_requests(session, [row.reservation_id for row in rows])
+    return len(rows)
 
 
 @dataclass(frozen=True)

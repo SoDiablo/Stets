@@ -253,7 +253,7 @@ def test_create_audit_records_area_fields(yonetici_client: ApiClient, db_session
     field = make_facility(db_session)
 
     response = yonetici_client.post(
-        URL, json=area("Duş A", "DUS", parent_facility_id=field.facility_id, qr_enabled=True)
+        URL, json=area("Duş A", "DUS", parent_facility_id=field.facility_id, qr_enabled=False)
     )
 
     [entry] = list(
@@ -266,7 +266,7 @@ def test_create_audit_records_area_fields(yonetici_client: ApiClient, db_session
     )
     assert entry.details["area_type"] == "DUS"
     assert entry.details["parent_facility_id"] == field.facility_id
-    assert entry.details["qr_enabled"] is True
+    assert entry.details["qr_enabled"] is False
 
 
 # --- Detail and list ---------------------------------------------------------------------------
@@ -338,3 +338,21 @@ def test_list_items_carry_area_fields(depo_client: ApiClient, db_session: Sessio
         None,
         True,
     )
+
+
+def test_qr_is_only_for_sport_areas(yonetici_client, db_session):
+    message = "QR girişi yalnızca spor alanlarında açılabilir."
+    court = make_facility(db_session, area_type=AreaType.TENIS, qr_enabled=True)
+    parent = {"parent_facility_id": court.facility_id}
+
+    refused = yonetici_client.post(URL, json=area("Soyunma QR", "DUS", qr_enabled=True, **parent))
+    assert field_error(refused, "qr_enabled") == message
+    room = yonetici_client.post(URL, json=area("Soyunma", "DUS", **parent)).json()
+    enabled = yonetici_client.patch(f"{URL}/{room['facility_id']}", json={"qr_enabled": True})
+    assert field_error(enabled, "qr_enabled") == message
+    other = make_facility(db_session, area_type=AreaType.TENIS, qr_enabled=True)
+    changed = {"area_type": "DUS", **parent}
+    turned = yonetici_client.patch(f"{URL}/{other.facility_id}", json=changed)
+    assert field_error(turned, "qr_enabled") == message
+    off = yonetici_client.patch(f"{URL}/{other.facility_id}", json={**changed, "qr_enabled": False})
+    assert off.status_code == 200, off.text

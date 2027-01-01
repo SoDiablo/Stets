@@ -70,6 +70,7 @@ PARENT_NOT_SPORT = (
 DEFAULT_OPENS_AT = time(8)
 DEFAULT_CLOSES_AT = time(23)
 HOURS_ORDER = "Kapanış saati açılış saatinden sonra olmalıdır."
+QR_ONLY_SPORT = "QR girişi yalnızca spor alanlarında açılabilir."
 HAS_SUPPORT_AREAS = (
     "Bu alana bağlı destek alanları var; destek alanı türüne çevrilemez. "
     "Önce bağlı alanları başka bir spor alanına bağlayın."
@@ -213,6 +214,12 @@ def _check_area_link(
         raise ValidationFailedError({field: PARENT_NOT_SPORT})
 
 
+def _check_qr(area_type: AreaType, qr_enabled: bool) -> None:
+    """P3-H4: a member is let into the sport area; its changing room has no gate of its own."""
+    if qr_enabled and area_type in SUPPORT_AREA_TYPES:
+        raise ValidationFailedError({"qr_enabled": QR_ONLY_SPORT})
+
+
 def _check_hours(opens_at: time, closes_at: time) -> None:
     if closes_at <= opens_at:
         raise ValidationFailedError({"closes_at": HOURS_ORDER})
@@ -222,6 +229,7 @@ def create_facility(session: Session, actor: User, data: FacilityCreate) -> Faci
     """FR-23: a new facility; it starts as ACIK. P3-Hi1: area type and parent are checked."""
     _ensure_name_free(session, data.name)
     _check_area_link(session, data.area_type, data.parent_facility_id)
+    _check_qr(data.area_type, data.qr_enabled)
     values = data.model_dump()
     values["opens_at"] = data.opens_at or DEFAULT_OPENS_AT
     values["closes_at"] = data.closes_at or DEFAULT_CLOSES_AT
@@ -278,6 +286,10 @@ def update_facility(
             facility.facility_id,
         )
 
+    if "area_type" in sent or "qr_enabled" in sent:
+        _check_qr(
+            sent.get("area_type", facility.area_type), sent.get("qr_enabled", facility.qr_enabled)
+        )
     if "opens_at" in sent or "closes_at" in sent:
         _check_hours(
             sent.get("opens_at", facility.opens_at), sent.get("closes_at", facility.closes_at)

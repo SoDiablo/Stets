@@ -186,6 +186,46 @@ describe('Üyeler (/uyeler)', () => {
     expect(within(table).getByText('0532 111 22 33')).toBeInTheDocument()
   })
 
+  it('staff close the entry of a member who forgot to scan out (P3-H4)', async () => {
+    let inside = [{ user_id: 9, facility_name: 'Kort 1', entered_at: '2027-01-05T15:00:00Z' }]
+    const api = openMembers(
+      {
+        'GET /api/v1/access/inside': () => inside,
+        'POST /api/v1/access/members/:id/exit': () => {
+          inside = []
+          return jsonResponse(null, 200)
+        },
+      },
+      [member(9, 'Elif Şahin'), member(10, 'Can Kaya')],
+    )
+    expect(await screen.findByText('İçeride: Kort 1')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Can Kaya: çıkış yap' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Elif Şahin: çıkış yap' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText(/Kort 1 alanına 05.01.2027 18:00 girdi/)).toBeInTheDocument()
+    await userEvent.click(dialog.getByRole('button', { name: 'Çıkış Yap' }))
+
+    expect(await screen.findByText('Çıkış yapıldı: Elif Şahin.')).toBeInTheDocument()
+    expect(posts(api.calls).map((call) => call.path)).toEqual(['/api/v1/access/members/9/exit'])
+    await waitFor(() => expect(screen.queryByText('İçeride: Kort 1')).not.toBeInTheDocument())
+  })
+
+  it('shows why the exit was refused', async () => {
+    const message = 'Üye şu an içeride görünmüyor.'
+    openMembers({
+      'GET /api/v1/access/inside': [
+        { user_id: 9, facility_name: 'Kort 1', entered_at: '2027-01-05T15:00:00Z' },
+      ],
+      'POST /api/v1/access/members/:id/exit': apiError(409, 'CONFLICT', message),
+    })
+    await userEvent.click(await screen.findByRole('button', { name: 'Elif Şahin: çıkış yap' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    await userEvent.click(dialog.getByRole('button', { name: 'Çıkış Yap' }))
+
+    expect(await dialog.findByText(message)).toBeInTheDocument()
+  })
+
   it('explains an empty list', async () => {
     openMembers({}, [])
 
