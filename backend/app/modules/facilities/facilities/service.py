@@ -380,13 +380,21 @@ def set_status(
     )
 
 
-def alternative_changing_rooms(session: Session, room: Facility) -> list[Facility]:
-    """P3-Hi4 (#133): other open (Kullanıma Açık) changing rooms of the same sport area, by name."""
+def alternative_changing_rooms(
+    session: Session, room: Facility, *, for_update: bool = False
+) -> list[Facility]:
+    """P3-Hi4 (#133): other open (Kullanıma Açık) changing rooms of the same sport area, by name.
+
+    `for_update` locks the rooms and reads their latest committed status; use it after locking
+    the sport area, so a room another caller is closing at the same time is not suggested.
+    """
     if room.parent_facility_id is None:
         return []
     return [
         other
-        for other in repository.support_areas(session, room.parent_facility_id)
+        for other in repository.support_areas(
+            session, room.parent_facility_id, for_update=for_update
+        )
         if other.facility_id != room.facility_id
         and other.area_type == AreaType.SOYUNMA_ODASI
         and other.status == FacilityStatus.ACIK

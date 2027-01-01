@@ -417,6 +417,15 @@ def report_fault(session: Session, actor: User, data: FaultCreate) -> dict[str, 
         raise ValidationFailedError({"room_fault_degree": DEGREE_REQUIRED})
     if room is None and data.room_fault_degree is not None:
         raise ValidationFailedError({"room_fault_degree": DEGREE_ONLY_FOR_ROOMS})
+    if (
+        room is not None
+        and data.room_fault_degree == RoomFaultDegree.BUYUK
+        and room.parent_facility_id is not None
+    ):
+        # The sport area first, before anything is written: two major faults in rooms of one area
+        # run one after the other, so neither reporter is offered the room the other one closes.
+        # (Writing the fault row takes a shared lock on the room; locking later would deadlock.)
+        facilities_service.get_facility(session, room.parent_facility_id, for_update=True)
 
     fault = repository.add_fault(
         session,
@@ -466,11 +475,14 @@ def report_fault(session: Session, actor: User, data: FaultCreate) -> dict[str, 
         },
     )
     # Kusai (#133): after a major changing-room fault, the reporter sees the open rooms of the
-    # same sport area that can be used instead. Read before the commit, in the same transaction.
+    # same sport area that can be used instead. Read before the commit, in the same transaction,
+    # with their latest committed status (the sport area is locked above).
     alternatives = (
         [
             {"facility_id": other.facility_id, "name": other.name}
-            for other in facilities_service.alternative_changing_rooms(session, room)
+            for other in facilities_service.alternative_changing_rooms(
+                session, room, for_update=True
+            )
         ]
         if room is not None and fault.room_fault_degree == RoomFaultDegree.BUYUK
         else []
