@@ -67,6 +67,8 @@ class AuditAction(enum.StrEnum):
     ACCESS_PASS_CREATED = "ACCESS_PASS_CREATED"  # noqa: S105  (action name, not a password)
     ACCESS_PASS_USED = "ACCESS_PASS_USED"  # noqa: S105  (action name, not a password)
     ACCESS_ENTRY_CLOSED = "ACCESS_ENTRY_CLOSED"
+    # Lina - subscriptions (P3-L2)
+    SUBSCRIPTION_PAYMENT_MARKED = "SUBSCRIPTION_PAYMENT_MARKED"
 
 
 _client_ip: ContextVar[str | None] = ContextVar("audit_client_ip", default=None)

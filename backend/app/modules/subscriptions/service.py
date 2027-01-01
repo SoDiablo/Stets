@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.modules.subscriptions.models import CreditMovementType as CreditMovementType  # re-export
 from app.modules.subscriptions.models import PaymentStatus as PaymentStatus
 from app.modules.subscriptions.models import SubscriptionType as SubscriptionType
+from app.modules.subscriptions.payments import service as payments
 
 
 def consume_credit(session: Session, member_user_id: int, reservation_id: int) -> bool:
@@ -127,6 +128,5 @@ def list_for_report(
 
 
 def get_payment_status(session: Session, subscription_id: int) -> PaymentStatus:
-    """Payment state of one subscription."""
-    # STUB: P3-L2 (#126)
-    return PaymentStatus.ODEME_BEKLENIYOR
+    """Payment state of one subscription (P3-L2). Read-only; an unknown id raises NotFoundError."""
+    return payments.get_payment_status(session, subscription_id)
