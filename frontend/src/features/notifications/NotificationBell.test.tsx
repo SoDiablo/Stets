@@ -155,8 +155,21 @@ describe('NotificationBell (P3-K3)', () => {
     expect(await screen.findByRole('dialog', { name: 'Arıza 7' })).toBeInTheDocument()
   })
 
+  it.each<[RoleName, string]>([
+    ['YONETICI', '/randevular'],
+    ['TEKNIK_PERSONEL', '/randevular'],
+    ['DEPO_SORUMLUSU', '/ekipman-talepleri'],
+  ])('a reservation opens the staff page for %s', async (role, path) => {
+    open([item()], role)
+    const panel = await openBell()
+
+    await userEvent.click(panel.getByRole('button', { name: /^Randevunuz ertelendi\s*Yeni/ }))
+
+    await waitFor(() => expect(window.location.pathname).toBe(path))
+  })
+
   it('no link when the role may not open the page', async () => {
-    open([item()], 'YONETICI')
+    open([item({ entity_type: 'subscription' })], 'DEPO_SORUMLUSU')
     const panel = await openBell()
 
     expect(panel.getByText('Randevunuz ertelendi')).toBeInTheDocument()

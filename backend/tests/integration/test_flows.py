@@ -105,7 +105,12 @@ def new_person(depo: ApiClient, full_name: str) -> dict:
     return ok(
         depo.post(
             f"{API}/persons",
-            json={"full_name": full_name, "person_type": "SPORCU", "team_unit": "U19"},
+            json={
+                "full_name": full_name,
+                "person_type": "SPORCU",
+                "team_unit": "U19",
+                "phone": "0532 000 00 00",
+            },
         ),
         201,
     )
@@ -469,7 +474,8 @@ def test_f4_maintenance_record_clears_alert(
     today = today_local()
     field = ok(
         yonetici_client.post(
-            f"{API}/facilities", json={"name": "E2E Saha 1", "facility_type": "Futbol Sahası"}
+            f"{API}/facilities",
+            json={"name": "E2E Saha 1", "facility_type": "Futbol Sahası", "area_type": "HALI_SAHA"},
         ),
         201,
     )
@@ -529,7 +535,8 @@ def test_f5_facility_status_rules(
     waits_for("F1", "F5")
     field = ok(
         yonetici_client.post(
-            f"{API}/facilities", json={"name": "E2E Saha 2", "facility_type": "Futbol Sahası"}
+            f"{API}/facilities",
+            json={"name": "E2E Saha 2", "facility_type": "Futbol Sahası", "area_type": "HALI_SAHA"},
         ),
         201,
     )
@@ -570,7 +577,7 @@ def test_f5_status_rules_with_a_prepared_fault(
     """The part of F5 that runs without the fault endpoints (F5 #21): the fault row is prepared
     and closed directly. Yönetici defines, Teknik changes the status, Depo only reads."""
     waits_for("F1")
-    body = {"name": "E2E Işıklı Saha", "facility_type": "Futbol Sahası"}
+    body = {"name": "E2E Işıklı Saha", "facility_type": "Futbol Sahası", "area_type": "HALI_SAHA"}
     assert teknik_client.post(f"{API}/facilities", json=body).status_code == 403  # BR-17
     field = ok(yonetici_client.post(f"{API}/facilities", json=body), 201)
     facility_id = field["facility_id"]
@@ -614,7 +621,12 @@ def test_f5_maintenance_must_be_recorded_before_reopening(
     waits_for("F1")
     field = ok(
         yonetici_client.post(
-            f"{API}/facilities", json={"name": "E2E Yan Saha", "facility_type": "Futbol Sahası"}
+            f"{API}/facilities",
+            json={
+                "name": "E2E Yan Saha",
+                "facility_type": "Futbol Sahası",
+                "area_type": "HALI_SAHA",
+            },
         ),
         201,
     )

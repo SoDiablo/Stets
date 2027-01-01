@@ -9,6 +9,7 @@ import {
   type MaintenanceType,
   type PlanDueState,
 } from '../../shared/labels/tr'
+import type { AreaType } from '../facilities/area-types'
 
 export type { MaintenanceType, PlanDueState }
 
@@ -48,7 +49,7 @@ export interface PlanUpdateBody {
 
 export const PAGE_SIZE = 20
 
-/** Order of the six types in selects (FR-27). */
+/** Every type, in select order (FR-27; P3-Hi2 #131 adds the non-grass types). */
 export const MAINTENANCE_TYPES: readonly MaintenanceType[] = [
   'BICME',
   'HAVALANDIRMA',
@@ -56,7 +57,49 @@ export const MAINTENANCE_TYPES: readonly MaintenanceType[] = [
   'SULAMA',
   'CIM_EKIMI',
   'ILACLAMA',
+  'ZEMIN_TEMIZLIGI',
+  'CIZGI_ZEMIN_BOYAMA',
+  'FILE_KONTROLU',
+  'POTA_KONTROLU',
+  'SU_ANALIZI',
+  'FILTRE_TEMIZLIGI',
+  'HIJYEN_DEZENFEKSIYON',
+  'CIHAZ_BAKIMI',
+  'TESISAT_KONTROLU',
 ]
+
+const SUPPORT_AREA_MAINTENANCE: readonly MaintenanceType[] = [
+  'HIJYEN_DEZENFEKSIYON',
+  'TESISAT_KONTROLU',
+]
+
+/**
+ * P3-Hi2 (#131): the maintenance types of each area type (mapping approved by Kusai). The server
+ * checks the same mapping (`MAINTENANCE_TYPES_BY_AREA`); this only keeps the forms short.
+ */
+export const MAINTENANCE_TYPES_BY_AREA: Record<AreaType, readonly MaintenanceType[]> = {
+  HALI_SAHA: ['BICME', 'HAVALANDIRMA', 'GUBRELEME', 'SULAMA', 'CIM_EKIMI', 'ILACLAMA'],
+  TENIS: ['ZEMIN_TEMIZLIGI', 'CIZGI_ZEMIN_BOYAMA', 'FILE_KONTROLU'],
+  BASKETBOL: ['ZEMIN_TEMIZLIGI', 'CIZGI_ZEMIN_BOYAMA', 'POTA_KONTROLU'],
+  VOLEYBOL: ['ZEMIN_TEMIZLIGI', 'CIZGI_ZEMIN_BOYAMA', 'FILE_KONTROLU'],
+  YUZME_HAVUZU: ['SU_ANALIZI', 'FILTRE_TEMIZLIGI', 'HIJYEN_DEZENFEKSIYON'],
+  FITNESS: ['CIHAZ_BAKIMI', 'HIJYEN_DEZENFEKSIYON'],
+  SOYUNMA_ODASI: SUPPORT_AREA_MAINTENANCE,
+  DUS: SUPPORT_AREA_MAINTENANCE,
+  ORTAK_ALAN: SUPPORT_AREA_MAINTENANCE,
+}
+
+/**
+ * The types to offer for an area (none while the area type is unknown). `keep` is an older plan's
+ * own type, which stays selectable for that plan even if it no longer fits the area.
+ */
+export function maintenanceTypesFor(
+  areaType: AreaType | undefined,
+  keep?: MaintenanceType,
+): MaintenanceType[] {
+  const allowed = areaType ? [...MAINTENANCE_TYPES_BY_AREA[areaType]] : []
+  return keep && !allowed.includes(keep) ? [keep, ...allowed] : allowed
+}
 
 export interface MaintenanceRecord {
   record_id: number

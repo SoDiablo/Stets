@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+import app.models  # noqa: F401  (registers every table on Base.metadata)
 from app.core.config import Settings, get_settings
 from app.core.database import get_sessionmaker
 from app.core.models import Role, RoleName, User
@@ -24,10 +25,10 @@ from app.modules.inventory.models import Category
 MIN_PASSWORD_LENGTH = 8
 
 # Fictional identities only (D-23).
-DEMO_USERS: tuple[tuple[str, str, RoleName], ...] = (
-    ("Ayşe Yılmaz", "yonetici@stets.local", RoleName.YONETICI),
-    ("Ahmet Demir", "depo@stets.local", RoleName.DEPO_SORUMLUSU),
-    ("Zeynep Arslan", "teknik@stets.local", RoleName.TEKNIK_PERSONEL),
+DEMO_USERS: tuple[tuple[str, str, RoleName, str], ...] = (
+    ("Ayşe Yılmaz", "yonetici@stets.local", RoleName.YONETICI, "0532 000 00 11"),
+    ("Ahmet Demir", "depo@stets.local", RoleName.DEPO_SORUMLUSU, "0532 000 00 12"),
+    ("Zeynep Arslan", "teknik@stets.local", RoleName.TEKNIK_PERSONEL, "0532 000 00 13"),
 )
 
 # FR-07 example categories, plus Aksesuar and Tekstil as demo data (team policy P-10).
@@ -71,12 +72,13 @@ def seed_demo_data(session: Session, demo_password: str) -> SeedResult:
         raise SeedError(f"roles missing ({', '.join(sorted(missing_roles))}); run migrations first")
 
     users_created = 0
-    for full_name, email, role in DEMO_USERS:
+    for full_name, email, role, phone in DEMO_USERS:
         if session.scalar(select(User.user_id).where(User.email == email)) is None:
             session.add(
                 User(
                     full_name=full_name,
                     email=email,
+                    phone=phone,
                     role_id=role_ids[role.value],
                     password_hash=hash_password(demo_password),
                 )
@@ -107,7 +109,7 @@ def main() -> int:
         f"Seed complete: {result.users_created} user(s) and "
         f"{result.categories_created} category(ies) created."
     )
-    for _, email, role in DEMO_USERS:
+    for _, email, role, _ in DEMO_USERS:
         print(f"  {role.value:<16} {email}")
     return 0
 

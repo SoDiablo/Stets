@@ -21,10 +21,12 @@ import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
 import { useToast } from '../../shared/ui/toast-context'
 import { facilitiesApi, facilityKeys } from '../facilities/api'
+import type { AreaType } from '../facilities/area-types'
 import {
   MAINTENANCE_TYPES,
   maintenanceApi,
   maintenanceKeys,
+  maintenanceTypesFor,
   type MaintenancePlan,
   type RecordBody,
 } from './api'
@@ -53,7 +55,7 @@ const SERVER_FIELDS: Record<string, keyof RecordFormInput> = {
 
 export interface MaintenanceRecordModalProps {
   /** Opened from Saha Detay: the record is for this facility. */
-  facility?: { facility_id: number; name: string }
+  facility?: { facility_id: number; name: string; area_type?: AreaType }
   /** Opened from a plan row: the record belongs to this plan. */
   plan?: MaintenancePlan
   onClose: () => void
@@ -122,6 +124,29 @@ export function MaintenanceRecordModal({ facility, plan, onClose }: MaintenanceR
     enabled: target === 'equipment',
     retry: false,
   })
+
+  // P3-Hi2 (#131): only the types of the area's type (a plan row does not carry it, so it is read
+  // from the facility). An older plan's own type stays selectable for that plan.
+  const facilityDetail = useQuery({
+    queryKey: facilityKeys.detail(plan?.facility_id ?? 0),
+    queryFn: ({ signal }) => facilitiesApi.get(plan?.facility_id ?? 0, signal),
+    enabled: plan !== undefined && facility?.area_type === undefined,
+  })
+  const areaType =
+    facility?.area_type ??
+    facilityDetail.data?.area_type ??
+    facilities.data?.items.find((item) => item.facility_id === selectedFacility)?.area_type
+  const planType =
+    plan?.maintenance_type ??
+    plans.data?.items.find((item) => String(item.plan_id) === planId)?.maintenance_type
+  const types = target === 'equipment' ? MAINTENANCE_TYPES : maintenanceTypesFor(areaType, planType)
+  const typesKey = types.join()
+  useEffect(() => {
+    const chosen = getValues('type_choice')
+    if (chosen && chosen !== OTHER_TYPE && !typesKey.split(',').includes(chosen)) {
+      setValue('type_choice', '')
+    }
+  }, [typesKey, getValues, setValue])
 
   // A plan brings its maintenance type; the user may still change it.
   useEffect(() => {
@@ -283,7 +308,7 @@ export function MaintenanceRecordModal({ facility, plan, onClose }: MaintenanceR
         <Field label="İşlem" error={errors.type_choice?.message}>
           <Select {...register('type_choice')}>
             <option value="">İşlem seçin</option>
-            {MAINTENANCE_TYPES.map((type) => (
+            {types.map((type) => (
               <option key={type} value={type}>
                 {maintenanceTypeLabel[type]}
               </option>

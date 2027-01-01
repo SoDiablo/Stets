@@ -1,18 +1,6 @@
 /** Member form rules; the backend checks the same (core/phone.py, users/schemas.py). */
 import { z } from 'zod'
-import { email, fullName, password } from '../users/user-schema'
-
-/** Turkish numbers, or `+` and a country code for other countries (at most 15 digits). */
-const PHONE = /^(?:(?:\+90|0090|90|0)?[2-5][0-9]{9}|\+(?!90)[1-9][0-9]{6,14})$/
-
-const phone = z
-  .string()
-  .trim()
-  .min(1, 'Telefon numarası zorunludur.')
-  .refine(
-    (value) => value === '' || PHONE.test(value.replace(/[\s().-]/g, '')),
-    'Geçerli bir telefon numarası girin (ör. 0532 000 00 00 veya +49 151 23456789).',
-  )
+import { email, fullName, password, phone } from '../users/user-schema'
 
 const memberPassword = password.refine(
   (value) => /\p{L}/u.test(value) && /\p{Nd}/u.test(value),
@@ -25,6 +13,8 @@ const memberFields = z.object({
   phone,
   password: memberPassword,
 })
+
+export const memberEditSchema = memberFields.pick({ full_name: true, phone: true })
 
 export const registerSchema = memberFields
   .extend({ repeat: z.string().min(1, 'Parolayı tekrar girin.') })
@@ -40,6 +30,8 @@ export const memberFormSchema = memberFields
     message: 'Bağlanacak kişiyi seçin.',
   })
 
+export type MemberEditInput = z.input<typeof memberEditSchema>
+export type MemberEditValues = z.output<typeof memberEditSchema>
 export type RegisterInput = z.input<typeof registerSchema>
 export type RegisterValues = z.output<typeof registerSchema>
 export type MemberFormInput = z.input<typeof memberFormSchema>

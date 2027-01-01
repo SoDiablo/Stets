@@ -32,6 +32,14 @@ URL = "/api/v1/access"
 NOW = datetime(2027, 1, 5, 15)
 
 
+@pytest.fixture(autouse=True)
+def _rules_accept(monkeypatch):
+    """This file tests the codes; who may enter is tested in test_entry_rules.py."""
+    accept = entry_rules.AccessDecision(True)
+    monkeypatch.setattr(entry_rules, "entry_decision", lambda *_: accept)
+    monkeypatch.setattr(entry_rules, "exit_decision", lambda *_: accept)
+
+
 @pytest.fixture
 def court(db_session: Session):
     return make_facility(db_session, name="Tenis Kortu 1", qr_enabled=True)
@@ -76,6 +84,7 @@ def staff_calls(facility_id: int, user_id: int) -> list[tuple[str, str, dict | N
         ("GET", f"{area}/points/pdf", None),
         ("POST", f"{URL}/reader/scan", scan),
         ("GET", f"{URL}/members/{user_id}/reservations", None),
+        ("GET", f"{URL}/inside", None),
         (
             "POST",
             f"{URL}/passes",
@@ -352,7 +361,7 @@ def test_staff_creates_and_the_gate_uses_a_pass(teknik_client, db_session, court
 
     assert created.status_code == 201, created.text
     body = created.json()
-    assert (body["member_name"], body["max_uses"]) == ("Elif Şahin", 2)
+    assert (body["member_name"], body["max_uses"]) == ("Elif Şahin", 1)
     row = db_session.get(AccessPass, body["pass_id"])
     assert row.created_by == teknik_client.user.user_id
     [audit_row] = audit_rows(db_session, "ACCESS_PASS_CREATED")
@@ -360,13 +369,13 @@ def test_staff_creates_and_the_gate_uses_a_pass(teknik_client, db_session, court
 
     assert read(teknik_client, court, row.code)["accepted"] is True
     assert read(teknik_client, court, row.code, "CIKIS")["accepted"] is True
-    third = read(teknik_client, court, row.code)
+    third = read(teknik_client, court, row.code)  # only the entry was a use
 
     assert (third["accepted"], third["reason"]) == (False, service.STAFF_QR_USED_UP)
     db_session.refresh(row)
-    assert row.used_count == 2
+    assert row.used_count == 1
     used = audit_rows(db_session, "ACCESS_PASS_USED")
-    assert [entry.details["used_count"] for entry in used] == [1, 2]
+    assert [entry.details["used_count"] for entry in used] == [1, 1]
     assert [log.pass_id for log in logs(db_session)] == [row.pass_id] * 3
 
 
@@ -388,6 +397,24 @@ def test_refused_passes(teknik_client, db_session, court, member, overrides, rea
 
     assert (body["accepted"], body["reason"]) == (False, reason)
     assert logs(db_session)[0].refusal_reason == reason
+
+
+def test_an_expired_pass_blocks_the_entry_but_not_the_exit(
+    teknik_client, db_session, court, member
+):
+    now = utc_now().replace(microsecond=0)
+    make_access_pass(
+        db_session, member, code="E-1", valid_from=now - timedelta(hours=3), valid_until=now
+    )
+
+    assert read(teknik_client, court, "E-1")["reason"] == service.STAFF_QR_EXPIRED
+    assert read(teknik_client, court, "E-1", "CIKIS")["accepted"] is True
+
+
+def test_an_inactive_pass_refuses_the_exit_too(teknik_client, db_session, court, member):
+    make_access_pass(db_session, member, code="E-1", is_active=False)
+
+    assert read(teknik_client, court, "E-1", "CIKIS")["reason"] == service.STAFF_QR_INACTIVE
 
 
 @pytest.mark.parametrize(
@@ -455,7 +482,11 @@ def test_pass_for_a_reservation(teknik_client, db_session, court, member, booked
 
     created = teknik_client.post(
         f"{URL}/passes",
-        json={"member_user_id": member.user_id, "reservation_id": booked.reservation_id},
+        json={
+            "member_user_id": member.user_id,
+            "reservation_id": booked.reservation_id,
+            "max_uses": 2,
+        },
     )
 
     assert created.status_code == 201, created.text
@@ -471,9 +502,8 @@ def test_pass_for_a_reservation(teknik_client, db_session, court, member, booked
     assert read(teknik_client, court, row.code)["accepted"] is True
 
     booked.status = reservations.ReservationStatus.IPTAL
-    assert read(teknik_client, court, row.code, "CIKIS")["reason"] == (
-        service.STAFF_QR_OTHER_RESERVATION
-    )
+    assert read(teknik_client, court, row.code)["reason"] == service.STAFF_QR_OTHER_RESERVATION
+    assert read(teknik_client, court, row.code, "CIKIS")["accepted"] is True  # never kept inside
 
 
 def test_a_reservation_of_another_member_is_not_accepted(teknik_client, db_session, booked):

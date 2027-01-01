@@ -40,6 +40,8 @@ class Facility:
     surface_type: str
     location: str
     capacity: int
+    area_type: str  # P3-Hi1 (#130): required when a facility is created
+    qr_enabled: bool = False
 
 
 @dataclass(frozen=True)
@@ -91,12 +93,12 @@ PERSONS: tuple[Person, ...] = (
 )
 
 FACILITIES: tuple[Facility, ...] = (
-    Facility("Ana Saha", "Futbol Sahası", "Doğal Çim", "Kuzey", 22),
-    Facility("Yan Saha", "Futbol Sahası", "Sentetik Çim", "Güney", 14),
-    Facility("Spor Salonu", "Kapalı Salon", "Parke", "Ana Bina", 30),
-    Facility("Tenis Kortu", "Tenis Kortu", "Sert Zemin", "Doğu", 4),
+    Facility("Ana Saha", "Futbol Sahası", "Doğal Çim", "Kuzey", 22, "HALI_SAHA"),
+    Facility("Yan Saha", "Futbol Sahası", "Sentetik Çim", "Güney", 14, "HALI_SAHA"),
+    Facility("Spor Salonu", "Kapalı Salon", "Parke", "Ana Bina", 30, "BASKETBOL"),
+    Facility("Tenis Kortu", "Tenis Kortu", "Sert Zemin", "Doğu", 4, "TENIS", qr_enabled=True),
 )
-# QR entry is on here (P3-K4). The form field arrives with P3-Hi1 (#130).
+# QR entry is on here (P3-K4); set through the facility form field of P3-Hi1 (#130).
 QR_FACILITY = "Tenis Kortu"
 
 PLANS: tuple[Plan, ...] = (

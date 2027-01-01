@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { App } from '../../app/App'
@@ -25,6 +25,11 @@ function facility(id: number, name: string, status = 'ACIK', extra: object = {})
     location: 'Kuzey Blok',
     capacity: 22,
     status,
+    area_type: 'HALI_SAHA',
+    parent_facility_id: null,
+    qr_enabled: false,
+    opens_at: '08:00:00',
+    closes_at: '23:00:00',
     ...extra,
   }
 }
@@ -75,7 +80,7 @@ describe('Saha Yönetimi list (FR-24, FR-26)', () => {
       within(list)
         .getAllByRole('columnheader')
         .map((th) => th.textContent),
-    ).toEqual(['Saha', 'Zemin', 'Kapasite', 'Konum', 'Durum', 'İşlemler'])
+    ).toEqual(['Saha', 'Alan türü', 'Zemin', 'Kapasite', 'Konum', 'Durum', 'İşlemler'])
     expect(within(row('Ana Saha')).getByText('Kullanıma Açık')).toBeInTheDocument()
     expect(within(row('Yan Saha')).getByText('Bakımda')).toBeInTheDocument()
     expect(within(row('Tenis Kortu')).getByText('Arızalı')).toBeInTheDocument()
@@ -181,6 +186,7 @@ describe('Yeni Saha / Sahayı Düzenle (FR-23)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Yeni Saha' })
     await userEvent.type(within(dialog).getByLabelText('Saha adı'), '  Spor   Salonu ')
     await userEvent.type(within(dialog).getByLabelText('Saha türü'), 'Kapalı Salon')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Alan türü'), 'BASKETBOL')
     await userEvent.type(within(dialog).getByLabelText('Kapasite (kişi)'), '30')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Sahayı Ekle' }))
 
@@ -188,11 +194,33 @@ describe('Yeni Saha / Sahayı Düzenle (FR-23)', () => {
     expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({
       name: 'Spor Salonu',
       facility_type: 'Kapalı Salon',
+      area_type: 'BASKETBOL',
+      parent_facility_id: null,
+      qr_enabled: false,
       surface_type: null,
       location: null,
       capacity: 30,
+      opens_at: '08:00',
+      closes_at: '23:00',
     })
     await waitFor(() => expect(listCalls(api.calls).length).toBeGreaterThan(loads))
+  })
+
+  it('the closing time must be after the opening time (P3-H1)', async () => {
+    const api = openFacilities('YONETICI')
+    await table()
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni Saha' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Yeni Saha' })
+    await userEvent.type(within(dialog).getByLabelText('Saha adı'), 'Kort 1')
+    await userEvent.type(within(dialog).getByLabelText('Saha türü'), 'Tenis')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Alan türü'), 'TENIS')
+    fireEvent.change(within(dialog).getByLabelText('Kapanış saati'), { target: { value: '07:00' } })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sahayı Ekle' }))
+
+    expect(
+      await within(dialog).findByText('Kapanış saati açılış saatinden sonra olmalıdır.'),
+    ).toBeInTheDocument()
+    expect(api.calls.some((call) => call.method === 'POST')).toBe(false)
   })
 
   it('a used name is shown at the name field and keeps the form filled', async () => {
@@ -208,6 +236,7 @@ describe('Yeni Saha / Sahayı Düzenle (FR-23)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Yeni Saha' })
     await userEvent.type(within(dialog).getByLabelText('Saha adı'), 'Ana Saha')
     await userEvent.type(within(dialog).getByLabelText('Saha türü'), 'Futbol Sahası')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Alan türü'), 'HALI_SAHA')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Sahayı Ekle' }))
 
     expect(await within(dialog).findByText(message)).toBeInTheDocument()
@@ -304,5 +333,173 @@ describe('Durumu Değiştir (FR-25, BR-12)', () => {
     expect(alert).toHaveTextContent(message)
     expect(alert).toHaveTextContent('BR-12')
     expect(within(dialog).getByLabelText('Gerekçe')).toHaveValue('Onarıldı')
+  })
+})
+
+describe('Alan türü, destek alanları ve QR (P3-Hi1, #130)', () => {
+  const SPORT = [
+    facility(1, 'Ana Saha'),
+    facility(5, 'Olimpik Havuz', 'ACIK', { area_type: 'YUZME_HAVUZU' }),
+  ]
+
+  /** Answers the sport-area select (area_group=SPOR) separately from the page list. */
+  function listWithSportAreas({ query }: ApiCall) {
+    return query.get('area_group') === 'SPOR' ? page(SPORT) : page(FACILITIES)
+  }
+
+  it('shows the area type of every facility and filters by it', async () => {
+    const api = openFacilities('DEPO_SORUMLUSU', {
+      'GET /api/v1/facilities': page([
+        facility(1, 'Ana Saha'),
+        facility(6, 'Soyunma 1', 'ACIK', { area_type: 'SOYUNMA_ODASI', parent_facility_id: 1 }),
+      ]),
+    })
+    await table()
+
+    expect(within(row('Ana Saha')).getByText('Halı Saha')).toBeInTheDocument()
+    expect(within(row('Soyunma 1')).getByText('Soyunma Odası')).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Alan türü' }), 'TENIS')
+    await waitFor(() => expect(listCalls(api.calls).at(-1)?.query.get('area_type')).toBe('TENIS'))
+  })
+
+  it('the area type is required', async () => {
+    const api = openFacilities()
+    await table()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni Saha' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Yeni Saha' })
+    await userEvent.type(within(dialog).getByLabelText('Saha adı'), 'Yeni Kort')
+    await userEvent.type(within(dialog).getByLabelText('Saha türü'), 'Tenis Kortu')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sahayı Ekle' }))
+
+    expect(await within(dialog).findByText('Alan türünü seçin.')).toBeInTheDocument()
+    expect(api.calls.filter((call) => call.method === 'POST')).toEqual([])
+  })
+
+  it('the sport-area choice appears only for support areas and lists sport areas', async () => {
+    const api = openFacilities('YONETICI', { 'GET /api/v1/facilities': listWithSportAreas })
+    await table()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni Saha' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Yeni Saha' })
+    expect(within(dialog).queryByLabelText('Bağlı olduğu spor alanı')).not.toBeInTheDocument()
+
+    await userEvent.selectOptions(within(dialog).getByLabelText('Alan türü'), 'SOYUNMA_ODASI')
+    const parent = within(dialog).getByLabelText('Bağlı olduğu spor alanı')
+    await waitFor(() =>
+      expect(
+        within(parent)
+          .getAllByRole('option')
+          .map((o) => o.textContent),
+      ).toEqual(['Spor alanı seçin', 'Ana Saha (Halı Saha)', 'Olimpik Havuz (Yüzme Havuzu)']),
+    )
+    expect(
+      api.calls.some(
+        (call) => call.path === '/api/v1/facilities' && call.query.get('area_group') === 'SPOR',
+      ),
+    ).toBe(true)
+
+    await userEvent.selectOptions(within(dialog).getByLabelText('Alan türü'), 'TENIS')
+    expect(within(dialog).queryByLabelText('Bağlı olduğu spor alanı')).not.toBeInTheDocument()
+  })
+
+  it('a support area needs its sport area before saving', async () => {
+    const api = openFacilities('YONETICI', { 'GET /api/v1/facilities': listWithSportAreas })
+    await table()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni Saha' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Yeni Saha' })
+    await userEvent.type(within(dialog).getByLabelText('Saha adı'), 'Havuz Duşları')
+    await userEvent.type(within(dialog).getByLabelText('Saha türü'), 'Duş')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Alan türü'), 'DUS')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sahayı Ekle' }))
+
+    expect(
+      await within(dialog).findByText('Destek alanının bağlı olduğu spor alanını seçin.'),
+    ).toBeInTheDocument()
+    expect(api.calls.filter((call) => call.method === 'POST')).toEqual([])
+  })
+
+  it('creates a changing room linked to a sport area, without a QR option', async () => {
+    const api = openFacilities('YONETICI', {
+      'GET /api/v1/facilities': listWithSportAreas,
+      'POST /api/v1/facilities': ({ body }: ApiCall) => ({
+        facility_id: 9,
+        status: 'ACIK',
+        ...(body as object),
+      }),
+    })
+    await table()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni Saha' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Yeni Saha' })
+    await userEvent.type(within(dialog).getByLabelText('Saha adı'), 'Havuz Soyunma Odası')
+    await userEvent.type(within(dialog).getByLabelText('Saha türü'), 'Soyunma Odası')
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'QR/turnike etkin' }))
+    await userEvent.selectOptions(within(dialog).getByLabelText('Alan türü'), 'SOYUNMA_ODASI')
+    const parent = within(dialog).getByLabelText('Bağlı olduğu spor alanı')
+    await waitFor(() => expect(parent).toBeEnabled())
+    await userEvent.selectOptions(parent, '5')
+    expect(within(dialog).queryByRole('checkbox', { name: /QR/ })).not.toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sahayı Ekle' }))
+
+    expect(await screen.findByText('Saha eklendi: Havuz Soyunma Odası.')).toBeInTheDocument()
+    expect(api.calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+      area_type: 'SOYUNMA_ODASI',
+      parent_facility_id: 5,
+      qr_enabled: false,
+    })
+  })
+
+  it('a server rule about the link is shown at the sport-area field', async () => {
+    const message =
+      'Destek alanı yalnızca bir spor alanına bağlanabilir, başka bir destek alanına bağlanamaz.'
+    openFacilities('YONETICI', {
+      'GET /api/v1/facilities': listWithSportAreas,
+      'POST /api/v1/facilities': apiError(400, 'VALIDATION_ERROR', 'Girilen bilgiler geçersiz.', {
+        details: { fields: { parent_facility_id: message } },
+      }),
+    })
+    await table()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni Saha' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Yeni Saha' })
+    await userEvent.type(within(dialog).getByLabelText('Saha adı'), 'Soyunma 2')
+    await userEvent.type(within(dialog).getByLabelText('Saha türü'), 'Soyunma Odası')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Alan türü'), 'SOYUNMA_ODASI')
+    const parent = within(dialog).getByLabelText('Bağlı olduğu spor alanı')
+    await waitFor(() => expect(parent).toBeEnabled())
+    await userEvent.selectOptions(parent, '1')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sahayı Ekle' }))
+
+    expect(await within(dialog).findByText(message)).toBeInTheDocument()
+    expect(parent).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('editing a support area keeps its sport area and does not offer itself', async () => {
+    const room = facility(6, 'Soyunma 1', 'ACIK', {
+      area_type: 'SOYUNMA_ODASI',
+      parent_facility_id: 5,
+    })
+    const api = openFacilities('YONETICI', {
+      'GET /api/v1/facilities': ({ query }: ApiCall) =>
+        query.get('area_group') === 'SPOR' ? page(SPORT) : page([room]),
+      'PATCH /api/v1/facilities/:id': ({ body }: ApiCall) => ({ ...room, ...(body as object) }),
+    })
+    await table()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Soyunma 1: düzenle' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Sahayı Düzenle' })
+    const parent = within(dialog).getByLabelText('Bağlı olduğu spor alanı')
+    await waitFor(() => expect(parent).toHaveValue('5'))
+    expect(within(parent).queryByText(/Soyunma 1/)).not.toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Değişiklikleri Kaydet' }))
+
+    await screen.findByText('Değişiklikler kaydedildi: Soyunma 1.')
+    expect(api.calls.find((call) => call.method === 'PATCH')?.body).toMatchObject({
+      area_type: 'SOYUNMA_ODASI',
+      parent_facility_id: 5,
+      qr_enabled: false,
+    })
   })
 })

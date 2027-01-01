@@ -1,9 +1,10 @@
 """Phone numbers: one format check and one stored form for every module (P3-K1, P3-H2)."""
 
 import re
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import AfterValidator, Field
+from sqlalchemy import ColumnElement, func
 
 PHONE_MESSAGE = "Geçerli bir telefon numarası girin (ör. 0532 000 00 00 veya +49 151 23456789)."
 _SEPARATORS = re.compile(r"[\s().-]")
@@ -24,6 +25,17 @@ def normalize_phone(value: str) -> str:
         raise ValueError(PHONE_MESSAGE)
     digits = match.group(1)
     return f"0{digits[:3]} {digits[3:6]} {digits[6:8]} {digits[8:]}"
+
+
+def phone_contains(column: Any, text: str) -> ColumnElement[bool] | None:
+    """Search condition for a stored phone; None when `text` is not part of a number.
+
+    Spaces and the way the country code is written do not matter: `532000`, `0532 000`, `+90 532`.
+    """
+    compact = re.sub(r"^(?:\+90|0090|90(?=[2-5][0-9]{9}$))", "0", _SEPARATORS.sub("", text))
+    if re.fullmatch(r"\+?[0-9]{3,}", compact) is None:
+        return None
+    return func.replace(column, " ", "").contains(compact, autoescape=True)
 
 
 Phone = Annotated[str, Field(min_length=1, max_length=30), AfterValidator(normalize_phone)]

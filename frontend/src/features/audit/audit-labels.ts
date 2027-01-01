@@ -16,6 +16,7 @@ import {
   roleLabel,
   trackTypeLabel,
 } from '../../shared/labels/tr'
+import { areaTypeLabel } from '../facilities/area-types'
 import { EMPTY_NAMES, type AuditLog, type NameBook } from './api'
 
 /** Every action the backend writes (backend app/core/audit.py AuditAction), in menu order. */
@@ -40,6 +41,12 @@ export const ACTION_LABELS: Record<string, string> = {
   ASSIGNMENT_RETURNED: 'Zimmet iade edildi',
   ASSIGNMENT_LOST: 'Zimmet kayıp bildirildi',
   ASSIGNMENT_EXCEPTION_GRANTED: 'Zimmet istisnası verildi',
+  RESERVATION_CREATED: 'Randevu oluşturuldu',
+  RESERVATION_CANCELLED: 'Randevu iptal edildi',
+  RESERVATION_POSTPONED: 'Randevu ertelendi',
+  EQUIPMENT_REQUEST_ASSIGNED: 'Ekipman talebi onaylandı',
+  EQUIPMENT_REQUEST_REJECTED: 'Ekipman talebi reddedildi',
+  EQUIPMENT_LIMIT_CHANGED: 'Azami ekipman adedi değişti',
   FACILITY_CREATED: 'Saha oluşturuldu',
   FACILITY_UPDATED: 'Saha güncellendi',
   FACILITY_STATUS_CHANGED: 'Saha durumu değişti',
@@ -52,6 +59,7 @@ export const ACTION_LABELS: Record<string, string> = {
   ACCESS_POINT_CREATED: 'Kapı kodu oluşturuldu',
   ACCESS_PASS_CREATED: "Erişim QR'ı oluşturuldu",
   ACCESS_PASS_USED: "Erişim QR'ı kullanıldı",
+  ACCESS_ENTRY_CLOSED: 'Çıkış okutulmadan yapıldı',
 }
 
 export function actionLabel(action: string): string {
@@ -88,6 +96,10 @@ const ENTITY_NOUN: Record<string, string> = {
   maintenance_record: 'Bakım kaydı',
   access_point: 'Kapı kodu',
   access_pass: "Erişim QR'ı",
+  access_log: 'Geçiş kaydı',
+  reservation: 'Randevu',
+  equipment_request: 'Ekipman talebi',
+  area_equipment_limit: 'Azami ekipman adedi',
 }
 
 /** Page of a record, where the app has one. */
@@ -174,7 +186,15 @@ const KEY_LABELS: Record<string, string> = {
   self_registered: 'Kendisi kaydoldu',
   status: 'Durum',
   member: 'Üye',
+  facility: 'Alan',
+  starts_at: 'Randevu saati',
+  opens_at: 'Açılış saati',
+  closes_at: 'Kapanış saati',
   reservation_id: 'Randevu',
+  equipment: 'Ürün',
+  requested_qty: 'İstenen adet',
+  area_type: 'Alan türü',
+  max_qty: 'Azami adet',
   valid_from: 'Başlangıç',
   valid_until: 'Bitiş',
   max_uses: 'Kullanım hakkı',
@@ -194,7 +214,14 @@ const DIRECTION_LABELS: Record<string, string> = {
   GIRIS: 'Giriş',
   CIKIS: 'Çıkış',
 }
-const SOURCE_LABELS: Record<string, string> = { DEPO: 'Depo', SAHA: 'Saha' }
+const SOURCE_LABELS: Record<string, string> = {
+  DEPO: 'Depo',
+  SAHA: 'Saha',
+  // Who or what booked (P3-H1)
+  member: 'Üye',
+  staff: 'Personel',
+  fixed_slots: 'Sabit saat aboneliği',
+}
 
 /** Enum values per key; the label map is tried first, the raw text is the fallback. */
 const VALUE_LABELS: Record<string, Record<string, string>> = {
@@ -208,6 +235,7 @@ const VALUE_LABELS: Record<string, Record<string, string>> = {
   track_type: trackTypeLabel,
   role: roleLabel,
   source: SOURCE_LABELS,
+  area_type: areaTypeLabel,
 }
 
 /** Labels for "old/new" by action: "Durum: Açık → Bakımda". */

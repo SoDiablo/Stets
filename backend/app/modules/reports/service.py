@@ -9,8 +9,8 @@ most EXPORT_LIMIT rows). Turning a report into PDF or Excel is in `export.py`.
 Business rules live here. Other modules import only this file.
 """
 
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Sequence
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
@@ -24,11 +24,18 @@ from app.modules.assignments import service as assignments
 from app.modules.facilities.facilities import service as facilities
 from app.modules.facilities.maintenance import service as maintenance
 from app.modules.inventory import service as inventory
+from app.modules.reports.schemas import ReservationReportItem, SubscriptionReportItem
+from app.modules.reservations import service as reservations
+from app.modules.subscriptions import service as subscriptions
 
 # The providers' filter enums, for the router's query parameters.
 StockState = inventory.StockState
 MovementType = inventory.MovementType
 AssignmentStatus = assignments.AssignmentStatus
+ReservationStatus = reservations.ReservationStatus
+SubscriptionType = subscriptions.SubscriptionType
+SubscriptionState = subscriptions.SubscriptionState
+PaymentStatus = subscriptions.PaymentStatus
 
 # A file never grows beyond this; the header then says that only the first rows are shown.
 EXPORT_LIMIT = 5000
@@ -55,6 +62,20 @@ MOVEMENT_TYPE_LABELS = {
     "ONARIM": "Onarımdan Döndü",
 }
 ASSIGNMENT_STATUS_LABELS = {"ACIK": "Aktif", "GECIKMIS": "Gecikmiş", "KAPANDI": "Kapandı"}
+RESERVATION_STATUS_LABELS = {
+    "AKTIF": "Aktif",
+    "IPTAL": "İptal",
+    "ERTELENDI": "Ertelendi",
+    "TAMAMLANDI": "Tamamlandı",
+    "GELMEDI": "Gelmedi",
+}
+SUBSCRIPTION_TYPE_LABELS = {
+    "SINIRSIZ": "Sınırsız Aylık",
+    "PAKET": "Paket",
+    "SABIT_SAAT": "Sabit Saat",
+}
+SUBSCRIPTION_STATE_LABELS = {"AKTIF": "Aktif", "EK_SURE": "Ek sürede", "KAPANDI": "Kapandı"}
+PAYMENT_STATUS_LABELS = {"ODEME_BEKLENIYOR": "Ödeme bekleniyor", "ODENDI": "Ödendi"}
 
 # D-04, as on the Stock screen: the sign shows the effect on the usable stock.
 PLUS_TYPES = frozenset({"GIRIS", "IADE", "ONARIM"})
@@ -111,18 +132,22 @@ def _all_items(fetch: Callable[[PageParams], Page[Any]]) -> tuple[list[Any], int
         number += 1
 
 
-def _check_range(date_from: date | None, date_to: date | None) -> None:
+def _check_range(
+    date_from: date | None, date_to: date | None, field_name: str = "date_from"
+) -> None:
     if date_from is not None and date_to is not None and date_from > date_to:
-        raise ValidationFailedError({"date_from": DATE_RANGE})
+        raise ValidationFailedError({field_name: DATE_RANGE})
 
 
-def _range_filter(date_from: date | None, date_to: date | None) -> list[tuple[str, str]]:
+def _range_filter(
+    date_from: date | None, date_to: date | None, label: str = "Tarih"
+) -> list[tuple[str, str]]:
     if date_from and date_to:
-        return [("Tarih", f"{format_date(date_from)} – {format_date(date_to)}")]
+        return [(label, f"{format_date(date_from)} – {format_date(date_to)}")]
     if date_from:
-        return [("Tarih", f"{format_date(date_from)} ve sonrası")]
+        return [(label, f"{format_date(date_from)} ve sonrası")]
     if date_to:
-        return [("Tarih", f"{format_date(date_to)} ve öncesi")]
+        return [(label, f"{format_date(date_to)} ve öncesi")]
     return []
 
 
@@ -374,4 +399,143 @@ def maintenance_records(
         ],
         filters=filters,
         total=total,
+    )
+
+
+# --- Randevular and Abonelikler (P3-L5, Hussam) ------------------------------------------------
+# The providers return every matching row, so the screen's pages are cut here.
+
+
+def _page[ItemT](items: Sequence[ItemT], params: PageParams) -> Page[ItemT]:
+    return Page(
+        items=items[params.offset : params.offset + params.page_size],
+        total=len(items),
+        page=params.page,
+        page_size=params.page_size,
+    )
+
+
+def _reservation_items(
+    session: Session, filters: reservations.ReservationReportFilters
+) -> list[ReservationReportItem]:
+    _check_range(filters.date_from, filters.date_to)
+    return [
+        ReservationReportItem(**asdict(row))
+        for row in reservations.list_for_report(session, filters)
+    ]
+
+
+def list_reservations(
+    session: Session, params: PageParams, filters: reservations.ReservationReportFilters
+) -> Page[ReservationReportItem]:
+    return _page(_reservation_items(session, filters), params)
+
+
+def reservation_report(session: Session, filters: reservations.ReservationReportFilters) -> Report:
+    """Reservations in a date range, by area and status, earliest first."""
+    items = _reservation_items(session, filters)
+    shown = _range_filter(filters.date_from, filters.date_to)
+    if filters.facility_id is not None:
+        shown.append(("Alan", facilities.get_facility(session, filters.facility_id).name))
+    if filters.status is not None:
+        shown.append(("Durum", _label(RESERVATION_STATUS_LABELS, filters.status) or ""))
+    return Report(
+        key="randevular",
+        title="Randevu Raporu",
+        columns=[
+            Column("Alan", width=1.6),
+            Column("Üye", width=1.6),
+            Column("Başlangıç", "datetime", 1.0),
+            Column("Bitiş", "datetime", 1.0),
+            Column("Durum", width=0.8),
+        ],
+        rows=[
+            [
+                item.facility_name,
+                item.member_name,
+                item.starts_at,
+                item.ends_at,
+                _label(RESERVATION_STATUS_LABELS, item.status),
+            ]
+            for item in items[:EXPORT_LIMIT]
+        ],
+        filters=shown,
+        total=len(items),
+    )
+
+
+def _subscription_rows(
+    session: Session, filters: subscriptions.SubscriptionReportFilters
+) -> list[subscriptions.SubscriptionReportRow]:
+    _check_range(filters.ends_from, filters.ends_to, "ends_from")
+    return subscriptions.list_for_report(session, filters)
+
+
+def _subscription_items(
+    session: Session, rows: Sequence[subscriptions.SubscriptionReportRow]
+) -> list[SubscriptionReportItem]:
+    names = {
+        facility_id: facilities.get_facility(session, facility_id).name
+        for facility_id in {row.facility_id for row in rows if row.facility_id is not None}
+    }
+    return [
+        SubscriptionReportItem(**asdict(row), facility_name=names.get(row.facility_id))
+        for row in rows
+    ]
+
+
+def list_subscriptions(
+    session: Session, params: PageParams, filters: subscriptions.SubscriptionReportFilters
+) -> Page[SubscriptionReportItem]:
+    page = _page(_subscription_rows(session, filters), params)
+    return Page[SubscriptionReportItem](
+        items=_subscription_items(session, page.items),
+        total=page.total,
+        page=page.page,
+        page_size=page.page_size,
+    )
+
+
+def subscription_report(
+    session: Session, filters: subscriptions.SubscriptionReportFilters
+) -> Report:
+    """Subscriptions by type, state, payment status and end date, earliest end first."""
+    rows = _subscription_rows(session, filters)
+    shown = [
+        (name, _label(labels, value) or "")
+        for name, labels, value in (
+            ("Tür", SUBSCRIPTION_TYPE_LABELS, filters.subscription_type),
+            ("Durum", SUBSCRIPTION_STATE_LABELS, filters.state),
+            ("Ödeme", PAYMENT_STATUS_LABELS, filters.payment_status),
+        )
+        if value is not None
+    ] + _range_filter(filters.ends_from, filters.ends_to, "Bitiş tarihi")
+    return Report(
+        key="abonelikler",
+        title="Abonelik Raporu",
+        columns=[
+            Column("Üye", width=1.6),
+            Column("Tür", width=1.0),
+            Column("Alan", width=1.4),
+            Column("Başlangıç", "date", 0.9),
+            Column("Bitiş", "date", 0.9),
+            Column("Kalan saat", "number", 0.8),
+            Column("Durum", width=0.8),
+            Column("Ödeme", width=1.1),
+        ],
+        rows=[
+            [
+                item.member_name,
+                _label(SUBSCRIPTION_TYPE_LABELS, item.subscription_type),
+                item.facility_name,
+                item.starts_on,
+                item.ends_on,
+                item.remaining_hours,
+                _label(SUBSCRIPTION_STATE_LABELS, item.state),
+                _label(PAYMENT_STATUS_LABELS, item.payment_status),
+            ]
+            for item in _subscription_items(session, rows[:EXPORT_LIMIT])
+        ],
+        filters=shown,
+        total=len(rows),
     )

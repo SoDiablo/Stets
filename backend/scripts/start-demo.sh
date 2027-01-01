@@ -11,6 +11,8 @@
 #
 # Set APP_ENV=development for the online demo: app.seed and app.demo refuse to run when
 # APP_ENV=production.
+#
+# DEMO_BASE_DATE (optional, YYYY-MM-DD): the day the demo dates are relative to, instead of today.
 
 set -e
 
@@ -26,9 +28,13 @@ echo "[stets] loading demo data..."
 # app.demo exits 0 when the demo data is already there (every step skips what exists), so a
 # restart never duplicates data. Only that "already loaded" case is tolerated: any other failure
 # stops the container, because a demo without data would be misleading.
-if ! python -m app.demo; then
+if [ -n "${DEMO_BASE_DATE:-}" ]; then
+    echo "[stets] demo base date: $DEMO_BASE_DATE"
+    set -- --base-date "$DEMO_BASE_DATE"
+fi
+if ! python -m app.demo "$@"; then
     echo "[stets] app.demo failed; retrying once (the data may already be loaded)."
-    if ! python -m app.demo; then
+    if ! python -m app.demo "$@"; then
         echo "[stets] ERROR: the demo data could not be loaded."
         exit 1
     fi

@@ -14,7 +14,7 @@ member is logged.
 """
 
 import secrets
-from datetime import timedelta
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
@@ -35,6 +35,7 @@ from app.modules.access.models import (
 from app.modules.access.models import AccessMethod as AccessMethod  # re-export
 from app.modules.access.schemas import (
     AreaOut,
+    InsideOut,
     MemberQrOut,
     PassCreate,
     PassOut,
@@ -47,9 +48,11 @@ from app.modules.reservations import service as reservations
 
 POINT_ENTITY = "access_point"
 STAFF_QR_ENTITY = "access_pass"
+LOG_ENTITY = "access_log"
+EXIT_BY_STAFF = "Personel çıkışı"
+EXIT_BY_SYSTEM = "Otomatik çıkış"
 GATE_PREFIX = "K-"
 STAFF_QR_PREFIX = "E-"
-EARLY_ENTRY = timedelta(minutes=30)
 DIRECTION_TITLE = {AccessDirection.GIRIS: "GİRİŞ", AccessDirection.CIKIS: "ÇIKIŞ"}
 
 QR_DISABLED = "Bu alanda QR ile giriş kullanılmıyor."
@@ -66,6 +69,7 @@ STAFF_QR_USED_UP = "Erişim QR'ının kullanım hakkı bitti."
 STAFF_QR_INACTIVE = "Erişim QR'ı iptal edilmiş."
 STAFF_QR_OTHER_RESERVATION = "Erişim QR'ının randevusu bu alan için geçerli değil."
 MEMBER_NOT_FOUND = "Üye bulunamadı."
+NOT_INSIDE = "Üye şu an içeride görünmüyor."
 RESERVATION_NOT_FOUND = "Üyenin bu randevusu bulunamadı veya artık geçerli değil."
 
 
@@ -150,6 +154,72 @@ def _log(
             **source,
         ),
     )
+
+
+# --- Exits without a scan (P3-H4) ---------------------------------------------------------------
+
+
+def list_inside(session: Session) -> list[InsideOut]:
+    return [
+        InsideOut(
+            user_id=entry.member_user_id,
+            facility_name=facilities.get_facility(session, entry.facility_id).name,
+            entered_at=entry.created_at,
+        )
+        for entry in repository.open_entries(session)
+    ]
+
+
+def staff_exit(session: Session, actor: User, member_user_id: int) -> None:
+    """Close the open entry of a member who left without scanning."""
+    _member_or_404(session, member_user_id)
+    if not _close_entry(session, member_user_id, EXIT_BY_STAFF, actor.user_id):
+        raise ConflictError(NOT_INSIDE)
+    session.commit()
+
+
+def close_entries_before(session: Session, before: datetime) -> int:
+    """System exit for every entry made before `before` and still open; how many. No commit."""
+    return sum(
+        _close_entry(session, entry.member_user_id, EXIT_BY_SYSTEM, None, before)
+        for entry in repository.open_entries(session, before)
+    )
+
+
+def _close_entry(
+    session: Session,
+    member_user_id: int,
+    reason: str,
+    user_id: int | None,
+    before: datetime | None = None,
+) -> bool:
+    member = repository.get_user(session, member_user_id, for_update=True)
+    entry = entry_rules.inside_log(session, member_user_id)  # read again under the lock
+    if entry is None or (before is not None and entry.created_at >= before):
+        return False
+    exit_log = repository.add(
+        session,
+        AccessLog(
+            member_user_id=member_user_id,
+            facility_id=entry.facility_id,
+            direction=AccessDirection.CIKIS,
+            # The column knows only the QR methods, so the entry's is kept; the audit log tells
+            # who closed it and why.
+            method=entry.method,
+            result=AccessResult.KABUL,
+            reader_user_id=user_id,
+            created_at=utc_now(),
+        ),
+    )
+    audit.log(
+        session,
+        user_id,
+        AuditAction.ACCESS_ENTRY_CLOSED,
+        LOG_ENTITY,
+        exit_log.log_id,
+        {"member": member.full_name, "facility_id": entry.facility_id, "reason": reason},
+    )
+    return True
 
 
 # --- Gate codes (Yönetici / Teknik Personel) ----------------------------------------------------
@@ -300,7 +370,7 @@ def scan_at_reader(
     elif code.startswith(STAFF_QR_PREFIX):
         method = AccessMethod.ERISIM_QR
         access_pass = repository.pass_by_code_for_update(session, code)
-        member, refusal = _member_of_pass(session, access_pass, facility_id)
+        member, refusal = _member_of_pass(session, access_pass, facility_id, direction)
     else:
         known = code.startswith(GATE_PREFIX)
         return _result(AccessDecision(False, GATE_CODE_AT_READER if known else UNKNOWN_CODE))
@@ -320,7 +390,8 @@ def scan_at_reader(
         check = check_in if direction == AccessDirection.GIRIS else check_out
         decision = check(session, member.user_id, facility_id, method, **source)
     if access_pass and decision.accepted:
-        access_pass.used_count += 1
+        if direction == AccessDirection.GIRIS:
+            access_pass.used_count += 1
         audit.log(
             session,
             reader.user_id,
@@ -353,20 +424,26 @@ def _member_of_qr(session: Session, code: str) -> tuple[User | None, str | None]
 
 
 def _member_of_pass(
-    session: Session, access_pass: AccessPass | None, facility_id: int
+    session: Session,
+    access_pass: AccessPass | None,
+    facility_id: int,
+    direction: AccessDirection,
 ) -> tuple[User | None, str | None]:
+    """Uses, time range and reservation only limit the entry: an old code keeps nobody inside."""
     if access_pass is None:
         return None, UNKNOWN_CODE
     member = repository.get_user(session, access_pass.member_user_id)
-    now = utc_now()
     if not access_pass.is_active:
         return member, STAFF_QR_INACTIVE
+    if direction == AccessDirection.CIKIS:
+        return member, None
+    if access_pass.used_count >= access_pass.max_uses:
+        return member, STAFF_QR_USED_UP
+    now = utc_now()
     if now < access_pass.valid_from:
         return member, STAFF_QR_NOT_YET
     if now >= access_pass.valid_until:
         return member, STAFF_QR_EXPIRED
-    if access_pass.used_count >= access_pass.max_uses:
-        return member, STAFF_QR_USED_UP
     if access_pass.reservation_id is not None:
         booked = _open_reservations(session, access_pass.member_user_id)
         reservation = booked.get(access_pass.reservation_id)
@@ -417,7 +494,8 @@ def create_pass(session: Session, actor: User, data: PassCreate) -> PassOut:
         if reservation is None:
             raise NotFoundError(RESERVATION_NOT_FOUND)
         _qr_area(session, reservation.facility_id)
-        valid_from, valid_until = reservation.starts_at - EARLY_ENTRY, reservation.ends_at
+        valid_from = reservation.starts_at - entry_rules.EARLY_ENTRY
+        valid_until = reservation.ends_at
     else:
         valid_from, valid_until = data.valid_from, data.valid_until
         if valid_until <= utc_now():
@@ -474,7 +552,7 @@ def pass_pdf(session: Session, pass_id: int) -> bytes:
         lines=[
             f"Geçerlilik: {format_datetime(access_pass.valid_from)} – "
             f"{format_datetime(access_pass.valid_until)}",
-            f"Kullanım hakkı: {access_pass.max_uses} okutma (giriş ve çıkış ayrı sayılır).",
+            f"Kullanım hakkı: {access_pass.max_uses} giriş (çıkış sayılmaz).",
             "Kapıdaki kameraya gösterin.",
         ],
     )

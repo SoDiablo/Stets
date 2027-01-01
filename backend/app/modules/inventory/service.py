@@ -710,6 +710,9 @@ def get_available_qty(session: Session, equipment_id: int) -> int:
 def assert_assignable(session: Session, equipment_id: int, qty: int) -> None:
     """Check that `qty` units of the equipment may be assigned; return None if they may.
 
+    Locks the equipment row until the caller's transaction ends, so the answer stays true. It must
+    run before the assignment is inserted: two inserts first and the locks after would deadlock.
+
     The checks run in this order and the first failing one is raised (D-26):
 
     1. status PASIF  -> BusinessRuleError rule "FR-06", "Pasif ürün zimmetlenemez."
@@ -732,7 +735,9 @@ def assert_assignable(session: Session, equipment_id: int, qty: int) -> None:
 
     Called by: assignments (Hussam) before creating an assignment (flow F1).
     """
-    equipment = get_equipment(session, equipment_id)
+    equipment = repository.get_equipment(session, equipment_id, for_update=True)
+    if equipment is None:
+        raise NotFoundError(EQUIPMENT_NOT_FOUND)
     if equipment.status == EquipmentStatus.PASIF:
         raise BusinessRuleError("FR-06", PASSIVE_NOT_ASSIGNABLE)
     if equipment.status == EquipmentStatus.HURDA:

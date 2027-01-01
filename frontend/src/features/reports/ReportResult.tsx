@@ -87,17 +87,20 @@ export function ExportButtons({ tab, filters, disabled }: ExportButtonsProps) {
 }
 
 export interface DateRangeProps {
+  /** Which date, shown before the fields, when the report has more than one ("Bitiş"). */
+  label?: string
   from: string
   to: string
   onChange: (range: { date_from: string; date_to: string }) => void
 }
 
 /** "Başlangıç tarihi" – "Bitiş tarihi" for the toolbar of a report. */
-export function DateRange({ from, to, onChange }: DateRangeProps) {
+export function DateRange({ label, from, to, onChange }: DateRangeProps) {
   return (
     <div className={styles.dateRange}>
+      {label ? <span aria-hidden="true">{label}:</span> : null}
       <DateInput
-        aria-label="Başlangıç tarihi"
+        aria-label={label ? `${label} tarihi: en erken` : 'Başlangıç tarihi'}
         className={styles.dateInput}
         value={from}
         max={to || undefined}
@@ -107,7 +110,7 @@ export function DateRange({ from, to, onChange }: DateRangeProps) {
         –
       </span>
       <DateInput
-        aria-label="Bitiş tarihi"
+        aria-label={label ? `${label} tarihi: en geç` : 'Bitiş tarihi'}
         className={styles.dateInput}
         value={to}
         min={from || undefined}

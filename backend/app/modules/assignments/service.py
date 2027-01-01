@@ -7,6 +7,8 @@ names):
     has_overdue(session, person_id) -> bool
     open_assignment_exists_for_unit(session, equipment_id) -> bool
     get_assigned_qty_by_equipment(session, equipment_ids=None) -> dict[int, int]
+    use_booking_right(session, person_id)  (P3-H2, called by reservations)
+    issue_assignment / cancel_unused  (P3-H3, called by reservations)
     create_member_person / link_member_person / linkable_persons  (P3-K1, called by users)
 
 Other modules import only this file — never repository.py or models.py.
@@ -19,7 +21,13 @@ from sqlalchemy.orm import Session
 
 from app.core import alerts, audit
 from app.core.audit import AuditAction
-from app.core.errors import BusinessRuleError, ConflictError, ForbiddenError, NotFoundError
+from app.core.errors import (
+    BusinessRuleError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationFailedError,
+)
 from app.core.models import AlertType, RoleName, User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
 from app.core.time import today_local, utc_now
@@ -41,6 +49,13 @@ from app.modules.assignments.schemas import (
 
 PERSON_NOT_FOUND = "Kişi bulunamadı."
 PERSON_ALREADY_LINKED = "Bu kişi kaydı başka bir üye hesabına bağlı."
+PHONE_REQUIRED = "Telefon numarası zorunludur."
+NO_PHONE_ASSIGNMENT = "Telefon numarası kayıtlı olmayan kişiye zimmet yapılamaz."
+NO_PHONE_BOOKING = "Telefon numarası kayıtlı olmayan kişiye randevu yapılamaz."
+OVERDUE_BOOKING = (
+    "Gecikmiş zimmeti olan üye randevu alamaz. Önce zimmet iade edilmeli veya Yönetici istisna "
+    "tanımalıdır."
+)
 PERSON_PASSIVE = "Pasif kişi kaydına üye hesabı bağlanamaz."
 
 
@@ -56,13 +71,21 @@ def _assignment_view(
     open_qty = assignment.quantity - assignment.returned_qty
     return {
         "assignment_id": assignment.assignment_id,
-        "person": {"person_id": person.person_id, "full_name": person.full_name},
+        "person": {
+            "person_id": person.person_id,
+            "full_name": person.full_name,
+            "phone": person.phone,
+        },
         "equipment": {
             "equipment_id": _equipment_field(equipment, "equipment_id"),
             "name": _equipment_field(equipment, "name"),
             "serial_no": _equipment_field(equipment, "serial_no"),
         },
-        "issued_by": {"user_id": issued_by.user_id, "full_name": issued_by.full_name},
+        "issued_by": {
+            "user_id": issued_by.user_id,
+            "full_name": issued_by.full_name,
+            "phone": issued_by.phone,
+        },
         "quantity": assignment.quantity,
         "returned_qty": assignment.returned_qty,
         "open_qty": open_qty,
@@ -111,6 +134,7 @@ def get_person_assignments(session: Session, person_id: int) -> dict[str, Any]:
         item = _assignment_view(*row)
         item["returns"] = repository.assignment_returns(session, row[0].assignment_id)
         assignments.append(item)
+    person.has_open_assignment_exception = repository.person_has_open_exception(session, person_id)
     return {"person": person, "assignments": assignments}
 
 
@@ -136,20 +160,32 @@ def create_person(session: Session, actor: User, data: PersonCreate) -> Person:
 
 
 def update_person(session: Session, actor: User, person_id: int, data: PersonUpdate) -> Person:
+    # Account before person, the order of a booking, so the two cannot deadlock.
+    account = repository.linked_user(session, person_id)
     person = _person_or_404(session, person_id)
+    if not (data.phone or person.phone):
+        raise ValidationFailedError({"phone": PHONE_REQUIRED})
+    _change_person(session, actor.user_id, person, data.model_dump(exclude_unset=True))
+    if account is not None and data.phone and account.phone != data.phone:
+        change = {"phone": {"old": account.phone, "new": data.phone}}
+        account.phone = data.phone
+        audit.log(session, actor.user_id, AuditAction.USER_UPDATED, "user", account.user_id, change)
+    session.commit()
+    return person
+
+
+def _change_person(session: Session, actor_id: int, person: Person, values: dict[str, Any]) -> None:
     changes = {
         field: value
-        for field, value in data.model_dump(exclude_unset=True).items()
+        for field, value in values.items()
         if value is not None and getattr(person, field) != value
     }
     for field, value in changes.items():
         setattr(person, field, value)
     if changes:
         audit.log(
-            session, actor.user_id, AuditAction.PERSON_UPDATED, "person", person.person_id, changes
+            session, actor_id, AuditAction.PERSON_UPDATED, "person", person.person_id, changes
         )
-    session.commit()
-    return person
 
 
 def set_person_status(session: Session, actor: User, person_id: int, is_active: bool) -> Person:
@@ -184,6 +220,17 @@ def create_member_person(session: Session, actor_id: int, full_name: str, phone:
     return person
 
 
+def update_member_person(
+    session: Session, actor_id: int, person_id: int, *, full_name: str | None, phone: str
+) -> None:
+    """The person record follows an edit of its member account; `full_name` None = not changed.
+
+    The caller has locked the account and commits.
+    """
+    person = _person_or_404(session, person_id)
+    _change_person(session, actor_id, person, {"full_name": full_name, "phone": phone})
+
+
 def link_member_person(session: Session, actor_id: int, person_id: int, phone: str) -> Person:
     """P3-K1: an existing active person without an account, for a new member account.
 
@@ -209,17 +256,33 @@ def linkable_persons(session: Session, q: str, limit: int = 20) -> list[Person]:
     return repository.linkable_persons(session, q, limit)
 
 
-def create_assignment(session: Session, actor: User, data: AssignmentCreate) -> Assignment:
+def create_assignment(session: Session, actor: User, data: AssignmentCreate) -> dict[str, Any]:
+    assignment = issue_assignment(session, actor, data)
+    session.commit()
+    row = repository.assignment_rows(session, assignment_id=assignment.assignment_id)[0]
+    return _assignment_view(*row)
+
+
+def issue_assignment(
+    session: Session, actor: User, data: AssignmentCreate, *, automatic: bool = False
+) -> Assignment:
+    """Every zimmet rule and its stock movement, in the caller's transaction (no commit).
+
+    `automatic` (P3-H3): equipment in stock for a reservation. `actor` is whoever books, so their
+    role is not checked, and a BR-09 exception is never used up.
+    """
     person = _person_or_404(session, data.person_id)
     if not person.is_active:
         raise BusinessRuleError("FR-16", "Pasif kişi yeni zimmet alamaz.")
+    if not person.phone:
+        raise ConflictError(NO_PHONE_ASSIGNMENT)
     overdue = repository.has_overdue(session, person.person_id)
-    if actor.role.role_name == RoleName.YONETICI and not overdue:
+    if not automatic and actor.role.role_name == RoleName.YONETICI and not overdue:
         raise ForbiddenError("Yönetici yalnızca BR-09 istisnası ile zimmet verebilir.")
     exception_source = None
     if overdue:
         exception_source = repository.overdue_assignment(session, person.person_id, for_update=True)
-        if actor.role.role_name != RoleName.YONETICI or exception_source is None:
+        if automatic or actor.role.role_name != RoleName.YONETICI or exception_source is None:
             raise BusinessRuleError(
                 "BR-09",
                 "Bu kişinin gecikmiş zimmeti var. Yeni zimmet için Yönetici onayı gerekir.",
@@ -256,9 +319,25 @@ def create_assignment(session: Session, actor: User, data: AssignmentCreate) -> 
         assignment.assignment_id,
         {"quantity": data.quantity},
     )
-    session.commit()
-    row = repository.assignment_rows(session, assignment_id=assignment.assignment_id)[0]
-    return _assignment_view(*row)
+    return assignment
+
+
+def use_booking_right(session: Session, person_id: int) -> None:
+    """P3-H2: may this person get a new reservation? Call it in the booking's transaction.
+
+    Refused without a phone, and with an overdue assignment (BR-09) unless the Yönetici gave an
+    exception. That exception is for one action, a zimmet or a booking: it is used up here. No
+    commit, so a booking that fails must roll this back too.
+    """
+    person = _person_or_404(session, person_id)
+    if not person.phone:
+        raise ConflictError(NO_PHONE_BOOKING)
+    if repository.has_overdue(session, person_id):
+        exception_source = repository.overdue_assignment(session, person_id, for_update=True)
+        if exception_source is None:
+            raise BusinessRuleError("BR-09", OVERDUE_BOOKING)
+        exception_source.exception_consumed_at = utc_now()
+        session.flush()
 
 
 def grant_assignment_exception(
@@ -353,6 +432,35 @@ def create_return(
     assignment = repository.get_assignment(session, assignment_id, for_update=True)
     if assignment is None:
         raise NotFoundError("Zimmet bulunamadı.")
+    item = _record_return(session, actor.user_id, assignment, data)
+    session.commit()
+    return assignment, item, item.fault_id
+
+
+def cancel_unused(session: Session, assignment_id: int, user_id: int | None, note: str) -> bool:
+    """P3-H3: take back a zimmet that was not handed out yet: everything returns to stock.
+
+    A zimmet has no "cancelled" status, so it is closed by a full SAGLAM return with `note`.
+    False (nothing changes) when a return was already recorded. `user_id` None = the system: the
+    return needs a user and names whoever issued the zimmet. No commit.
+    """
+    assignment = repository.get_assignment(session, assignment_id, for_update=True)
+    if assignment.returned_qty > 0:
+        return False
+    _record_return(
+        session,
+        user_id or assignment.issued_by,
+        assignment,
+        AssignmentReturnCreate(
+            quantity=assignment.quantity, return_condition=ReturnCondition.SAGLAM, note=note
+        ),
+    )
+    return True
+
+
+def _record_return(
+    session: Session, user_id: int, assignment: Assignment, data: AssignmentReturnCreate
+) -> AssignmentReturn:
     open_qty = assignment.quantity - assignment.returned_qty
     if data.quantity > open_qty:
         raise BusinessRuleError("BR-07", "İade miktarı açık zimmet miktarını aşamaz.")
@@ -367,7 +475,7 @@ def create_return(
         from app.modules.inventory import service as inventory_service
 
         inventory_service.receive_return(
-            session, assignment.equipment_id, data.quantity, actor.user_id, assignment.assignment_id
+            session, assignment.equipment_id, data.quantity, user_id, assignment.assignment_id
         )
     elif data.return_condition is ReturnCondition.HASARLI:
         from app.modules.facilities.faults import service as faults_service
@@ -377,7 +485,7 @@ def create_return(
             assignment.equipment_id,
             data.quantity,
             assignment.assignment_id,
-            actor.user_id,
+            user_id,
             data.fault_description or data.note or "İade sırasında hasar bildirildi.",
             data.severity,
         )
@@ -389,7 +497,7 @@ def create_return(
             quantity=data.quantity,
             return_condition=data.return_condition,
             return_date=return_date,
-            received_by=actor.user_id,
+            received_by=user_id,
             fault_id=fault_id,
             note=data.note,
         ),
@@ -406,7 +514,7 @@ def create_return(
         )
     audit.log(
         session,
-        actor.user_id,
+        user_id,
         AuditAction.ASSIGNMENT_LOST
         if data.return_condition is ReturnCondition.KAYIP
         else AuditAction.ASSIGNMENT_RETURNED,
@@ -414,5 +522,4 @@ def create_return(
         assignment.assignment_id,
         {"quantity": data.quantity, "return_condition": data.return_condition},
     )
-    session.commit()
-    return assignment, item, fault_id
+    return item

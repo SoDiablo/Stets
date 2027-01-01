@@ -22,6 +22,7 @@ from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging_config import configure_logging
 from app.core.security import SessionRefreshMiddleware
+from app.modules.access import jobs as access_jobs
 from app.modules.access.router import router as access_router
 from app.modules.assignments import jobs as assignment_jobs
 from app.modules.assignments.router import router as assignments_router
@@ -30,12 +31,15 @@ from app.modules.auth.router import router as auth_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.facilities import jobs as facility_jobs
 from app.modules.facilities.facilities.router import router as facilities_router
+from app.modules.facilities.faults import service as faults_service
 from app.modules.facilities.faults.router import router as faults_router
 from app.modules.facilities.maintenance.router import router as maintenance_router
 from app.modules.inventory.router import router as inventory_router
 from app.modules.member_panel.router import router as member_panel_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.reports.router import router as reports_router
+from app.modules.reservations import room_faults
+from app.modules.reservations.router import router as reservations_router
 from app.modules.users.router import router as users_router
 
 API_PREFIX = "/api/v1"
@@ -56,13 +60,19 @@ MODULE_ROUTERS = (
     notifications_router,  # Kusai — P3-K3
     access_router,  # Kusai — P3-K4
     member_panel_router,  # Kusai — P3-K2
+    reservations_router,  # Hussam — P3-H1
 )
 
 # Every module with scheduled jobs (architecture §4.7). Their register_jobs() adds the jobs.
 JOB_REGISTRATIONS = (
     assignment_jobs.register_jobs,  # Hussam — mark_overdue (M2-HUS-04)
     facility_jobs.register_jobs,  # Hilana — check_maintenance_due (M2-HIL-04)
+    access_jobs.register_jobs,  # Hussam — finish_reservations (P3-H4)
 )
+
+# P3-Hi4 (#133): facilities may not import reservations, so the reservations side that notifies or
+# postpones after a Büyük changing-room fault is registered here (runs in the report's transaction).
+faults_service.register_closed_room_handler(room_faults.handle_closed_room)
 
 
 @asynccontextmanager
@@ -75,6 +85,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     finally:
         if running is not None:
             running.shutdown(wait=False)
+
+
+# The browser asks for these again every time, so a new deploy is seen at once (P3-K6). The files
+# under /assets have a hash in their name and need no rule.
+NO_CACHE = {"Cache-Control": "no-cache"}
+PWA_MEDIA_TYPES = {
+    "sw.js": "text/javascript",
+    "manifest.webmanifest": "application/manifest+json",
+}
 
 
 def mount_frontend(app: FastAPI, dist_path: Path) -> None:
@@ -108,8 +127,11 @@ def mount_frontend(app: FastAPI, dist_path: Path) -> None:
         # A real file in the build (favicon, manifest, ...) is served as it is.
         candidate = (dist_path / full_path).resolve()
         if candidate.is_file() and candidate.is_relative_to(dist_path.resolve()):
-            return FileResponse(candidate)
-        return FileResponse(index_file)
+            # The type is given, not guessed: the guess depends on the machine (Windows registry).
+            media_type = PWA_MEDIA_TYPES.get(candidate.name)
+            headers = NO_CACHE if media_type or candidate == index_file.resolve() else None
+            return FileResponse(candidate, media_type=media_type, headers=headers)
+        return FileResponse(index_file, headers=NO_CACHE)
 
 
 def create_app() -> FastAPI:

@@ -1,7 +1,8 @@
 @echo off
 REM STETS - daily start (Windows)
-REM Usage: scripts\windows\start.bat
-REM Starts Docker/MySQL, applies migrations, opens backend+frontend, opens browser.
+REM Usage: scripts\windows\start.bat [--no-pull]
+REM --no-pull (or STETS_NO_PULL=1) skips the update from origin/main.
+REM Updates a clean main from GitHub, starts Docker/MySQL, applies migrations, opens backend+frontend, opens browser.
 
 cd /d "%~dp0..\.."
 
@@ -20,8 +21,21 @@ echo   STETS - daily start
 echo ========================================================================
 echo.
 
-REM ---------------------------------------------------------------- [1/6] Docker
-echo [1/6] Checking Docker...
+REM ---------------------------------------------------------------- [1/7] Update main
+REM --updated: this script restarted itself after an update (see below).
+if /i "%~1"=="--updated" goto UPDATE_DONE
+if /i "%~1"=="--no-pull" goto UPDATE_SKIPPED
+if "%STETS_NO_PULL%"=="1" goto UPDATE_SKIPPED
+REM Keep this on one line: cmd reads a batch file while running it, and the update may replace
+REM this file. After an update the new start.bat takes over and never returns here.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0update-main.ps1" & if errorlevel 11 (pause & exit /b 1) else if errorlevel 10 "%~dp0start.bat" --updated
+goto UPDATE_DONE
+:UPDATE_SKIPPED
+echo [1/7] Update skipped ^(--no-pull^).
+:UPDATE_DONE
+
+REM ---------------------------------------------------------------- [2/7] Docker
+echo [2/7] Checking Docker...
 docker info >nul 2>&1
 if errorlevel 1 goto START_DOCKER
 echo     Docker is running.
@@ -64,8 +78,8 @@ echo     Docker is running.
 
 :DOCKER_READY
 
-REM ---------------------------------------------------------------- [2/6] Database up
-echo [2/6] Starting MySQL and Mailpit...
+REM ---------------------------------------------------------------- [3/7] Database up
+echo [3/7] Starting MySQL and Mailpit...
 docker compose up -d
 if errorlevel 1 (
     echo.
@@ -76,8 +90,8 @@ if errorlevel 1 (
     exit /b 1
 )
 
-REM ---------------------------------------------------------------- [3/6] Wait healthy
-echo [3/6] Waiting for MySQL to become healthy...
+REM ---------------------------------------------------------------- [4/7] Wait healthy
+echo [4/7] Waiting for MySQL to become healthy...
 set "HEALTHFILE=%TEMP%\stets_mysql_health.txt"
 set /a WAITED=0
 :WAIT_HEALTH
@@ -110,8 +124,8 @@ exit /b 1
 :HEALTH_OK
 echo     MySQL is healthy.
 
-REM ---------------------------------------------------------------- [4/6] Migrations
-echo [4/6] Applying database migrations...
+REM ---------------------------------------------------------------- [5/7] Migrations
+echo [5/7] Applying database migrations...
 if not exist "backend\.venv\Scripts\python.exe" (
     echo.
     echo ERROR: backend\.venv was not found.
@@ -140,8 +154,8 @@ if errorlevel 1 (
 )
 cd /d "%~dp0..\.."
 
-REM ---------------------------------------------------------------- [5/6] Start servers
-echo [5/6] Opening backend and frontend windows...
+REM ---------------------------------------------------------------- [6/7] Start servers
+echo [6/7] Opening backend and frontend windows...
 start "STETS Backend" /d "%~dp0..\..\backend" cmd /k "call .venv\Scripts\activate.bat && python -m uvicorn app.main:app --reload --port 8000"
 if errorlevel 1 (
     echo.
@@ -159,8 +173,8 @@ if errorlevel 1 (
     exit /b 1
 )
 
-REM ---------------------------------------------------------------- [6/6] Wait and open browser
-echo [6/6] Waiting for servers...
+REM ---------------------------------------------------------------- [7/7] Wait and open browser
+echo [7/7] Waiting for servers...
 set /a WAITED=0
 :WAIT_BACKEND
 powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri '%HEALTH_URL%' -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1

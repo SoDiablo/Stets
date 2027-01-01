@@ -259,7 +259,7 @@ describe("Erişim QR'ı (Üyeler)", () => {
     member_name: 'Elif Şahin',
     valid_from: '2027-01-05T15:00:00Z',
     valid_until: '2027-01-05T18:00:00Z',
-    max_uses: 2,
+    max_uses: 1,
     svg: '<svg/>',
   }
   async function openForm(reservations: object[] = []) {
@@ -318,7 +318,7 @@ describe("Erişim QR'ı (Üyeler)", () => {
     await userEvent.click(dialog.getByRole('button', { name: 'QR Oluştur' }))
 
     await waitFor(() =>
-      expect(posts(mock)[0]?.body).toEqual({ member_user_id: 21, max_uses: 2, reservation_id: 7 }),
+      expect(posts(mock)[0]?.body).toEqual({ member_user_id: 21, max_uses: 1, reservation_id: 7 }),
     )
   })
 

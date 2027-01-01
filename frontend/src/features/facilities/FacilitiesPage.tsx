@@ -31,11 +31,18 @@ import {
   type FacilityFilters,
   type FacilityStatus,
 } from './api'
+import { AREA_TYPES, areaTypeLabel, type AreaType } from './area-types'
 import { FacilityFormModal } from './FacilityFormModal'
 import { StatusChangeModal } from './StatusChangeModal'
 import styles from './Facilities.module.css'
 
-const NO_FILTERS: FacilityFilters = { q: '', status: '', availableOnly: false, page: 1 }
+const NO_FILTERS: FacilityFilters = {
+  q: '',
+  status: '',
+  availableOnly: false,
+  page: 1,
+  areaType: '',
+}
 
 type FormTarget = { mode: 'create' } | { mode: 'edit'; facility: Facility }
 
@@ -56,7 +63,8 @@ export function FacilitiesPage() {
     placeholderData: keepPreviousData,
   })
 
-  const filtersActive = filters.q !== '' || filters.status !== '' || filters.availableOnly
+  const filtersActive =
+    filters.q !== '' || filters.status !== '' || filters.availableOnly || !!filters.areaType
   const update = (change: Partial<FacilityFilters>) =>
     setFilters((current) => ({ ...current, page: 1, ...change }))
   const clearFilters = () => {
@@ -78,6 +86,11 @@ export function FacilitiesPage() {
           sub={facility.facility_type}
         />
       ),
+    },
+    {
+      key: 'area',
+      header: 'Alan türü',
+      render: (facility) => areaTypeLabel[facility.area_type] ?? facility.area_type,
     },
     { key: 'surface', header: 'Zemin', render: (facility) => facility.surface_type ?? '—' },
     {
@@ -207,6 +220,19 @@ export function FacilitiesPage() {
             {FACILITY_STATUSES.map((status) => (
               <option key={status} value={status}>
                 {facilityStatusLabel[status]}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label="Alan türü"
+            name="area_type"
+            value={filters.areaType ?? ''}
+            onChange={(event) => update({ areaType: event.target.value as AreaType | '' })}
+          >
+            <option value="">Tüm Alan Türleri</option>
+            {AREA_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {areaTypeLabel[type]}
               </option>
             ))}
           </Select>

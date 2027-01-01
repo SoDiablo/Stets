@@ -6,11 +6,15 @@
  * panel, the persons tab has one filter row and the add/edit fields live in a modal, and the
  * assignment form and the assignment list have a card each. No behaviour or API call changed.
  */
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../../shared/api/client'
-import { assignmentsApi, personsApi } from './api'
+import { addDays } from '../maintenance/plan-schema'
+import { todayIso } from '../maintenance/record-schema'
+import { assignmentsApi, personKeys, personsApi } from './api'
 import type { Person, PersonType } from './api'
+import { PersonCard } from './PersonCard'
 import { usePermission } from '../../shared/hooks/useAuth'
 import { personTypeLabel, userActiveLabel, userActiveTone } from '../../shared/labels/tr'
 import { formatDate } from '../../shared/format'
@@ -25,11 +29,15 @@ import { Page } from '../../shared/ui/Page'
 import { EmptyState, NoResults } from '../../shared/ui/States'
 import { TabPanel, Tabs } from '../../shared/ui/Tabs'
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
+import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { SearchInput } from '../../shared/ui/Toolbar'
+import { phone as phoneSchema } from '../users/user-schema'
 import { useToast } from '../../shared/ui/toast-context'
 import styles from './AssignmentsPage.module.css'
 
 const PAGE_SIZE = 20
+/** Suggested return date of a new zimmet: this many days from today. */
+const DEFAULT_DUE_DAYS = 7
 
 const NO_PERSON_FILTERS = { q: '', person_type: '' as PersonType | '', team_unit: '' }
 
@@ -37,12 +45,14 @@ type FormTarget = { mode: 'create' } | { mode: 'edit'; person: Person }
 
 export function AssignmentsPage() {
   const toast = useToast()
+  const queryClient = useQueryClient()
   const { hasRole } = usePermission()
   const canWrite = hasRole('DEPO_SORUMLUSU')
   const isManager = hasRole('YONETICI')
+  /** Yönetici edits persons too; adding one and the status stay with Depo. */
+  const canEdit = canWrite || isManager
   const [tab, setTab] = useState<'persons' | 'assignments'>('persons')
   const [people, setPeople] = useState<Person[]>([])
-  const [allPeople, setAllPeople] = useState<Person[]>([])
   const [peoplePage, setPeoplePage] = useState(1)
   const [peopleTotal, setPeopleTotal] = useState(0)
   const [filters, setFilters] = useState(NO_PERSON_FILTERS)
@@ -56,6 +66,7 @@ export function AssignmentsPage() {
   const [personFieldErrors, setPersonFieldErrors] = useState<{
     name?: string
     type?: string
+    phone?: string
   }>({})
   const [formError, setFormError] = useState<ApiError | null>(null)
   const [assignments, setAssignments] = useState<
@@ -69,13 +80,12 @@ export function AssignmentsPage() {
   const [equipment, setEquipment] = useState<
     Awaited<ReturnType<typeof assignmentsApi.equipment>>['items']
   >([])
-  const [personId, setPersonId] = useState('')
+  /** The person picked in the search; the card shows the fresh record. */
+  const [picked, setPicked] = useState<Person | null>(null)
   const [equipmentId, setEquipmentId] = useState('')
   // UI-6 / F1: the quantity is a string while typing.
   const [quantity, setQuantity] = useState('1')
-  const [dueDate, setDueDate] = useState(() =>
-    new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
-  )
+  const [dueDate, setDueDate] = useState(() => addDays(todayIso(), DEFAULT_DUE_DAYS))
   const [returnId, setReturnId] = useState<number | null>(null)
   const [returnQty, setReturnQty] = useState('1')
   const [returnCondition, setReturnCondition] = useState<'SAGLAM' | 'HASARLI' | 'KAYIP'>('SAGLAM')
@@ -83,9 +93,6 @@ export function AssignmentsPage() {
   const [returnError, setReturnError] = useState<ApiError | null>(null)
   // UI-6 / F3: the assignment error is shown once, next to the Zimmet Ver form.
   const [assignmentError, setAssignmentError] = useState<ApiError | null>(null)
-  const [exceptionPersonId, setExceptionPersonId] = useState<number | null>(null)
-  // UI-6 / F3: the people with an overdue assignment; only they can get a BR-09 exception.
-  const [overduePersonIds, setOverduePersonIds] = useState<number[]>([])
   const [exceptionReason, setExceptionReason] = useState('')
   const [exceptionError, setExceptionError] = useState<string | null>(null)
 
@@ -119,10 +126,6 @@ export function AssignmentsPage() {
     [],
   )
   useEffect(() => {
-    void personsApi
-      .list({ page: 1, page_size: 100 })
-      .then((r) => setAllPeople(r.items))
-      .catch(() => undefined)
     void assignmentsApi
       .list({ page: assignmentsPage, page_size: PAGE_SIZE, overdue_only: overdueOnly })
       .then((r) => {
@@ -131,11 +134,18 @@ export function AssignmentsPage() {
       })
       .catch(() => undefined)
     void loadEquipment()
-    void assignmentsApi
-      .overduePersonIds()
-      .then(setOverduePersonIds)
-      .catch(() => undefined)
   }, [assignmentsPage, overdueOnly, loadEquipment])
+
+  const history = useQuery({
+    queryKey: personKeys.history(picked?.person_id ?? 0),
+    queryFn: ({ signal }) => assignmentsApi.getPersonAssignments(picked?.person_id ?? 0, signal),
+    enabled: picked !== null,
+  })
+  const person = history.data?.person ?? picked
+  // The status, not the date: the same test as the BR-09 check on the server.
+  const isOverdue = history.data?.assignments.some((item) => item.status === 'GECIKMIS') ?? false
+  /** The card and the search results after anything about a person changed. */
+  const refreshPersons = () => void queryClient.invalidateQueries({ queryKey: personKeys.all })
 
   const updateFilters = (change: Partial<typeof NO_PERSON_FILTERS>) => {
     setFilters((current) => ({ ...current, ...change }))
@@ -175,7 +185,8 @@ export function AssignmentsPage() {
     const errors: typeof personFieldErrors = {}
     if (!name.trim()) errors.name = 'Ad Soyad zorunludur.'
     if (!type) errors.type = 'Kişi türü zorunludur.'
-    if (Object.keys(errors).length > 0) {
+    errors.phone = phoneSchema.safeParse(phone).error?.issues[0].message
+    if (Object.values(errors).some(Boolean)) {
       setPersonFieldErrors(errors)
       return
     }
@@ -187,7 +198,7 @@ export function AssignmentsPage() {
         full_name: name.trim(),
         person_type: type as PersonType,
         team_unit: team.trim() || undefined,
-        phone: phone.trim() || undefined,
+        phone: phone.trim(),
       }
       if (isEditing && formTarget?.mode === 'edit') {
         await personsApi.update(formTarget.person.person_id, body)
@@ -195,6 +206,7 @@ export function AssignmentsPage() {
         await personsApi.create(body)
       }
       closeForm()
+      refreshPersons()
       await load()
       toast.show(isEditing ? 'Kişi güncellendi.' : 'Kişi oluşturuldu.')
     } catch (error) {
@@ -214,9 +226,17 @@ export function AssignmentsPage() {
   }
 
   const createAssignment = async () => {
-    if (!personId || !equipmentId) return
     setAssignmentError(null)
     setExceptionError(null)
+    if (!person || !equipmentId) {
+      setAssignmentError(
+        new ApiError(400, {
+          code: 'VALIDATION_ERROR',
+          message: person ? 'Ekipman seçin.' : 'Kişi seçin.',
+        }),
+      )
+      return
+    }
     const quantityNumber = Number.parseInt(quantity, 10)
     if (!Number.isFinite(quantityNumber) || quantityNumber < 1) {
       setAssignmentError(
@@ -229,11 +249,15 @@ export function AssignmentsPage() {
     }
     try {
       await assignmentsApi.create({
-        person_id: Number(personId),
+        person_id: person.person_id,
         equipment_id: Number(equipmentId),
         quantity: quantityNumber,
         due_date: dueDate,
       })
+      // The person and the date stay: the next product usually goes to the same person.
+      setEquipmentId('')
+      setQuantity('1')
+      refreshPersons()
       void loadEquipment()
       const refreshed = await assignmentsApi.list({
         page: assignmentsPage,
@@ -246,26 +270,24 @@ export function AssignmentsPage() {
     } catch (error) {
       if (error instanceof ApiError) {
         setAssignmentError(error)
-        if (isManager && error.rule === 'BR-09') setExceptionPersonId(Number(personId))
+        // The card was out of date, or the server knows more than it.
+        refreshPersons()
       } else toast.show('Zimmet verilemedi.', 'error')
     }
   }
 
   const grantException = async () => {
-    const personForException = exceptionPersonId ?? (personId ? Number(personId) : null)
-    if (personForException === null || exceptionReason.trim().length < 5) {
+    if (!person || exceptionReason.trim().length < 5) {
       setExceptionError('Gerekçe en az 5 karakter olmalıdır.')
       return
     }
     try {
-      await personsApi.grantAssignmentException(personForException, exceptionReason.trim())
+      await personsApi.grantAssignmentException(person.person_id, exceptionReason.trim())
       setExceptionReason('')
-      setExceptionPersonId(null)
-      await personsApi.list({ page: 1, page_size: 100 }).then((r) => setAllPeople(r.items))
-      await assignmentsApi
-        .overduePersonIds()
-        .then(setOverduePersonIds)
-        .catch(() => undefined)
+      setExceptionError(null)
+      setAssignmentError(null)
+      refreshPersons()
+      void load()
       toast.show('Yönetici istisnası tanındı.')
     } catch (error) {
       if (error instanceof ApiError) setExceptionError(error.message)
@@ -292,6 +314,7 @@ export function AssignmentsPage() {
         return_condition: returnCondition,
         fault_description: returnCondition === 'HASARLI' ? faultDescription : undefined,
       })
+      refreshPersons()
       void loadEquipment()
       const refreshed = await assignmentsApi.list({
         page: assignmentsPage,
@@ -344,7 +367,7 @@ export function AssignmentsPage() {
       render: (person) =>
         person.has_open_assignment_exception ? <Badge tone="warning">Açık</Badge> : '',
     },
-    ...(canWrite
+    ...(canEdit
       ? [
           {
             key: 'actions',
@@ -355,14 +378,19 @@ export function AssignmentsPage() {
                 <Button variant="ghost" onClick={() => openEdit(person)}>
                   Düzenle
                 </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() =>
-                    void personsApi.status(person.person_id, !person.is_active).then(load)
-                  }
-                >
-                  {person.is_active ? 'Pasife Al' : 'Aktifleştir'}
-                </Button>
+                {canWrite ? (
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      void personsApi.status(person.person_id, !person.is_active).then(() => {
+                        refreshPersons()
+                        return load()
+                      })
+                    }
+                  >
+                    {person.is_active ? 'Pasife Al' : 'Aktifleştir'}
+                  </Button>
+                ) : null}
               </span>
             ),
           },
@@ -428,6 +456,9 @@ export function AssignmentsPage() {
                   onClick={() => {
                     setReturnId(assignment.assignment_id)
                     setReturnQty(String(assignment.open_qty))
+                    setReturnCondition('SAGLAM')
+                    setFaultDescription('')
+                    setReturnError(null)
                   }}
                 >
                   İade Al
@@ -439,9 +470,7 @@ export function AssignmentsPage() {
   ]
 
   const selectedEquipment = equipment.find((item) => String(item.equipment_id) === equipmentId)
-  // UI-6 / F3: the exception block belongs to the selected person, and only to a person with an
-  // overdue assignment.
-  const selectedPersonIsOverdue = personId !== '' && overduePersonIds.includes(Number(personId))
+  const isSerial = selectedEquipment?.track_type === 'SERINO'
   // UI-6 / F4: only the open assignments (Açık / Gecikmiş) are listed by default.
   const visibleAssignments = showClosed
     ? assignments
@@ -555,28 +584,66 @@ export function AssignmentsPage() {
               </p>
             ) : null}
             <div className={styles.formGrid}>
-              <Field label="Kişi">
-                <Select
-                  aria-label="Kişi seçin"
-                  value={personId}
-                  onChange={(e) => {
-                    setPersonId(e.target.value)
-                    // A new person: the old exception does not belong to them.
-                    setExceptionPersonId(null)
+              <div className={styles.person}>
+                <SearchSelect
+                  label="Kişi"
+                  placeholder="Ad soyad veya telefon"
+                  hint={person ? 'Başka bir kişi için yeniden arayın.' : 'Ad veya telefon yazın.'}
+                  queryKey={personKeys.search}
+                  search={(q, signal) =>
+                    personsApi.list({ q, page: 1, page_size: PAGE_SIZE }, signal)
+                  }
+                  itemKey={(item) => item.person_id}
+                  renderItem={(item) => (
+                    <>
+                      <span>
+                        {item.full_name}
+                        {item.is_active ? '' : ' (Pasif)'}
+                      </span>
+                      <span className={styles.muted}>
+                        {personTypeLabel[item.person_type]} · {item.phone ?? 'Telefon yok'}
+                      </span>
+                    </>
+                  )}
+                  onSelect={setPicked}
+                  onType={() => {
+                    // A new person: messages about the old one do not belong to them.
+                    setPicked(null)
                     setExceptionError(null)
+                    setExceptionReason('')
                     setAssignmentError(null)
                   }}
-                >
-                  <option value="">Kişi seçin</option>
-                  {allPeople
-                    .filter((person) => person.is_active)
-                    .map((person) => (
-                      <option key={person.person_id} value={person.person_id}>
-                        {person.full_name}
-                      </option>
-                    ))}
-                </Select>
-              </Field>
+                />
+                {person ? (
+                  <PersonCard
+                    person={person}
+                    openCount={
+                      history.data?.assignments.filter((item) => item.status !== 'KAPANDI').length
+                    }
+                    isOverdue={isOverdue}
+                    isManager={isManager}
+                    onEdit={canEdit ? () => openEdit(person) : undefined}
+                  />
+                ) : null}
+                {isManager && isOverdue && !person?.has_open_assignment_exception ? (
+                  <div className={styles.exception} aria-label="Yönetici istisnası formu">
+                    <p className={styles.info}>
+                      İstisna tek kullanımlıktır: ilk yapılan zimmet veya randevuda kullanılır.
+                    </p>
+                    <Field label="Gerekçe">
+                      <Input
+                        aria-label="Gerekçe"
+                        value={exceptionReason}
+                        onChange={(event) => setExceptionReason(event.target.value)}
+                        placeholder="Gerekçe (en az 5 karakter)"
+                      />
+                    </Field>
+                    <Button onClick={() => void grantException()}>
+                      Yönetici istisnası ile zimmetle
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
               <Field
                 label="Ekipman"
                 hint={
@@ -586,7 +653,10 @@ export function AssignmentsPage() {
                 <Select
                   aria-label="Ekipman seçin"
                   value={equipmentId}
-                  onChange={(e) => setEquipmentId(e.target.value)}
+                  onChange={(e) => {
+                    setEquipmentId(e.target.value)
+                    setQuantity('1')
+                  }}
                 >
                   <option value="">Ekipman seçin</option>
                   {equipment.map((item) => (
@@ -603,6 +673,8 @@ export function AssignmentsPage() {
                 onChange={setQuantity}
                 min={1}
                 max={selectedEquipment ? selectedEquipment.stock_qty : undefined}
+                disabled={isSerial}
+                hint={isSerial ? 'Seri numaralı ürün tek tek zimmetlenir.' : undefined}
               />
               <Field label="Teslim tarihi">
                 <Input
@@ -613,28 +685,9 @@ export function AssignmentsPage() {
                 />
               </Field>
             </div>
-            {canWrite || isManager ? (
+            {canEdit ? (
               <div className={styles.formActions}>
                 <Button onClick={() => void createAssignment()}>Zimmet Ver</Button>
-              </div>
-            ) : null}
-            {isManager && selectedPersonIsOverdue ? (
-              <div className={styles.exception} aria-label="Yönetici istisnası formu">
-                <InlineAlert tone="warning" title="Yönetici onayı gerekli" rule="BR-09">
-                  Bu kişinin gecikmiş zimmeti var. Yeni zimmet için Yönetici istisnası tanımanız
-                  gerekiyor.
-                </InlineAlert>
-                <Field label="Gerekçe">
-                  <Input
-                    aria-label="Gerekçe"
-                    value={exceptionReason}
-                    onChange={(event) => setExceptionReason(event.target.value)}
-                    placeholder="Gerekçe (en az 5 karakter)"
-                  />
-                </Field>
-                <Button onClick={() => void grantException()}>
-                  Yönetici istisnası ile zimmetle
-                </Button>
               </div>
             ) : null}
           </Card>
@@ -744,7 +797,11 @@ export function AssignmentsPage() {
         }
       >
         {formError ? (
-          <InlineAlert tone="danger" title="Kişi oluşturulamadı" rule={formError.rule}>
+          <InlineAlert
+            tone="danger"
+            title={formTarget?.mode === 'edit' ? 'Kişi güncellenemedi' : 'Kişi oluşturulamadı'}
+            rule={formError.rule}
+          >
             {formError.message}
           </InlineAlert>
         ) : null}
@@ -765,6 +822,10 @@ export function AssignmentsPage() {
             <option value="">Kişi türü seçin</option>
             <option value="PERSONEL">Personel</option>
             <option value="SPORCU">Sporcu</option>
+            {/* Only on a member's record: member persons are created with their account. */}
+            {formTarget?.mode === 'edit' && formTarget.person.person_type === 'UYE' ? (
+              <option value="UYE">Üye</option>
+            ) : null}
           </Select>
         </Field>
         <Field label="Birim / Takım">
@@ -775,10 +836,11 @@ export function AssignmentsPage() {
             onChange={change(setTeam)}
           />
         </Field>
-        <Field label="Telefon">
+        <Field label="Telefon" error={personFieldErrors.phone}>
           <Input
+            type="tel"
             aria-label="Telefon"
-            placeholder="Telefon"
+            placeholder="ör. 0532 000 00 00"
             value={phone}
             onChange={change(setPhone)}
           />

@@ -16,6 +16,8 @@ export const PAGE_ROLES = {
   bakim: ['YONETICI', 'TEKNIK_PERSONEL'], // T write, Y read
   arizalar: STAFF_ROLES,
   raporlar: STAFF_ROLES, // each role sees its own report types
+  randevular: ['YONETICI', 'TEKNIK_PERSONEL'], // reservations of every member (P3-H1)
+  ekipmanTalepleri: ['YONETICI', 'DEPO_SORUMLUSU'], // equipment of reservations (P3-H3)
   uyeler: ['YONETICI', 'TEKNIK_PERSONEL'],
   kapilar: ['YONETICI', 'TEKNIK_PERSONEL'], // gate codes and gate reader (P3-K4)
   kullanicilar: ['YONETICI'],

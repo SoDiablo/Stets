@@ -133,8 +133,13 @@ def get_equipment_row(session: Session, equipment_id: int) -> Any | None:
 def get_equipment(
     session: Session, equipment_id: int, *, for_update: bool = False
 ) -> Equipment | None:
-    """`for_update=True` locks the row (SELECT ... FOR UPDATE) until the transaction ends."""
-    return session.get(Equipment, equipment_id, with_for_update=for_update)
+    """`for_update=True` locks the row (SELECT ... FOR UPDATE) until the transaction ends.
+
+    It also reloads a row read earlier: that copy may be older than the lock.
+    """
+    return session.get(
+        Equipment, equipment_id, with_for_update=for_update, populate_existing=for_update
+    )
 
 
 def serial_no_taken(session: Session, serial_no: str) -> bool:

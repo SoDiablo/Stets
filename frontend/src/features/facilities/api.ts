@@ -4,8 +4,9 @@
  */
 import { api, type Page } from '../../shared/api/client'
 import type { FacilityStatus } from '../../shared/labels/tr'
+import type { AreaType } from './area-types'
 
-export type { FacilityStatus }
+export type { AreaType, FacilityStatus }
 
 export interface Facility {
   facility_id: number
@@ -15,12 +16,28 @@ export interface Facility {
   location: string | null
   capacity: number | null
   status: FacilityStatus
+  area_type: AreaType
+  parent_facility_id: number | null
+  qr_enabled: boolean
+  /** Working hours, local time "08:00:00" (P3-H1). */
+  opens_at: string
+  closes_at: string
+}
+
+/** A support area linked to a sport area (P3-Hi1). */
+export interface SupportArea {
+  facility_id: number
+  name: string
+  area_type: AreaType
+  status: FacilityStatus
 }
 
 export interface FacilityDetail extends Facility {
   last_maintenance_date: string | null
   next_maintenance_date: string | null
   open_fault_count: number
+  parent_facility_name: string | null
+  support_areas: SupportArea[]
 }
 
 export interface FacilityStatusChangeEntry {
@@ -39,14 +56,22 @@ export interface FacilityFilters {
   status: FacilityStatus | ''
   availableOnly: boolean
   page: number
+  /** P3-Hi1: one area type, or sport (SPOR) / support (DESTEK) areas. */
+  areaType?: AreaType | ''
+  areaGroup?: 'SPOR' | 'DESTEK'
 }
 
 export interface FacilityBody {
   name: string
   facility_type: string
+  area_type: AreaType
+  parent_facility_id: number | null
+  qr_enabled: boolean
   surface_type: string | null
   location: string | null
   capacity: number | null
+  opens_at: string
+  closes_at: string
 }
 
 export interface FacilityStatusBody {
@@ -69,13 +94,21 @@ export const facilityKeys = {
 export const facilitiesApi = {
   /** `pageSize` up to 100 (P-06) for selects that list every facility. */
   list: (
-    { q, status, availableOnly, page }: FacilityFilters,
+    { q, status, availableOnly, page, areaType, areaGroup }: FacilityFilters,
     signal?: AbortSignal,
     pageSize = PAGE_SIZE,
   ) =>
     api.get<Page<Facility>>(
       '/facilities',
-      { q, status, available_only: availableOnly || undefined, page, page_size: pageSize },
+      {
+        q,
+        status,
+        available_only: availableOnly || undefined,
+        area_type: areaType,
+        area_group: areaGroup,
+        page,
+        page_size: pageSize,
+      },
       { signal },
     ),
   get: (id: number, signal?: AbortSignal) =>

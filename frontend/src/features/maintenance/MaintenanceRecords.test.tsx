@@ -20,6 +20,7 @@ const FACILITIES = {
       location: null,
       capacity: 22,
       status: 'ACIK',
+      area_type: 'HALI_SAHA',
     },
     {
       facility_id: 3,
@@ -29,6 +30,7 @@ const FACILITIES = {
       location: null,
       capacity: 30,
       status: 'ACIK',
+      area_type: 'BASKETBOL',
     },
   ],
   total: 2,
@@ -321,6 +323,14 @@ describe('Saha Detay → Bakım Geçmişi (FR-31)', () => {
     last_maintenance_date: '2026-12-02',
     next_maintenance_date: '2026-12-09',
     open_fault_count: 0,
+    // P3-Hi1 (#130) detail fields.
+    area_type: 'HALI_SAHA',
+    parent_facility_id: null,
+    qr_enabled: false,
+    opens_at: '08:00:00',
+    closes_at: '23:00:00',
+    parent_facility_name: null,
+    support_areas: [],
   }
 
   it('every role reads the facility history (Depo Sorumlusu too), without an add button', async () => {

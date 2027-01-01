@@ -29,6 +29,13 @@ export interface ScanResult {
   member_name: string | null
 }
 
+/** A member who is inside now. */
+export interface InsideMember {
+  user_id: number
+  facility_name: string
+  entered_at: string
+}
+
 export interface ReservationOption {
   reservation_id: number
   facility_name: string
@@ -55,6 +62,7 @@ export interface AccessPass {
 
 export const accessKeys = {
   areas: ['access', 'areas'] as const,
+  inside: ['access', 'inside'] as const,
   myQr: ['access', 'my-qr'] as const,
   reservations: (userId: number) => ['access', 'reservations', userId] as const,
 }
@@ -71,6 +79,9 @@ export const accessApi = {
     api.post<ScanResult>('/access/reader/scan', { facility_id: facilityId, direction, code }),
   reservations: (userId: number, signal?: AbortSignal) =>
     api.get<ReservationOption[]>(`/access/members/${userId}/reservations`, undefined, { signal }),
+  inside: (signal?: AbortSignal) =>
+    api.get<InsideMember[]>('/access/inside', undefined, { signal }),
+  staffExit: (userId: number) => api.post<void>(`/access/members/${userId}/exit`),
   createPass: (body: AccessPassBody) => api.post<AccessPass>('/access/passes', body),
   passPdf: (passId: number) =>
     api.download(`/access/passes/${passId}/pdf`, undefined, 'erisim-qr.pdf'),

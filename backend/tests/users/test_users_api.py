@@ -31,6 +31,7 @@ def new_user_body(session: Session, **overrides) -> dict:
     body = {
         "full_name": "Ayşe Yılmaz",
         "email": "ayse.yilmaz@stets.local",
+        "phone": "0532 111 22 33",
         "role_id": role_id(session, RoleName.DEPO_SORUMLUSU),
         "password": NEW_PASSWORD,
     }
@@ -319,6 +320,7 @@ def test_users_endpoints_are_yonetici_only_and_members_are_for_yonetici_and_tekn
         ("PATCH", "/users/{user_id}/status"): yonetici,
         ("GET", "/members"): member_staff,
         ("POST", "/members"): member_staff,
+        ("PATCH", "/members/{user_id}"): member_staff,
         ("GET", "/members/linkable-persons"): member_staff,
         ("POST", "/members/register"): [],  # public self-registration (P3-K1)
     }
@@ -492,3 +494,37 @@ def test_unknown_sort_field_is_400(yonetici_client: ApiClient):
 
     assert response.status_code == 400
     assert "sort" in response.json()["error"]["details"]["fields"]
+
+
+# --- Staff phone (P3-H2, #122) -------------------------------------------------------------------
+
+
+def test_staff_phone_is_required_validated_and_can_be_changed(
+    yonetici_client: ApiClient, db_session: Session
+):
+    without = new_user_body(db_session)
+    del without["phone"]
+    for body in (without, new_user_body(db_session, phone="12345")):
+        response = yonetici_client.post(USERS, json=body)
+        assert response.status_code == 400
+        assert "phone" in response.json()["error"]["details"]["fields"]
+
+    created = yonetici_client.post(USERS, json=new_user_body(db_session)).json()
+    changed = yonetici_client.patch(
+        f"{USERS}/{created['user_id']}", json={"phone": "+49 151 23456789"}
+    )
+
+    assert (created["phone"], changed.json()["phone"]) == ("0532 111 22 33", "+4915123456789")
+    [row] = audit_rows(db_session, created["user_id"], "USER_UPDATED")
+    assert row.details == {"phone": {"old": "0532 111 22 33", "new": "+4915123456789"}}
+
+
+def test_a_member_phone_is_not_changed_from_the_staff_screen(
+    yonetici_client: ApiClient, db_session: Session
+):
+    member = make_user(db_session, RoleName.UYE, phone="0532 111 22 33")
+
+    response = yonetici_client.patch(f"{USERS}/{member.user_id}", json={"phone": "0533 111 22 33"})
+
+    assert response.status_code == 400
+    assert member.phone == "0532 111 22 33"

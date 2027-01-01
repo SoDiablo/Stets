@@ -28,6 +28,14 @@ class AreaOut(BaseModel):
     exit: PointOut | None
 
 
+class InsideOut(BaseModel):
+    """A member who is inside now."""
+
+    user_id: int
+    facility_name: str
+    entered_at: UtcDateTime
+
+
 class PointCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -76,7 +84,7 @@ class PassCreate(BaseModel):
     reservation_id: int | None = Field(None, gt=0)
     valid_from: AwareDatetime | None = None
     valid_until: AwareDatetime | None = None
-    max_uses: int = Field(2, ge=1, le=PASS_MAX_USES)
+    max_uses: int = Field(1, ge=1, le=PASS_MAX_USES)
 
     @field_validator("valid_from", "valid_until")
     @classmethod
