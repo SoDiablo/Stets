@@ -1,7 +1,9 @@
 """[P3-Hi3] #132 - closure -> postponement, make-up right and alternative area.
 
-Reservations, closures and notifications are real rows (MySQL). Two providers are not merged yet,
-so the tests replace them with the documented contracts only:
+Reservations, closures and notifications are real rows (MySQL). Three providers are not filled
+yet, so the tests replace them with their documented contracts only:
+- reservations.postpone_reservations (P3-H1, #121): a fake that does what its docstring says
+  (AKTIF rows overlapping the range -> ERTELENDI with the reason), on the real rows;
 - subscriptions.grant_credit (P3-L1, #125): recorded, to count the make-up rights given;
 - reservations.is_slot_free (P3-H1, #121): controlled, to mark an alternative area as busy.
 These tests therefore prove this file's logic, not the end-to-end flow with the real providers.
@@ -19,7 +21,7 @@ from app.modules.facilities.facilities.models import AreaType, FacilityClosure, 
 from app.modules.notifications.models import Notification
 from app.modules.reservations import postponement
 from app.modules.reservations import service as reservations
-from app.modules.reservations.models import ReservationStatus
+from app.modules.reservations.models import Reservation, ReservationStatus
 from app.modules.subscriptions import service as subscriptions
 from tests.factories import make_facility, make_member, make_reservation, make_user
 
@@ -28,6 +30,40 @@ DAY = datetime(2027, 1, 12)
 
 def at(hour: int) -> datetime:
     return DAY.replace(hour=hour)
+
+
+@pytest.fixture(autouse=True)
+def postpone_contract(monkeypatch) -> list[dict]:
+    """Fake of reservations.postpone_reservations following its docstring; records the calls."""
+    calls: list[dict] = []
+
+    def fake(session, *, facility_id, starts_at, ends_at, reason):
+        calls.append(
+            {
+                "facility_id": facility_id,
+                "starts_at": starts_at,
+                "ends_at": ends_at,
+                "reason": reason,
+            }
+        )
+        rows = session.scalars(
+            select(Reservation)
+            .where(
+                Reservation.facility_id == facility_id,
+                Reservation.status == ReservationStatus.AKTIF,
+                Reservation.starts_at < ends_at,
+                Reservation.ends_at > starts_at,
+            )
+            .order_by(Reservation.starts_at, Reservation.reservation_id)
+        ).all()
+        for row in rows:
+            row.status = ReservationStatus.ERTELENDI
+            row.status_reason = reason
+        session.flush()
+        return [reservations.PostponedReservation(r.reservation_id, r.member_user_id) for r in rows]
+
+    monkeypatch.setattr(reservations, "postpone_reservations", fake)
+    return calls
 
 
 @pytest.fixture
@@ -96,7 +132,6 @@ def test_reservations_inside_are_postponed_outside_untouched(
         db_session.refresh(reservation)
         assert reservation.status == ReservationStatus.ERTELENDI
         assert reservation.status_reason == "Alan kapatıldı: Zemin"
-        assert reservation.status_changed_by == teknik.user_id
         assert reservation.active_starts_at is None  # the slot is free again
     for reservation in (before, after):
         db_session.refresh(reservation)
@@ -339,3 +374,39 @@ def test_the_facility_module_does_not_import_reservations():
         if isinstance(node, ast.ImportFrom) and node.module
     }
     assert not any(name.startswith("app.modules.reservations") for name in imported)
+
+
+def test_uses_the_reservations_contract_with_the_closure_range(
+    db_session: Session, teknik, credits, busy, postpone_contract
+):
+    court = make_facility(db_session)
+
+    postponement.close_area(db_session, teknik, court.facility_id, at(9), at(12), "Su basması")
+
+    assert postpone_contract == [
+        {
+            "facility_id": court.facility_id,
+            "starts_at": at(9),
+            "ends_at": at(12),
+            "reason": "Alan kapatıldı: Su basması",
+        }
+    ]
+
+
+def test_this_file_changes_no_reservation_itself(
+    db_session: Session, teknik, credits, busy, monkeypatch
+):
+    """With the real P3-H1 stub (returns []) nothing is postponed, credited or notified:
+    the status change belongs to reservations.service.postpone_reservations."""
+    monkeypatch.setattr(reservations, "postpone_reservations", lambda session, **kwargs: [])
+    court = make_facility(db_session)
+    member = make_member(db_session)
+    booked = book(db_session, court, member, 10)
+
+    result = postponement.close_area(db_session, teknik, court.facility_id, at(9), at(12), "Bakım")
+
+    db_session.refresh(booked)
+    assert booked.status == ReservationStatus.AKTIF
+    assert result.postponed_reservation_ids == ()
+    assert credits == [] and notifications_of(db_session, member.user_id) == []
+    assert db_session.get(FacilityClosure, result.closure_id) is not None  # the closure is kept

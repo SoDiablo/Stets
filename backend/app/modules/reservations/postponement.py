@@ -4,14 +4,16 @@ Owner: Hilana (hilananassar). Lives in the reservations module because `faciliti
 `reservations` (test_import_graph.py); this file calls the facilities, subscriptions and
 notifications services, never the other way round (Kusai's note on #132).
 
-One transaction: the closure record, every AKTIF reservation in its range set to ERTELENDI, one
-+1 hour make-up right (TELAFI) and one in-app notification per affected member. A reservation
-already postponed (or cancelled) is not touched again, so a second overlapping closure gives no
+One transaction (Kusai's flow on #132):
+1. the closure is recorded through the facilities service;
+2. `reservations.service.postpone_reservations` (P3-H1) sets the AKTIF reservations in the range
+   to ERTELENDI, cancels their equipment requests and writes the audit row;
+3. this file groups the result by member and gives each member one +1 hour make-up right (TELAFI)
+   and one in-app notification;
+4. one commit at the end; nothing is saved if any step fails.
+A reservation already postponed or cancelled is not AKTIF, so a second overlapping closure gives no
 second right. The alternative areas in the notification are areas of the same type that are open,
 not closed and free at that time.
-
-Still missing (other issues, not guessed here): cancelling the reservation's automatic equipment
-assignments (P3-H3, #123) and the audit action for closures and postponements (Kusai, core/audit).
 """
 
 from dataclasses import dataclass
@@ -21,11 +23,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.models import User
-from app.core.time import format_datetime, utc_now
+from app.core.time import format_datetime
 from app.modules.facilities.facilities import service as facilities
 from app.modules.notifications import service as notifications
 from app.modules.reservations import service as reservations
-from app.modules.reservations.models import Reservation, ReservationStatus
+from app.modules.reservations.models import Reservation
 from app.modules.subscriptions import service as subscriptions
 
 MAKEUP_HOURS = 1  # KAPSAM.md decision 3: +1 hour on the member's account
@@ -87,24 +89,27 @@ def postpone_for_closure(
     ends_at: datetime,
     reason: str,
 ) -> PostponementResult:
-    """Postpone the AKTIF reservations of the area that overlap [starts_at, ends_at) (naive UTC).
+    """Postpone the AKTIF reservations of the area that overlap [starts_at, ends_at) (naive UTC),
+    then give each affected member one make-up right and one notification.
 
     Runs in the caller's transaction and never commits (reused by P3-Hi4 for a closed room).
     """
-    affected = affected_reservations(session, facility_id, starts_at, ends_at)
-    now = utc_now()
-    status_reason = f"Alan kapatıldı: {reason}"[:REASON_MAX]
-    for reservation in affected:
-        reservation.status = ReservationStatus.ERTELENDI
-        reservation.status_reason = status_reason
-        reservation.status_changed_at = now
-        reservation.status_changed_by = actor.user_id
-    session.flush()
+    postponed = reservations.postpone_reservations(
+        session,
+        facility_id=facility_id,
+        starts_at=starts_at,
+        ends_at=ends_at,
+        reason=f"Alan kapatıldı: {reason}"[:REASON_MAX],
+    )
+    # Times for the message and the alternatives: read, never changed here.
+    rows = {
+        r.reservation_id: r for r in _reservations(session, [p.reservation_id for p in postponed])
+    }
 
     area = facilities.get_facility(session, facility_id)
     by_member: dict[int, list[Reservation]] = {}
-    for reservation in affected:
-        by_member.setdefault(reservation.member_user_id, []).append(reservation)
+    for item in postponed:
+        by_member.setdefault(item.member_user_id, []).append(rows[item.reservation_id])
     for member_user_id, own in by_member.items():
         first = own[0]
         # Acceptance criterion of #132: one make-up right and one notification per member.
@@ -130,28 +135,16 @@ def postpone_for_closure(
         )
     return PostponementResult(
         closure_id=closure_id,
-        postponed_reservation_ids=tuple(r.reservation_id for r in affected),
+        postponed_reservation_ids=tuple(p.reservation_id for p in postponed),
         notified_user_ids=tuple(by_member),
     )
 
 
-def affected_reservations(
-    session: Session, facility_id: int, starts_at: datetime, ends_at: datetime
-) -> list[Reservation]:
-    """AKTIF reservations of the area that overlap the half-open range (fixed-slot ones too),
-    locked for the update, earliest first."""
+def _reservations(session: Session, reservation_ids: list[int]) -> list[Reservation]:
+    if not reservation_ids:
+        return []
     return list(
-        session.scalars(
-            select(Reservation)
-            .where(
-                Reservation.facility_id == facility_id,
-                Reservation.status == ReservationStatus.AKTIF,
-                Reservation.starts_at < ends_at,
-                Reservation.ends_at > starts_at,
-            )
-            .order_by(Reservation.starts_at, Reservation.reservation_id)
-            .with_for_update()
-        )
+        session.scalars(select(Reservation).where(Reservation.reservation_id.in_(reservation_ids)))
     )
 
 
