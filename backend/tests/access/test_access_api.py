@@ -32,6 +32,14 @@ URL = "/api/v1/access"
 NOW = datetime(2027, 1, 5, 15)
 
 
+@pytest.fixture(autouse=True)
+def _rules_accept(monkeypatch):
+    """This file tests the codes; who may enter is tested in test_entry_rules.py."""
+    accept = entry_rules.AccessDecision(True)
+    monkeypatch.setattr(entry_rules, "entry_decision", lambda *_: accept)
+    monkeypatch.setattr(entry_rules, "exit_decision", lambda *_: accept)
+
+
 @pytest.fixture
 def court(db_session: Session):
     return make_facility(db_session, name="Tenis Kortu 1", qr_enabled=True)

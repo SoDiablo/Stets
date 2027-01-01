@@ -14,7 +14,6 @@ member is logged.
 """
 
 import secrets
-from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
@@ -49,7 +48,6 @@ POINT_ENTITY = "access_point"
 STAFF_QR_ENTITY = "access_pass"
 GATE_PREFIX = "K-"
 STAFF_QR_PREFIX = "E-"
-EARLY_ENTRY = timedelta(minutes=30)
 DIRECTION_TITLE = {AccessDirection.GIRIS: "GİRİŞ", AccessDirection.CIKIS: "ÇIKIŞ"}
 
 QR_DISABLED = "Bu alanda QR ile giriş kullanılmıyor."
@@ -417,7 +415,8 @@ def create_pass(session: Session, actor: User, data: PassCreate) -> PassOut:
         if reservation is None:
             raise NotFoundError(RESERVATION_NOT_FOUND)
         _qr_area(session, reservation.facility_id)
-        valid_from, valid_until = reservation.starts_at - EARLY_ENTRY, reservation.ends_at
+        valid_from = reservation.starts_at - entry_rules.EARLY_ENTRY
+        valid_until = reservation.ends_at
     else:
         valid_from, valid_until = data.valid_from, data.valid_until
         if valid_until <= utc_now():
