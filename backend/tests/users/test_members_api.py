@@ -358,3 +358,12 @@ def test_staff_may_use_two_sessions(client: ApiClient, db_session: Session):
 
     assert client.get(ME).status_code == 200
     assert second.get(ME).status_code == 200
+
+
+def test_members_are_found_by_phone(teknik_client: ApiClient, db_session: Session):
+    member = make_member(db_session, full_name="Elif Şahin", phone="0532 111 22 33")
+    make_member(db_session, full_name="Başka Üye", phone="0533 444 55 66")
+
+    found = teknik_client.get(MEMBERS, params={"q": "+90 532 111"}).json()
+
+    assert [item["user_id"] for item in found["items"]] == [member.user_id]

@@ -33,6 +33,7 @@ export const PAGE_SIZE = 20
 export const memberKeys = {
   all: ['members'] as const,
   list: (q: string, page: number) => ['members', 'list', q, page] as const,
+  search: ['members', 'search'] as const,
   linkable: (q: string) => ['members', 'linkable', q] as const,
 }
 

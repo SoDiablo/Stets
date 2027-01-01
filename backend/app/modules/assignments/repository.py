@@ -9,11 +9,12 @@ Queries only, no business rules. Only this module's service.py imports it.
 from datetime import date
 from types import SimpleNamespace
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import Base
 from app.core.models import User
+from app.core.phone import phone_contains
 from app.core.time import today_local
 from app.modules.assignments.models import (
     Assignment,
@@ -33,7 +34,9 @@ def persons_query(
 ) -> Select[tuple[Person]]:
     statement = select(Person)
     if q:
-        statement = statement.where(Person.full_name.ilike(f"%{q}%"))
+        by_phone = phone_contains(Person.phone, q)
+        by_name = Person.full_name.ilike(f"%{q}%")
+        statement = statement.where(by_name if by_phone is None else or_(by_name, by_phone))
     if person_type is not None:
         statement = statement.where(Person.person_type == person_type)
     if team_unit:

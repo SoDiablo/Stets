@@ -53,6 +53,15 @@
   align-items: start;
 }
 
+/* The person search and the card of the chosen person take the whole first row. */
+.person {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
 /* The primary button sits at the bottom right of the card. */
 .formActions {
   display: flex;
@@ -66,9 +75,6 @@
   flex-direction: column;
   gap: var(--s-3);
   align-items: flex-start;
-  margin-top: var(--s-4);
-  padding-top: var(--s-4);
-  border-top: 1px solid var(--c-border);
 }
 
 /* The return form (quantity, condition, damage note). */

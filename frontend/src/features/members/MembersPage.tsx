@@ -156,7 +156,7 @@ export function MembersPage() {
           <SearchInput
             key={searchKey}
             label="Üye ara"
-            placeholder="Ad soyad veya e-posta ara"
+            placeholder="Ad soyad, telefon veya e-posta ara"
             onSearch={(q) => setFilter({ q, page: 1 })}
           />
         </Toolbar>

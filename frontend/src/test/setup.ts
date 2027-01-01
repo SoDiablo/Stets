@@ -7,6 +7,7 @@ afterEach(() => {
   // Undo mockApi() (and any other vi.stubGlobal) so tests never share a fake fetch.
   vi.unstubAllGlobals()
   window.localStorage.clear()
+  window.sessionStorage.clear()
   window.history.replaceState(null, '', '/')
 })
 

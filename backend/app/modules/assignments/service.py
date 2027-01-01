@@ -134,6 +134,7 @@ def get_person_assignments(session: Session, person_id: int) -> dict[str, Any]:
         item = _assignment_view(*row)
         item["returns"] = repository.assignment_returns(session, row[0].assignment_id)
         assignments.append(item)
+    person.has_open_assignment_exception = repository.person_has_open_exception(session, person_id)
     return {"person": person, "assignments": assignments}
 
 
