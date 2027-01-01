@@ -410,3 +410,30 @@ def test_this_file_changes_no_reservation_itself(
     assert result.postponed_reservation_ids == ()
     assert credits == [] and notifications_of(db_session, member.user_id) == []
     assert db_session.get(FacilityClosure, result.closure_id) is not None  # the closure is kept
+
+
+def test_closure_without_reservations_saves_only_the_closure(
+    db_session: Session, teknik, credits, busy
+):
+    court = make_facility(db_session)
+
+    result = postponement.close_area(db_session, teknik, court.facility_id, at(9), at(12), "Bakım")
+
+    assert result.postponed_reservation_ids == () and result.notified_user_ids == ()
+    assert credits == []
+    assert db_session.get(FacilityClosure, result.closure_id).facility_id == court.facility_id
+
+
+def test_a_closed_court_is_not_offered_even_when_it_has_no_reservation(
+    db_session: Session, teknik, credits, busy
+):
+    court = make_facility(db_session, name="Kort X", area_type=AreaType.TENIS)
+    other = make_facility(db_session, name="Kort Y", area_type=AreaType.TENIS)
+    postponement.close_area(db_session, teknik, other.facility_id, at(9), at(12), "Boya")
+    member = make_member(db_session)
+    book(db_session, court, member, 10)
+
+    postponement.close_area(db_session, teknik, court.facility_id, at(10), at(11), "Zemin")
+
+    [note] = notifications_of(db_session, member.user_id)
+    assert "boş alan" not in note.message
