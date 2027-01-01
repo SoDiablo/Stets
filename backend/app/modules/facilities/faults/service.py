@@ -432,6 +432,9 @@ def report_fault(session: Session, actor: User, data: FaultCreate) -> dict[str, 
             reported_at=utc_now(),
         ),
     )
+    if room is not None and fault.room_fault_degree == RoomFaultDegree.BUYUK:
+        # Locked like every other status change, so a parallel change is not lost.
+        room = facilities_service.get_facility(session, room.facility_id, for_update=True)
     if (
         room is not None
         and fault.room_fault_degree == RoomFaultDegree.BUYUK
