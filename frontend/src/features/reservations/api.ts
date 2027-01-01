@@ -1,6 +1,10 @@
 /** /reservations (P3-H1, #121): bookable areas, weekly hours, booking and the staff list. */
 import { api, type Page } from '../../shared/api/client'
-import type { EquipmentRequestStatus, ReservationStatus } from '../../shared/labels/tr'
+import type {
+  EquipmentRequestStatus,
+  ReservationStatus,
+  SubscriptionType,
+} from '../../shared/labels/tr'
 import type { AreaType } from '../facilities/area-types'
 
 export interface BookableArea {
@@ -47,6 +51,25 @@ export interface EquipmentOption {
   name: string
   unit: string
   max_qty: number
+}
+
+/** The member card of the staff booking form. */
+export interface MemberBookingInfo {
+  user_id: number
+  full_name: string
+  email: string
+  phone: string | null
+  is_active: boolean
+  has_overdue_assignment: boolean
+  has_open_assignment_exception: boolean
+  subscriptions: {
+    subscription_id: number
+    subscription_type: SubscriptionType
+    ends_on: string
+    /** Package subscriptions only. */
+    remaining_hours: number | null
+  }[]
+  makeup_hours: number
 }
 
 export interface EquipmentLimit {
@@ -109,6 +132,7 @@ export const reservationKeys = {
     ['reservations', 'slots', facilityId, start] as const,
   list: (filters: ReservationFilters) => ['reservations', 'list', filters] as const,
   equipment: (facilityId: number) => ['reservations', 'equipment', facilityId] as const,
+  member: (userId: number) => ['reservations', 'member', userId] as const,
   equipmentLimits: ['reservations', 'equipment-limits'] as const,
   equipmentRequests: (openOnly: boolean, page: number) =>
     ['reservations', 'equipment-requests', openOnly, page] as const,
@@ -124,6 +148,8 @@ export const reservationsApi = {
     api.get<EquipmentOption[]>(`/reservations/areas/${facilityId}/equipment`, undefined, {
       signal,
     }),
+  member: (userId: number, signal?: AbortSignal) =>
+    api.get<MemberBookingInfo>(`/reservations/members/${userId}`, undefined, { signal }),
   create: (body: ReservationBody) => api.post<ReservationCreated>('/reservations', body),
   cancel: (id: number) => api.post<{ credit_returned: boolean }>(`/reservations/${id}/cancel`, {}),
   list: ({ day, facilityId, status, page }: ReservationFilters, signal?: AbortSignal) =>

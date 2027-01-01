@@ -226,6 +226,28 @@ describe('Üyeler (/uyeler)', () => {
     expect(await dialog.findByText(message)).toBeInTheDocument()
   })
 
+  it('edits name and phone, and shows a refused number at the field', async () => {
+    const api = openMembers({
+      'PATCH /api/v1/members/9': apiError(400, 'VALIDATION_ERROR', 'Geçersiz veri.', {
+        details: { fields: { phone: 'Geçerli bir telefon numarası girin.' } },
+      }),
+    })
+    await userEvent.click(await screen.findByRole('button', { name: 'Elif Şahin: düzenle' }))
+    const dialog = screen.getByRole('dialog', { name: 'Üyeyi Düzenle' })
+    const name = within(dialog).getByLabelText('Ad Soyad')
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Elif Yılmaz')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Değişiklikleri Kaydet' }))
+
+    expect(
+      await within(dialog).findByText('Geçerli bir telefon numarası girin.'),
+    ).toBeInTheDocument()
+    expect(api.calls.find((call) => call.method === 'PATCH')?.body).toEqual({
+      full_name: 'Elif Yılmaz',
+      phone: '0532 111 22 33',
+    })
+  })
+
   it('explains an empty list', async () => {
     openMembers({}, [])
 

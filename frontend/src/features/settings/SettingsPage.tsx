@@ -5,6 +5,8 @@
  */
 import { useState, type ReactNode } from 'react'
 import { useAuth, usePermission } from '../../shared/hooks/useAuth'
+import { InstallApp } from '../../shared/pwa/InstallApp'
+import { useInstallOption } from '../../shared/pwa/install'
 import { roleLabel } from '../../shared/labels/tr'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
@@ -26,6 +28,7 @@ export function SettingsPage() {
         </div>
         <div className={styles.column}>
           <SessionCard />
+          <InstallCard />
           {hasRole('YONETICI') ? <SystemRulesCard /> : null}
           <AboutCard />
         </div>
@@ -96,6 +99,16 @@ function SessionCard() {
       >
         Tüm oturumu kapat
       </Button>
+    </Card>
+  )
+}
+
+function InstallCard() {
+  // Nothing to offer: already installed, or the browser cannot install it.
+  if (useInstallOption() === null) return null
+  return (
+    <Card title="Uygulama" padded>
+      <InstallApp />
     </Card>
   )
 }

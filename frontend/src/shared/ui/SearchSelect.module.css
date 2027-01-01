@@ -1,0 +1,35 @@
+/* In the page flow, not floating: a dialog or a card never cuts it off. */
+.list {
+  max-height: 264px;
+  margin: 0;
+  padding: var(--s-1);
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--r-sm);
+  background: var(--c-surface);
+}
+
+.list[hidden] {
+  display: none;
+}
+
+.option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-3);
+  min-height: 44px;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.option[aria-selected='true'] {
+  background: var(--c-navy-100);
+}
+
+.option[aria-disabled='true'] {
+  opacity: 0.6;
+}
