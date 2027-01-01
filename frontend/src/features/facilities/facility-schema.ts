@@ -4,6 +4,7 @@
  */
 import { z } from 'zod'
 import { FACILITY_STATUSES } from './api'
+import { isAreaType, isSupportArea, type AreaType } from './area-types'
 
 const tidy = (value: string) => value.trim().replace(/\s+/g, ' ')
 
@@ -34,13 +35,36 @@ const capacity = z
   .transform((value) => (value === '' ? null : Number(value)))
   .refine((value) => value === null || value > 0, "Kapasite 0'dan büyük olmalıdır.")
 
-export const facilityFormSchema = z.object({
-  name: requiredText('Saha adı', 120),
-  facility_type: requiredText('Saha türü', 60),
-  surface_type: optionalText('Zemin tipi', 60),
-  location: optionalText('Konum', 190),
-  capacity,
-})
+/**
+ * P3-Hi1 (#130): the area type is required; a support area (soyunma odası, duş, ortak alan) is
+ * linked to one sport area, a sport area to none (the parent is then sent as `null`).
+ */
+export const facilityFormSchema = z
+  .object({
+    name: requiredText('Saha adı', 120),
+    facility_type: requiredText('Saha türü', 60),
+    area_type: z.string().refine(isAreaType, 'Alan türünü seçin.'),
+    parent_facility_id: z.string(),
+    qr_enabled: z.boolean(),
+    surface_type: optionalText('Zemin tipi', 60),
+    location: optionalText('Konum', 190),
+    capacity,
+  })
+  .superRefine((values, context) => {
+    if (isSupportArea(values.area_type) && values.parent_facility_id === '') {
+      context.addIssue({
+        code: 'custom',
+        path: ['parent_facility_id'],
+        message: 'Destek alanının bağlı olduğu spor alanını seçin.',
+      })
+    }
+  })
+  .transform(({ area_type, parent_facility_id, ...rest }) => ({
+    ...rest,
+    area_type: area_type as AreaType,
+    parent_facility_id:
+      isSupportArea(area_type) && parent_facility_id !== '' ? Number(parent_facility_id) : null,
+  }))
 
 export type FacilityFormInput = z.input<typeof facilityFormSchema>
 export type FacilityFormValues = z.output<typeof facilityFormSchema>

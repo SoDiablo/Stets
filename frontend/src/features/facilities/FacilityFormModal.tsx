@@ -4,19 +4,21 @@
  *
  * Render it only while open, with a `key` per facility, so every opening starts from fresh values.
  * The status is not part of this form: it changes only with a reason (Durumu Değiştir, FR-25).
+ * P3-Hi1 (#130): area type, the sport area a support area belongs to, and QR/turnike etkin.
  */
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
-import { useForm, Controller } from 'react-hook-form'
+import { useForm, useWatch, Controller } from 'react-hook-form'
 import { ApiError } from '../../shared/api/client'
 import { Button } from '../../shared/ui/Button'
-import { Field, Input } from '../../shared/ui/Field'
+import { Checkbox, Field, Input, Select } from '../../shared/ui/Field'
 import { NumberField } from '../../shared/ui/NumberField'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
 import { useToast } from '../../shared/ui/toast-context'
-import { facilitiesApi, facilityKeys, type Facility } from './api'
+import { facilitiesApi, facilityKeys, type Facility, type FacilityFilters } from './api'
+import { SPORT_AREA_TYPES, SUPPORT_AREA_TYPES, areaTypeLabel, isSupportArea } from './area-types'
 import {
   facilityFormSchema,
   type FacilityFormInput,
@@ -24,7 +26,25 @@ import {
 } from './facility-schema'
 import styles from './Facilities.module.css'
 
-const FORM_FIELDS = ['name', 'facility_type', 'surface_type', 'location', 'capacity'] as const
+const FORM_FIELDS = [
+  'name',
+  'facility_type',
+  'area_type',
+  'parent_facility_id',
+  'qr_enabled',
+  'surface_type',
+  'location',
+  'capacity',
+] as const
+
+/** Sport areas a support area can be linked to (at most 100 — P-06). */
+const SPORT_AREAS: FacilityFilters = {
+  q: '',
+  status: '',
+  availableOnly: false,
+  page: 1,
+  areaGroup: 'SPOR',
+}
 
 export interface FacilityFormModalProps {
   /** The facility being edited; omitted for a new one. */
@@ -51,11 +71,27 @@ export function FacilityFormModal({ facility, onClose }: FacilityFormModalProps)
     defaultValues: {
       name: facility?.name ?? '',
       facility_type: facility?.facility_type ?? '',
+      area_type: facility?.area_type ?? '',
+      parent_facility_id:
+        facility?.parent_facility_id != null ? String(facility.parent_facility_id) : '',
+      qr_enabled: facility?.qr_enabled ?? false,
       surface_type: facility?.surface_type ?? '',
       location: facility?.location ?? '',
       capacity: facility?.capacity != null ? String(facility.capacity) : '',
     },
   })
+
+  const areaType = useWatch({ control, name: 'area_type' })
+  const support = isSupportArea(areaType)
+  const sportAreas = useQuery({
+    queryKey: facilityKeys.list(SPORT_AREAS),
+    queryFn: ({ signal }) => facilitiesApi.list(SPORT_AREAS, signal, 100),
+    enabled: support,
+  })
+  // An area cannot be linked to itself.
+  const parentOptions = (sportAreas.data?.items ?? []).filter(
+    (option) => option.facility_id !== facility?.facility_id,
+  )
 
   const save = useMutation({
     mutationFn: (values: FacilityFormValues) =>
@@ -130,6 +166,63 @@ export function FacilityFormModal({ facility, onClose }: FacilityFormModalProps)
           <Input autoComplete="off" {...register('facility_type')} />
         </Field>
 
+        <Field label="Alan türü" error={errors.area_type?.message}>
+          <Select {...register('area_type')}>
+            <option value="">Alan türü seçin</option>
+            <optgroup label="Spor alanları">
+              {SPORT_AREA_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {areaTypeLabel[type]}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Destek alanları">
+              {SUPPORT_AREA_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {areaTypeLabel[type]}
+                </option>
+              ))}
+            </optgroup>
+          </Select>
+        </Field>
+
+        {support ? (
+          <Field
+            label="Bağlı olduğu spor alanı"
+            error={errors.parent_facility_id?.message}
+            hint={
+              sportAreas.isError
+                ? 'Spor alanları yüklenemedi. Formu kapatıp tekrar açın.'
+                : 'Soyunma odası, duş ve ortak alan yalnızca bir spor alanına bağlanır.'
+            }
+          >
+            {/* Controlled: the saved sport area is selected once the options have loaded. */}
+            <Controller
+              control={control}
+              name="parent_facility_id"
+              render={({ field }) => (
+                <Select
+                  ref={field.ref}
+                  name={field.name}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  disabled={sportAreas.isPending}
+                >
+                  <option value="">
+                    {sportAreas.isPending ? 'Spor alanları yükleniyor…' : 'Spor alanı seçin'}
+                  </option>
+                  {parentOptions.map((option) => (
+                    <option key={option.facility_id} value={String(option.facility_id)}>
+                      {option.name} ({areaTypeLabel[option.area_type]})
+                    </option>
+                  ))}
+                </Select>
+              )}
+            />
+          </Field>
+        ) : null}
+
         <Field label="Zemin tipi" error={errors.surface_type?.message} hint="İsteğe bağlı.">
           <Input autoComplete="off" {...register('surface_type')} />
         </Field>
@@ -155,6 +248,8 @@ export function FacilityFormModal({ facility, onClose }: FacilityFormModalProps)
             />
           )}
         />
+
+        <Checkbox label="QR/turnike etkin" {...register('qr_enabled')} />
       </form>
     </Modal>
   )

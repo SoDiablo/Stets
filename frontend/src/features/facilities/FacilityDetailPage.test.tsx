@@ -22,6 +22,11 @@ const DETAIL = {
   last_maintenance_date: '2026-10-25',
   next_maintenance_date: '2026-11-15',
   open_fault_count: 1,
+  area_type: 'HALI_SAHA',
+  parent_facility_id: null,
+  qr_enabled: false,
+  parent_facility_name: null,
+  support_areas: [] as unknown[],
 }
 
 const HISTORY = {
@@ -221,5 +226,73 @@ describe('Saha Detay (9.5)', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Saha bulunamadı' }, PAGE_LOAD),
     ).toBeInTheDocument()
+  })
+})
+
+describe('Destek alanları ve alan türü (P3-Hi1, #130)', () => {
+  it('a sport area lists its changing rooms, showers and common areas', async () => {
+    openDetail('TEKNIK_PERSONEL', {
+      'GET /api/v1/facilities/:id': {
+        ...DETAIL,
+        status: 'ACIK',
+        qr_enabled: true,
+        support_areas: [
+          { facility_id: 11, name: 'Saha Duşları', area_type: 'DUS', status: 'ACIK' },
+          {
+            facility_id: 12,
+            name: 'Soyunma Odası A',
+            area_type: 'SOYUNMA_ODASI',
+            status: 'KAPALI',
+          },
+        ],
+      },
+    })
+    await screen.findByRole('heading', { level: 1, name: 'Ana Saha' }, PAGE_LOAD)
+
+    expect(screen.getByText('Halı Saha')).toBeInTheDocument()
+    expect(screen.getByText('Etkin')).toBeInTheDocument()
+    const section = screen.getByRole('region', { name: 'Destek alanları' })
+    const items = within(section).getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(within(items[0]).getByRole('link', { name: 'Saha Duşları' })).toHaveAttribute(
+      'href',
+      '/sahalar/11',
+    )
+    expect(within(items[0]).getByText('Duş')).toBeInTheDocument()
+    expect(within(items[1]).getByText('Soyunma Odası')).toBeInTheDocument()
+    expect(within(items[1]).getByText('Kullanıma Kapalı')).toBeInTheDocument()
+  })
+
+  it('a sport area without support areas says so', async () => {
+    openDetail()
+    await screen.findByRole('heading', { level: 1, name: 'Ana Saha' }, PAGE_LOAD)
+
+    const section = screen.getByRole('region', { name: 'Destek alanları' })
+    expect(section).toHaveTextContent(
+      'Bu spor alanına bağlı soyunma odası, duş veya ortak alan yok.',
+    )
+    expect(screen.getByText('Kapalı')).toBeInTheDocument()
+  })
+
+  it('a support area links to its sport area and has no support-area list', async () => {
+    openDetail(
+      'YONETICI',
+      {
+        'GET /api/v1/facilities/:id': {
+          ...DETAIL,
+          facility_id: 12,
+          name: 'Soyunma Odası A',
+          status: 'ACIK',
+          area_type: 'SOYUNMA_ODASI',
+          parent_facility_id: 7,
+          parent_facility_name: 'Ana Saha',
+        },
+      },
+      12,
+    )
+    await screen.findByRole('heading', { level: 1, name: 'Soyunma Odası A' }, PAGE_LOAD)
+
+    expect(screen.getByRole('link', { name: 'Ana Saha' })).toHaveAttribute('href', '/sahalar/7')
+    expect(screen.queryByRole('region', { name: 'Destek alanları' })).not.toBeInTheDocument()
   })
 })
