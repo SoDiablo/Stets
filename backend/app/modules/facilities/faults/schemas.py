@@ -97,6 +97,14 @@ class FaultOut(BaseModel):
     scrap_requested_at: UtcDateTime | None
     # UI-6 / F2: the scrap requests of this fault (every role sees the history).
     scrap_requests: list["ScrapRequestOut"] = []
+    # P3-Hi4 (#133): only in the answer to POST /faults for a major changing-room fault; the open
+    # changing rooms of the same sport area. Empty everywhere else.
+    alternative_rooms: list["AlternativeRoomOut"] = []
+
+
+class AlternativeRoomOut(BaseModel):
+    facility_id: int
+    name: str
 
 
 class ScrapRequestCreate(BaseModel):

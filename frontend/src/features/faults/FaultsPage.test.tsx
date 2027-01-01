@@ -757,3 +757,113 @@ describe('Arıza derecesi ayrıntıda (P3-Hi4, #133)', () => {
     expect(within(dialog).queryByText('Arıza derecesi')).not.toBeInTheDocument()
   })
 })
+
+describe('Büyük oda arızasında alternatif soyunma odaları (#133)', () => {
+  const answer =
+    (alternatives: { facility_id: number; name: string }[]) =>
+    ({ body }: ApiCall) => {
+      const sent = body as { facility_id?: number; room_fault_degree?: string }
+      const isRoom = sent.facility_id === 5
+      return {
+        ...FAULT,
+        ...(body as object),
+        fault_id: 40,
+        facility_name: isRoom ? 'Soyunma Odası A' : 'Saha 2',
+        room_fault_degree: sent.room_fault_degree ?? null,
+        alternative_rooms: alternatives,
+      }
+    }
+
+  async function reportRoom(degree: 'KUCUK' | 'BUYUK', target = 'SAHA:5') {
+    await faultTable()
+    await userEvent.selectOptions(screen.getByLabelText('Ekipman / Saha seçin'), target)
+    await userEvent.type(screen.getByLabelText('Arıza açıklaması'), 'Su bastı')
+    if (target === 'SAHA:5') {
+      await userEvent.selectOptions(screen.getByLabelText('Arıza derecesi'), degree)
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza Bildir' }))
+    await screen.findByText('Arıza bildirildi. Arıza no: 40.')
+  }
+
+  it('lists one alternative room after a major fault', async () => {
+    openFaults('TEKNIK_PERSONEL', {
+      'POST /api/v1/faults': answer([{ facility_id: 6, name: 'Soyunma Odası B' }]),
+    })
+    await reportRoom('BUYUK')
+
+    expect(screen.getByText('Soyunma Odası A için büyük arıza bildirildi.')).toBeInTheDocument()
+    expect(screen.getByText('Kullanılabilecek soyunma odaları:')).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: 'Alternatif soyunma odaları' })
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Soyunma Odası B'])
+  })
+
+  it('lists every alternative room in the order the server sends', async () => {
+    openFaults('DEPO_SORUMLUSU', {
+      'POST /api/v1/faults': answer([
+        { facility_id: 6, name: 'Soyunma Odası B' },
+        { facility_id: 8, name: 'Soyunma Odası C' },
+      ]),
+    })
+    await reportRoom('BUYUK')
+
+    const list = screen.getByRole('list', { name: 'Alternatif soyunma odaları' })
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Soyunma Odası B', 'Soyunma Odası C'])
+  })
+
+  it('says so when no other room is open', async () => {
+    openFaults('YONETICI', { 'POST /api/v1/faults': answer([]) })
+    await reportRoom('BUYUK')
+
+    expect(
+      screen.getByText('Bu alanda kullanıma açık başka soyunma odası yok.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('list', { name: 'Alternatif soyunma odaları' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows nothing for a minor fault', async () => {
+    openFaults('TEKNIK_PERSONEL', { 'POST /api/v1/faults': answer([]) })
+    await reportRoom('KUCUK')
+
+    expect(screen.queryByText(/büyük arıza bildirildi/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/başka soyunma odası yok/)).not.toBeInTheDocument()
+  })
+
+  it('shows nothing for a fault of another area', async () => {
+    openFaults('TEKNIK_PERSONEL', { 'POST /api/v1/faults': answer([]) })
+    await reportRoom('BUYUK', 'SAHA:2')
+
+    expect(screen.queryByText(/büyük arıza bildirildi/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/soyunma odaları/)).not.toBeInTheDocument()
+  })
+
+  it('the message goes away with the next report', async () => {
+    let first = true
+    openFaults('TEKNIK_PERSONEL', {
+      'POST /api/v1/faults': (call: ApiCall) => {
+        const result = answer(first ? [{ facility_id: 6, name: 'Soyunma Odası B' }] : [])(call)
+        first = false
+        return result
+      },
+    })
+    await reportRoom('BUYUK')
+    expect(screen.getByText('Soyunma Odası A için büyük arıza bildirildi.')).toBeInTheDocument()
+
+    await userEvent.selectOptions(screen.getByLabelText('Ekipman / Saha seçin'), 'SAHA:2')
+    await userEvent.type(screen.getByLabelText('Arıza açıklaması'), 'Çizgiler silinmiş')
+    await userEvent.click(screen.getByRole('button', { name: 'Arıza Bildir' }))
+
+    await waitFor(() =>
+      expect(screen.queryByText(/büyük arıza bildirildi/)).not.toBeInTheDocument(),
+    )
+  })
+})
