@@ -15,9 +15,11 @@ import {
   personTypeLabel,
   returnConditionLabel,
   roleLabel,
+  subscriptionTypeLabel,
   trackTypeLabel,
 } from '../../shared/labels/tr'
 import { areaTypeLabel } from '../facilities/area-types'
+import { WEEKDAYS } from '../subscriptions/labels'
 import { EMPTY_NAMES, type AuditLog, type NameBook } from './api'
 
 /** Every action the backend writes (backend app/core/audit.py AuditAction), in menu order. */
@@ -61,6 +63,7 @@ export const ACTION_LABELS: Record<string, string> = {
   ACCESS_PASS_CREATED: "Erişim QR'ı oluşturuldu",
   ACCESS_PASS_USED: "Erişim QR'ı kullanıldı",
   ACCESS_ENTRY_CLOSED: 'Çıkış okutulmadan yapıldı',
+  SUBSCRIPTION_CREATED: 'Abonelik tanımlandı',
   SUBSCRIPTION_PAYMENT_MARKED: 'Abonelik ödemesi alındı',
 }
 
@@ -103,6 +106,7 @@ const ENTITY_NOUN: Record<string, string> = {
   reservation: 'Randevu',
   equipment_request: 'Ekipman talebi',
   area_equipment_limit: 'Azami ekipman adedi',
+  subscription: 'Abonelik',
 }
 
 /** Page of a record, where the app has one. */
@@ -129,6 +133,7 @@ const DETAIL_BOOK: Record<string, keyof NameBook> = {
   equipment_id: 'equipment',
   facility_id: 'facility',
   category_id: 'category',
+  member_user_id: 'user', // SUBSCRIPTION_CREATED (P3-L1)
 }
 
 /** "Ayşe Yılmaz", "Futbol Topu" (linked), "Stok hareketi #20", "Arıza #2". */
@@ -241,6 +246,37 @@ const VALUE_LABELS: Record<string, Record<string, string>> = {
   area_type: areaTypeLabel,
 }
 
+/**
+ * SUBSCRIPTION_CREATED (P3-L1): the backend writes every subscription field, so a Paket row
+ * carries an empty weekday and a Sınırsız row an empty package. Only these keys, and only for
+ * this action, get Turkish labels, and their empty values are left out (0 is kept).
+ */
+const SUBSCRIPTION_KEY_LABELS: Record<string, string> = {
+  member_user_id: 'Üye',
+  subscription_type: 'Abonelik türü',
+  starts_on: 'Başlangıç',
+  ends_on: 'Bitiş',
+  package_hours: 'Paket saati',
+  facility_id: 'Alan',
+  fixed_weekday: 'Gün',
+  fixed_start_time: 'Saat',
+}
+
+const SUBSCRIPTION_KEYS = Object.keys(SUBSCRIPTION_KEY_LABELS)
+function subscriptionKeyRank(key: string): number {
+  const rank = SUBSCRIPTION_KEYS.indexOf(key)
+  return rank === -1 ? SUBSCRIPTION_KEYS.length : rank
+}
+
+function subscriptionValue(key: string, value: unknown): string | undefined {
+  if (key === 'subscription_type' && typeof value === 'string') {
+    return subscriptionTypeLabel[value as keyof typeof subscriptionTypeLabel]
+  }
+  if (key === 'fixed_weekday' && typeof value === 'number') return WEEKDAYS[value]
+  if (key === 'fixed_start_time' && typeof value === 'string') return value.slice(0, 5)
+  return undefined
+}
+
 /** Labels for "old/new" by action: "Durum: Açık → Bakımda". */
 const CHANGE_LABELS: Record<string, { label: string; values: Record<string, string> }> = {
   FACILITY_STATUS_CHANGED: { label: 'Durum', values: facilityStatusLabel },
@@ -317,8 +353,19 @@ export function detailParts(log: AuditLog, names: NameBook = EMPTY_NAMES): Detai
       value: `${show(details.old)} → ${show(details.new)}`,
     })
   }
-  for (const [key, value] of Object.entries(details)) {
+  const subscription = log.action === 'SUBSCRIPTION_CREATED'
+  const entries = Object.entries(details)
+  // MySQL stores JSON keys sorted; a subscription reads better in the order of its form.
+  if (subscription) entries.sort(([a], [b]) => subscriptionKeyRank(a) - subscriptionKeyRank(b))
+  for (const [key, value] of entries) {
     if (hasChange && (key === 'old' || key === 'new')) continue
+    if (subscription) {
+      if (value === null || value === undefined || value === '') continue
+      const label = SUBSCRIPTION_KEY_LABELS[key] ?? KEY_LABELS[key] ?? key
+      const shown = subscriptionValue(key, value) ?? plain(key, value, labels)
+      parts.push({ key, label, value: shown })
+      continue
+    }
     parts.push({ key, label: KEY_LABELS[key] ?? key, value: plain(key, value, labels) })
   }
   return parts

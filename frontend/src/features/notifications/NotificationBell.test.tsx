@@ -168,6 +168,20 @@ describe('NotificationBell (P3-K3)', () => {
     await waitFor(() => expect(window.location.pathname).toBe(path))
   })
 
+  it.each<RoleName>(['YONETICI', 'TEKNIK_PERSONEL'])(
+    'a subscription opens the staff page for %s',
+    async (role) => {
+      open([item({ entity_type: 'subscription' })], role, {
+        'GET /api/v1/subscriptions': { items: [], total: 0, page: 1, page_size: 20 },
+      })
+      const panel = await openBell()
+
+      await userEvent.click(panel.getByRole('button', { name: /^Randevunuz ertelendi\s*Yeni/ }))
+
+      await waitFor(() => expect(window.location.pathname).toBe('/abonelikler'))
+    },
+  )
+
   it('no link when the role may not open the page', async () => {
     open([item({ entity_type: 'subscription' })], 'DEPO_SORUMLUSU')
     const panel = await openBell()

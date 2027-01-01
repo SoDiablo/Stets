@@ -8,20 +8,15 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy.orm import Session
-
 from app.modules.facilities.facilities import service as facilities
-from app.modules.subscriptions import service as subscriptions
 
 APP_DIR = Path(__file__).resolve().parents[2] / "app"
 START = datetime(2027, 1, 5, 18)
 END = datetime(2027, 1, 5, 19)
 
 # Every stub F0 left, with the issue that fills it. Owners remove their line when they do.
-EXPECTED_STUBS = {
-    # Services
-    ("modules/subscriptions/service.py", "P3-L1 (#125)"),
-}
+# P3-L1 (#125) and P3-L2 (#126) filled the last subscription stubs.
+EXPECTED_STUBS: set[tuple[str, str]] = set()
 
 
 def stub_markers() -> set[tuple[str, str]]:
@@ -34,19 +29,6 @@ def stub_markers() -> set[tuple[str, str]]:
 
 def test_every_stub_marker_is_listed():
     assert stub_markers() == EXPECTED_STUBS
-
-
-def test_stubs_allow_by_default(db_session: Session):
-    assert subscriptions.consume_credit(db_session, 1, 1) is True
-    assert (
-        subscriptions.grant_credit(db_session, 1, subscriptions.CreditMovementType.TELAFI) is None
-    )
-    assert subscriptions.used_credit_for_reservation(db_session, 1) is None
-    assert subscriptions.get_active_for_user(db_session, 1) == []
-    assert subscriptions.get_makeup_hours(db_session, 1) == 0
-    assert (
-        subscriptions.list_for_report(db_session, subscriptions.SubscriptionReportFilters()) == []
-    )
 
 
 def test_area_types_are_shared_through_the_facilities_service():
