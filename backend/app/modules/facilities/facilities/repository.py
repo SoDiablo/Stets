@@ -78,6 +78,12 @@ def support_areas(session: Session, parent_facility_id: int) -> list[Facility]:
     )
 
 
+def add_closure(session: Session, closure: FacilityClosure) -> FacilityClosure:
+    session.add(closure)
+    session.flush()
+    return closure
+
+
 def active_closure_overlaps(
     session: Session, facility_id: int, starts_at: datetime, ends_at: datetime
 ) -> bool:
