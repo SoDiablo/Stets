@@ -7,4 +7,4 @@ from app.modules.access import repository
 
 def count_inside(session: Session) -> int:
     """Members who are inside now: their last accepted access log is GIRIS (as in entry_rules)."""
-    return repository.count_inside(session)
+    return len(repository.open_entries(session))

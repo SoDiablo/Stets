@@ -28,6 +28,14 @@ class AreaOut(BaseModel):
     exit: PointOut | None
 
 
+class InsideOut(BaseModel):
+    """A member who is inside now."""
+
+    user_id: int
+    facility_name: str
+    entered_at: UtcDateTime
+
+
 class PointCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

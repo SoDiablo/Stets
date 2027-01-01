@@ -111,22 +111,20 @@ def attended(
     )
 
 
-def count_inside(session: Session) -> int:
-    newest = (
-        select(
-            AccessLog.direction,
-            func.row_number()
-            .over(partition_by=AccessLog.member_user_id, order_by=NEWEST_FIRST)
-            .label("position"),
-        )
-        .where(ACCEPTED)
-        .subquery()
+def open_entries(session: Session, before: datetime | None = None) -> list[AccessLog]:
+    """The entry of every member who is inside now, earliest first; `before`: entered before it."""
+    position = (
+        func.row_number()
+        .over(partition_by=AccessLog.member_user_id, order_by=NEWEST_FIRST)
+        .label("position")
     )
-    return (
-        session.scalar(
-            select(func.count()).where(
-                newest.c.position == 1, newest.c.direction == AccessDirection.GIRIS
-            )
-        )
-        or 0
+    newest = select(AccessLog.log_id, position).where(ACCEPTED).subquery()
+    statement = (
+        select(AccessLog)
+        .join(newest, newest.c.log_id == AccessLog.log_id)
+        .where(newest.c.position == 1, AccessLog.direction == AccessDirection.GIRIS)
+        .order_by(AccessLog.created_at, AccessLog.log_id)
     )
+    if before is not None:
+        statement = statement.where(AccessLog.created_at < before)
+    return list(session.scalars(statement))

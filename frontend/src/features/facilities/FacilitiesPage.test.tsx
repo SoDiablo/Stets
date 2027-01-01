@@ -420,7 +420,7 @@ describe('Alan türü, destek alanları ve QR (P3-Hi1, #130)', () => {
     expect(api.calls.filter((call) => call.method === 'POST')).toEqual([])
   })
 
-  it('creates a changing room linked to a sport area with QR/turnike etkin', async () => {
+  it('creates a changing room linked to a sport area, without a QR option', async () => {
     const api = openFacilities('YONETICI', {
       'GET /api/v1/facilities': listWithSportAreas,
       'POST /api/v1/facilities': ({ body }: ApiCall) => ({
@@ -435,18 +435,19 @@ describe('Alan türü, destek alanları ve QR (P3-Hi1, #130)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Yeni Saha' })
     await userEvent.type(within(dialog).getByLabelText('Saha adı'), 'Havuz Soyunma Odası')
     await userEvent.type(within(dialog).getByLabelText('Saha türü'), 'Soyunma Odası')
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'QR/turnike etkin' }))
     await userEvent.selectOptions(within(dialog).getByLabelText('Alan türü'), 'SOYUNMA_ODASI')
     const parent = within(dialog).getByLabelText('Bağlı olduğu spor alanı')
     await waitFor(() => expect(parent).toBeEnabled())
     await userEvent.selectOptions(parent, '5')
-    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'QR/turnike etkin' }))
+    expect(within(dialog).queryByRole('checkbox', { name: /QR/ })).not.toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Sahayı Ekle' }))
 
     expect(await screen.findByText('Saha eklendi: Havuz Soyunma Odası.')).toBeInTheDocument()
     expect(api.calls.find((call) => call.method === 'POST')?.body).toMatchObject({
       area_type: 'SOYUNMA_ODASI',
       parent_facility_id: 5,
-      qr_enabled: true,
+      qr_enabled: false,
     })
   })
 

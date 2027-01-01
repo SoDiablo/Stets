@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import sessionmaker
 
+from app.core.models import AuditLog, RoleName
 from app.core.time import frozen_time, to_iso_utc
 from app.modules.access import entry_rules, jobs, service, stats
 from app.modules.access.models import AccessDirection, AccessMethod, AccessResult
@@ -20,6 +21,7 @@ from tests.factories import (
     make_area_equipment_limit,
     make_equipment,
     make_facility,
+    make_facility_closure,
     make_member,
     make_reservation,
     make_reservation_equipment_request,
@@ -187,6 +189,66 @@ def test_the_subscription_covers_its_area_type_only(scan, subscribe, db_session,
     subscribe(**period, subscription_type="PAKET", package_hours=8)
     assert scan("in", gym, START).reason == entry_rules.NO_SUBSCRIPTION
     assert scan("in", pool, START).reason == entry_rules.NO_SUBSCRIPTION
+
+
+# --- Closed area, exits without a scan --------------------------------------------------------
+
+
+def test_a_closed_area_refuses_entry_but_not_exit(scan, db_session, court, member, booked):
+    make_facility_closure(
+        db_session, court, starts_at=START + 10 * MINUTE, ends_at=START + 20 * MINUTE
+    )
+    assert scan("in", court, START).accepted
+    assert scan("out", court, START + 10 * MINUTE).accepted
+    assert scan("in", court, START + 15 * MINUTE).reason == entry_rules.AREA_CLOSED
+    assert scan("in", court, START + 20 * MINUTE).accepted
+
+
+def exits(session) -> list[tuple]:
+    rows = session.query(AuditLog).filter(AuditLog.action == "ACCESS_ENTRY_CLOSED").all()
+    return [(row.user_id, row.details["reason"]) for row in rows]
+
+
+@pytest.mark.parametrize("role", list(RoleName))
+def test_staff_close_the_open_entry(client_as, db_session, court, member, role):
+    make_access_log(db_session, member, facility_id=court.facility_id)
+    client = client_as(role)
+    url = f"/api/v1/access/members/{member.user_id}/exit"
+
+    first = client.post(url)
+
+    if role not in (RoleName.YONETICI, RoleName.TEKNIK_PERSONEL):
+        assert (first.status_code, stats.count_inside(db_session)) == (403, 1)
+        return
+    assert first.status_code == 204
+    assert exits(db_session) == [(client.user.user_id, "Personel çıkışı")]
+    assert client.get("/api/v1/access/inside").json() == []
+    assert client.post(url).status_code == 409
+    assert client.post(f"/api/v1/access/members/{client.user.user_id}/exit").status_code == 404
+
+
+def test_who_is_inside(teknik_client, db_session, court, member):
+    make_access_log(db_session, member, facility_id=court.facility_id, created_at=START)
+
+    assert teknik_client.get("/api/v1/access/inside").json() == [
+        {"user_id": member.user_id, "facility_name": "Kort 1", "entered_at": "2027-01-05T15:00:00Z"}
+    ]
+
+
+def test_entries_open_at_the_end_of_the_day_are_closed_once(scan, db_session, court, booked):
+    late = make_member(db_session)
+    midnight = datetime(2027, 1, 5, 21)  # 00:00 on 6 January in Istanbul
+    scan("in", court, START)
+    make_access_log(db_session, late, facility_id=court.facility_id, created_at=midnight)
+
+    with frozen_time(midnight - MINUTE):
+        assert jobs.close_open_entries(db_session) == 0
+    with frozen_time(midnight + MINUTE):
+        assert jobs.close_open_entries(db_session) == 1
+        assert jobs.close_open_entries(db_session) == 0
+
+    assert exits(db_session) == [(None, "Otomatik çıkış")]
+    assert stats.count_inside(db_session) == 1  # the one who entered after midnight
 
 
 # --- The job ----------------------------------------------------------------------------------

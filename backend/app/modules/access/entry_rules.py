@@ -21,6 +21,7 @@ from app.modules.subscriptions import service as subscriptions
 
 EARLY_ENTRY = timedelta(minutes=30)
 
+AREA_CLOSED = "Bu alan şu an kapalı, giriş yapılamaz."
 NOT_INSIDE = "İçeride görünmüyorsunuz. Çıkış için önce giriş yapmış olmalısınız."
 NO_RESERVATION = "Bu alanda şu an için geçerli bir randevunuz yok."
 NO_SUBSCRIPTION = "Bu alan için geçerli bir sınırsız aboneliğiniz yok."
@@ -37,18 +38,21 @@ class AccessDecision:
 
 def entry_decision(session: Session, member_user_id: int, facility_id: int) -> AccessDecision:
     """May the member enter this area now (30-min early entry, anti-passback, valid booking)?"""
-    inside = _inside_log(session, member_user_id)
+    inside = inside_log(session, member_user_id)
     if inside is not None:
         area = facilities.get_facility(session, inside.facility_id).name
         return AccessDecision(False, f"Zaten içeride görünüyorsunuz: {area}. Önce çıkış yapın.")
+    now = utc_now()
+    if facilities.is_closed(session, facility_id, now, now + timedelta(seconds=1)):
+        return AccessDecision(False, AREA_CLOSED)
     if is_open_access(facilities.get_facility(session, facility_id)):
         return _by_subscription(session, member_user_id, facility_id)
     return _by_reservation(session, member_user_id, facility_id)
 
 
 def exit_decision(session: Session, member_user_id: int, facility_id: int) -> AccessDecision:
-    """May the member leave this area now (only someone who is inside)?"""
-    inside = _inside_log(session, member_user_id)
+    """May the member leave this area now (only someone who is inside)? Also from a closed area."""
+    inside = inside_log(session, member_user_id)
     if inside is None:
         return AccessDecision(False, NOT_INSIDE)
     if inside.facility_id != facility_id:
@@ -65,7 +69,8 @@ def is_open_access(area) -> bool:
     )
 
 
-def _inside_log(session: Session, member_user_id: int) -> AccessLog | None:
+def inside_log(session: Session, member_user_id: int) -> AccessLog | None:
+    """The entry that is still open. Lock the member first."""
     last = repository.last_accepted_for_update(session, member_user_id)
     return last if last is not None and last.direction == AccessDirection.GIRIS else None
 

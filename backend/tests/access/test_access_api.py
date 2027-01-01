@@ -84,6 +84,7 @@ def staff_calls(facility_id: int, user_id: int) -> list[tuple[str, str, dict | N
         ("GET", f"{area}/points/pdf", None),
         ("POST", f"{URL}/reader/scan", scan),
         ("GET", f"{URL}/members/{user_id}/reservations", None),
+        ("GET", f"{URL}/inside", None),
         (
             "POST",
             f"{URL}/passes",
@@ -398,6 +399,18 @@ def test_refused_passes(teknik_client, db_session, court, member, overrides, rea
     assert logs(db_session)[0].refusal_reason == reason
 
 
+def test_an_expired_pass_blocks_the_entry_but_not_the_exit(
+    teknik_client, db_session, court, member
+):
+    now = utc_now().replace(microsecond=0)
+    make_access_pass(
+        db_session, member, code="E-1", valid_from=now - timedelta(hours=3), valid_until=now
+    )
+
+    assert read(teknik_client, court, "E-1")["reason"] == service.STAFF_QR_EXPIRED
+    assert read(teknik_client, court, "E-1", "CIKIS")["accepted"] is True
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
@@ -479,9 +492,8 @@ def test_pass_for_a_reservation(teknik_client, db_session, court, member, booked
     assert read(teknik_client, court, row.code)["accepted"] is True
 
     booked.status = reservations.ReservationStatus.IPTAL
-    assert read(teknik_client, court, row.code, "CIKIS")["reason"] == (
-        service.STAFF_QR_OTHER_RESERVATION
-    )
+    assert read(teknik_client, court, row.code)["reason"] == service.STAFF_QR_OTHER_RESERVATION
+    assert read(teknik_client, court, row.code, "CIKIS")["accepted"] is True  # never kept inside
 
 
 def test_a_reservation_of_another_member_is_not_accepted(teknik_client, db_session, booked):
