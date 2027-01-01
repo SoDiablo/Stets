@@ -9,6 +9,7 @@ another request committed while this one waited; a locking read always sees the 
 rows. The credit functions use it after taking the member lock.
 """
 
+from datetime import date
 from typing import Any
 
 from sqlalchemy import Row, Select, or_, select
@@ -20,6 +21,7 @@ from app.modules.subscriptions.models import (
     CreditMovement,
     CreditMovementType,
     CreditPool,
+    PaymentStatus,
     Subscription,
     SubscriptionStatus,
     SubscriptionType,
@@ -170,6 +172,48 @@ def package_balances(
     for subscription_id, hours in session.execute(_maybe_locked(statement, locking)):
         balances[subscription_id] += hours
     return balances
+
+
+def usage_by_reservation(
+    session: Session, reservation_id: int, *, locking: bool = False
+) -> list[CreditMovement]:
+    """KULLANIM and IADE movements linked to one reservation (any member), oldest first."""
+    statement = (
+        select(CreditMovement)
+        .where(
+            CreditMovement.reservation_id == reservation_id,
+            CreditMovement.movement_type.in_(
+                [CreditMovementType.KULLANIM, CreditMovementType.IADE]
+            ),
+        )
+        .order_by(CreditMovement.movement_id)
+    )
+    return list(session.scalars(_maybe_locked(statement, locking)))
+
+
+def report_rows(
+    session: Session,
+    *,
+    subscription_type: SubscriptionType | None,
+    payment_status: PaymentStatus | None,
+    ends_from: date | None,
+    ends_to: date | None,
+) -> list[Row[Any]]:
+    """Subscriptions with the member's name for the Abonelikler report, earliest ends_on first,
+    then the lowest id. The date state is filtered by the service (it depends on today)."""
+    statement = select(Subscription, Member.full_name).join(
+        Member, Member.user_id == Subscription.member_user_id
+    )
+    if subscription_type is not None:
+        statement = statement.where(Subscription.subscription_type == subscription_type)
+    if payment_status is not None:
+        statement = statement.where(Subscription.payment_status == payment_status)
+    if ends_from is not None:
+        statement = statement.where(Subscription.ends_on >= ends_from)
+    if ends_to is not None:
+        statement = statement.where(Subscription.ends_on <= ends_to)
+    statement = statement.order_by(Subscription.ends_on, Subscription.subscription_id)
+    return list(session.execute(statement).all())
 
 
 def reservation_usage(

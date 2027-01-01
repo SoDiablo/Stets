@@ -4,7 +4,7 @@ Callers: reservations (P3-H1 consume, P3-H2 IADE on free cancellation) and postp
 (P3-Hi3, TELAFI). Both functions run in the caller's transaction and never commit.
 """
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -21,7 +21,13 @@ from app.modules.subscriptions.models import (
     SubscriptionStatus,
     SubscriptionType,
 )
-from tests.factories import make_credit_movement, make_member, make_reservation, make_subscription
+from tests.factories import (
+    make_credit_movement,
+    make_facility,
+    make_member,
+    make_reservation,
+    make_subscription,
+)
 
 KULLANIM = CreditMovementType.KULLANIM
 IADE = CreditMovementType.IADE
@@ -192,14 +198,14 @@ def test_another_members_hours_are_never_used(db_session: Session):
     assert service.get_makeup_hours(db_session, other.user_id) == 2
 
 
-# --- PROVISIONAL behaviour (open questions on #125; these tests pin it, they do not decide it) ----
+# --- Approved rules (#125): which subscription pays ---------------------------------------------
 
 DAY = timedelta(days=1)
 TODAY = date(2027, 3, 10)
 NOON_TODAY = datetime(2027, 3, 10, 9, 0, tzinfo=UTC)  # 12:00 in Istanbul
 
 
-def test_provisional_with_two_packages_the_one_ending_first_pays(db_session: Session):
+def test_b_with_two_packages_the_one_ending_first_pays(db_session: Session):
     member = make_member(db_session)
     today = today_local()
     later = package(db_session, member, 3, ends_on=today + timedelta(days=60))
@@ -212,8 +218,8 @@ def test_provisional_with_two_packages_the_one_ending_first_pays(db_session: Ses
     assert sooner.subscription_id != later.subscription_id
 
 
-def test_provisional_package_hours_can_be_used_in_the_grace_period(db_session: Session):
-    """PACKAGE_USABLE_IN_GRACE (not decided): ended 2 days ago, 5 grace days -> still pays."""
+def test_a_package_hours_can_be_used_in_the_grace_period(db_session: Session):
+    """(a) Ended 2 days ago, 5 grace days: the package still pays."""
     member = make_member(db_session)
     grace = package(db_session, member, 2, starts_on=date(2027, 2, 1), ends_on=TODAY - DAY * 2)
     reservation = make_reservation(db_session, member=member)
@@ -290,16 +296,125 @@ def test_a_future_package_does_not_pay_while_a_current_one_is_empty(db_session: 
     assert [row[3] for row in used] == [current.subscription_id]
 
 
-def test_provisional_unlimited_with_an_empty_package_is_refused(db_session: Session):
-    """The contract's 'without a package' read literally: an AKTIF empty package means False,
-    even next to an unlimited subscription."""
+def test_c_an_empty_package_next_to_unlimited_does_not_refuse(db_session: Session):
+    """(c) A usable SINIRSIZ books without credit, even next to an empty package."""
     member = make_member(db_session)
-    make_subscription(db_session, member)  # SINIRSIZ
+    make_subscription(db_session, member)  # SINIRSIZ, current
+    package(db_session, member, 1)
+    first, second = (make_reservation(db_session, member=member) for _ in range(2))
+
+    assert service.consume_credit(db_session, member.user_id, first.reservation_id) is True
+    assert service.consume_credit(db_session, member.user_id, second.reservation_id) is True
+
+    assert [row for row in movements_of(db_session, member) if row[1] == KULLANIM] == []
+
+
+def test_c_an_empty_package_alone_refuses(db_session: Session):
+    member = make_member(db_session)
     package(db_session, member, 1)
     first, second = (make_reservation(db_session, member=member) for _ in range(2))
     assert service.consume_credit(db_session, member.user_id, first.reservation_id) is True
 
     assert service.consume_credit(db_session, member.user_id, second.reservation_id) is False
+
+
+def test_unlimited_uses_no_make_up_hour_either(db_session: Session):
+    member = make_member(db_session)
+    make_subscription(db_session, member)  # SINIRSIZ
+    package(db_session, member, 3)
+    makeup(db_session, member, 2)
+    reservation = make_reservation(db_session, member=member)
+
+    assert service.consume_credit(db_session, member.user_id, reservation.reservation_id) is True
+
+    assert [row for row in movements_of(db_session, member) if row[1] == KULLANIM] == []
+    assert service.get_makeup_hours(db_session, member.user_id) == 2
+
+
+def test_an_unlimited_that_has_not_started_does_not_replace_the_package(db_session: Session):
+    member = make_member(db_session)
+    make_subscription(db_session, member, starts_on=TODAY + DAY, ends_on=TODAY + DAY * 30)
+    package(db_session, member, 2, starts_on=date(2027, 3, 1), ends_on=TODAY + DAY * 20)
+    reservation = make_reservation(db_session, member=member)
+
+    with frozen_time(NOON_TODAY):
+        assert service.consume_credit(db_session, member.user_id, reservation.reservation_id)
+
+    assert movements_of(db_session, member)[-1][:2] == (CreditPool.PAKET, KULLANIM)
+
+
+def test_fixed_hour_alone_books_other_hours_without_credit(db_session: Session):
+    member = make_member(db_session)
+    make_subscription(
+        db_session,
+        member,
+        subscription_type=SubscriptionType.SABIT_SAAT,
+        facility_id=make_facility(db_session).facility_id,
+        fixed_weekday=1,
+        fixed_start_time=time(21, 0),
+    )
+    makeup(db_session, member, 1)
+    reservation = make_reservation(db_session, member=member)
+
+    assert service.consume_credit(db_session, member.user_id, reservation.reservation_id) is True
+
+    assert [row for row in movements_of(db_session, member) if row[1] == KULLANIM] == []
+
+
+def test_no_subscription_uses_no_make_up_hour(db_session: Session):
+    member = make_member(db_session)
+    makeup(db_session, member, 1)
+    reservation = make_reservation(db_session, member=member)
+
+    assert service.consume_credit(db_session, member.user_id, reservation.reservation_id) is True
+
+    assert service.get_makeup_hours(db_session, member.user_id) == 1
+
+
+# --- used_credit_for_reservation (reservations.cancel, P3-H2) ------------------------------------
+
+
+def test_used_credit_tells_the_pool_the_reservation_holds(db_session: Session):
+    member = make_member(db_session)
+    package(db_session, member, 2)
+    makeup(db_session, member, 1)
+    by_makeup, by_package, unpaid = (make_reservation(db_session, member=member) for _ in range(3))
+    service.consume_credit(db_session, member.user_id, by_makeup.reservation_id)
+    service.consume_credit(db_session, member.user_id, by_package.reservation_id)
+
+    assert service.used_credit_for_reservation(db_session, by_makeup.reservation_id) == TELAFI
+    assert (
+        service.used_credit_for_reservation(db_session, by_package.reservation_id)
+        == CreditMovementType.PAKET
+    )
+    assert service.used_credit_for_reservation(db_session, unpaid.reservation_id) is None
+
+
+def test_a_refunded_reservation_holds_no_hour(db_session: Session):
+    member = make_member(db_session)
+    package(db_session, member, 2)
+    reservation = make_reservation(db_session, member=member)
+    service.consume_credit(db_session, member.user_id, reservation.reservation_id)
+    service.grant_credit(
+        db_session, member.user_id, IADE, reservation_id=reservation.reservation_id
+    )
+
+    assert service.used_credit_for_reservation(db_session, reservation.reservation_id) is None
+
+
+def test_a_make_up_right_for_a_reservation_is_not_read_as_a_refund(db_session: Session):
+    member = make_member(db_session)
+    package(db_session, member, 2)
+    reservation = make_reservation(db_session, member=member)
+    service.consume_credit(db_session, member.user_id, reservation.reservation_id)
+    service.grant_credit(
+        db_session, member.user_id, TELAFI, reservation_id=reservation.reservation_id
+    )
+
+    assert (
+        service.used_credit_for_reservation(db_session, reservation.reservation_id)
+        == CreditMovementType.PAKET
+    )
 
 
 # --- grant_credit: IADE ---------------------------------------------------------------------------

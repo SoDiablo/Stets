@@ -1,11 +1,8 @@
 """[P3-L1] #125 — staff API: GET /subscriptions, GET /subscriptions/{id}, POST /subscriptions.
 
-The router is not registered in app/main.py yet (shared file, waits for Kusai): it lives in
-subscriptions/pending_router.py. These tests mount it on the app for each test and restore the
-app's routes afterwards, so the rest of the suite sees the app unchanged.
+The router is registered in app/main.py (MODULE_ROUTERS).
 """
 
-from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -15,7 +12,6 @@ from sqlalchemy.orm import Session
 from app.core.audit import AuditAction
 from app.core.models import AuditLog, RoleName
 from app.core.time import frozen_time
-from app.main import API_PREFIX, app
 from app.modules.subscriptions import service
 from app.modules.subscriptions.models import (
     CreditMovement,
@@ -25,23 +21,10 @@ from app.modules.subscriptions.models import (
     SubscriptionStatus,
     SubscriptionType,
 )
-from app.modules.subscriptions.pending_router import router
 from app.modules.subscriptions.schemas import SubscriptionCreate
 from tests.factories import make_credit_movement, make_member, make_subscription, make_user
 
 URL = "/api/v1/subscriptions"
-
-
-@pytest.fixture(autouse=True)
-def mounted_router() -> Iterator[None]:
-    routes = list(app.router.routes)
-    app.include_router(router, prefix=API_PREFIX)
-    app.openapi_schema = None
-    try:
-        yield
-    finally:
-        app.router.routes[:] = routes
-        app.openapi_schema = None
 
 
 def body(member_user_id: int, subscription_type: str = "SINIRSIZ", **extra) -> dict:
@@ -215,11 +198,6 @@ def test_a_failure_after_the_insert_leaves_nothing_behind(db_session, monkeypatc
     assert (count(db_session, Subscription), count(db_session, CreditMovement)) == before
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BLOCKED: AuditAction.SUBSCRIPTION_CREATED is missing in core/audit.py (Kusai). "
-    "When it is added this test passes (XPASS fails the run): then remove this mark.",
-)
 def test_creating_a_subscription_writes_an_audit_entry(yonetici_client, db_session):
     member = make_member(db_session)
 

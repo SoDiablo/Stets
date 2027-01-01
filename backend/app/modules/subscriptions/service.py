@@ -47,53 +47,34 @@ NOT_A_MEMBER = "Abonelik yalnızca üye hesabına tanımlanır."
 MEMBER_INACTIVE = "Pasif üye hesabına abonelik tanımlanamaz."
 
 
-# --- Member lock (pending Kusai's confirmation) ---------------------------------------------------
+# --- Member lock ------------------------------------------------------------------------------
 
 
 def _lock_member_credit(session: Session, member_user_id: int) -> None:
     """Serialize every credit change of one member: lock the member's `users` row until the
-    caller's transaction ends (SELECT ... FOR UPDATE).
+    caller's transaction ends (SELECT ... FOR UPDATE OF users).
 
     The TELAFI pool has no row of its own to lock, so the member row is the one place both pools
-    meet. The access module locks the same row for its per-member entry decision. This mechanism
-    waits for Kusai's confirmation; if another one is chosen, only this function changes.
-    Lock order for callers: their own rows (e.g. the reservation) first, then this.
+    meet. Bookings and cancellations (reservations) lock the same row first, so the order is
+    always: member row, then this module's rows.
     """
     repository.get_user(session, member_user_id, for_update=True)
 
 
-# --- Pending business decisions (isolated on purpose, see the #125 report) ------------------------
-
-
-# PROVISIONAL: the approved scope gives the grace period (KAPSAM decision 7) but does not say
-# whether package hours may still be used in it. Until it is decided they may (Kusai's contract
-# counts the grace period as AKTIF). Changing this flag is the whole change.
-PACKAGE_USABLE_IN_GRACE = True
+# --- Which subscription pays (approved rules, #125) --------------------------------------------
 
 
 def _period(subscription: Subscription, day: date) -> SubscriptionPeriod:
     return period_on(subscription.starts_on, subscription.ends_on, subscription.grace_days, day)
 
 
-def _open_packages(packages: list[Subscription], day: date) -> list[Subscription]:
-    """AKTIF packages that are not past their grace period. A package past it closes (decision 7)
-    even if the daily closing job (P3-L3) has not set KAPANDI yet, so it counts as closed."""
-    return [item for item in packages if _period(item, day) != SubscriptionPeriod.BITTI]
-
-
-def _usable_packages(packages: list[Subscription], day: date) -> list[Subscription]:
-    """Packages whose hours can be used on `day`: valid (started, not ended), and in the grace
-    period only while PACKAGE_USABLE_IN_GRACE. A package that has not started is not usable yet."""
-    usable = {SubscriptionPeriod.GECERLI}
-    if PACKAGE_USABLE_IN_GRACE:
-        usable.add(SubscriptionPeriod.EK_SURE)
-    return [item for item in packages if _period(item, day) in usable]
+# Usable today: started and not past the grace period. Package hours may be used in the 5-day
+# grace period (approved on #125).
+_USABLE = frozenset({SubscriptionPeriod.GECERLI, SubscriptionPeriod.EK_SURE})
 
 
 def _choose_package(candidates: list[Subscription]) -> Subscription:
-    """PROVISIONAL - which package pays when the member holds more than one with hours left is
-    not decided yet (open question on #125). Until then the one that ends first (then the oldest)
-    pays, so the result is deterministic."""
+    """When several packages can pay, the one that ends first pays (then the oldest)."""
     return min(candidates, key=lambda item: (item.ends_on, item.subscription_id))
 
 
@@ -101,28 +82,43 @@ def _choose_package(candidates: list[Subscription]) -> Subscription:
 
 
 def consume_credit(session: Session, member_user_id: int, reservation_id: int) -> bool:
-    """Use 1 hour for a reservation: make-up (TELAFI) hours first, then the active package.
+    """Use 1 hour for a reservation, following the approved rules (#125):
 
-    Returns False when the member has no credit left (the reservation must be refused). Members
-    without a package (unlimited, fixed-hour) need no credit and get True.
+    - A usable SINIRSIZ subscription (started, not past its grace period) books without credit:
+      True, nothing used, even next to an empty or closed package.
+    - No open package (no subscription at all, only SABIT_SAAT, or only closed / lapsed
+      packages): True, nothing used. SABIT_SAAT does not pay for other bookings.
+    - Otherwise the member books with a package: TELAFI (make-up) hours first, then the usable
+      package that ends first; package hours may be used in the grace period.
+    - False (the reservation must be refused) only when the member's paying subscriptions are
+      packages and none of them can give an hour now (empty, or not started yet).
 
-    Runs in the caller's transaction and never commits. Calling it again for a reservation that
-    has already paid and was not refunded changes nothing and returns True.
-
-    The caller passes the reservation's own member: this module may not read the reservations
-    table (test_import_graph.py), so it cannot check that the reservation belongs to that member.
-
-    Dates are checked against today (Europe/Istanbul), the day the hour is used: a package past
-    its grace period counts as closed; a package that has not started, or is empty, cannot pay,
-    so a member whose open packages cannot pay gets False. Still provisional: the grace period
-    (PACKAGE_USABLE_IN_GRACE), which package pays (_choose_package), and that an open package
-    that cannot pay means False even next to another subscription type (open questions on #125).
+    Every used hour is one KULLANIM movement (-1) linked to the reservation, in the pool it came
+    from (TELAFI or PAKET). Runs in the caller's transaction and never commits. Calling it again
+    for a reservation that has already paid and was not refunded changes nothing and returns
+    True. The caller passes the reservation's own member: this module may not read the
+    reservations table (test_import_graph.py), so it cannot check that itself.
     """
     _lock_member_credit(session, member_user_id)
     already_used = repository.reservation_usage(
         session, member_user_id, reservation_id, locking=True
     )
     if sum(movement.hours for movement in already_used) < 0:
+        return True
+
+    today = today_local()
+    held = [
+        item
+        for item in repository.active_subscriptions(session, member_user_id, locking=True)
+        if _period(item, today) != SubscriptionPeriod.BITTI
+    ]
+    if any(
+        item.subscription_type == SubscriptionType.SINIRSIZ and _period(item, today) in _USABLE
+        for item in held
+    ):
+        return True
+    packages = [item for item in held if item.subscription_type == SubscriptionType.PAKET]
+    if not packages:
         return True
 
     if repository.makeup_balance(session, member_user_id, locking=True) > 0:
@@ -136,17 +132,11 @@ def consume_credit(session: Session, member_user_id: int, reservation_id: int) -
         )
         return True
 
-    today = today_local()
-    open_packages = _open_packages(
-        repository.active_packages(session, member_user_id, locking=True), today
-    )
-    if not open_packages:
-        return True
-    packages = _usable_packages(open_packages, today)
+    usable = [item for item in packages if _period(item, today) in _USABLE]
     balances = repository.package_balances(
-        session, [item.subscription_id for item in packages], locking=True
+        session, [item.subscription_id for item in usable], locking=True
     )
-    candidates = [item for item in packages if balances[item.subscription_id] > 0]
+    candidates = [item for item in usable if balances[item.subscription_id] > 0]
     if not candidates:
         return False
     package = _choose_package(candidates)
@@ -165,9 +155,18 @@ def consume_credit(session: Session, member_user_id: int, reservation_id: int) -
 def used_credit_for_reservation(session: Session, reservation_id: int) -> CreditMovementType | None:
     """Which hour this reservation used and still holds: TELAFI or PAKET; None if none.
 
-    `reservations.cancel` gives back exactly that hour (P3-H2).
+    `reservations.cancel` gives back exactly that hour (P3-H2). None when it used no hour or
+    the hour was already given back (IADE). Only KULLANIM and IADE movements count: a TELAFI
+    right granted for the same reservation (postponement) is a new right, not a refund.
+    A locking read, so the caller (which holds the member lock) sees the latest movements.
     """
-    # STUB: P3-L1 (#125)
+    held: dict[CreditPool, int] = {}
+    for movement in repository.usage_by_reservation(session, reservation_id, locking=True):
+        held[movement.pool] = held.get(movement.pool, 0) - movement.hours
+    if held.get(CreditPool.TELAFI, 0) > 0:
+        return CreditMovementType.TELAFI
+    if held.get(CreditPool.PAKET, 0) > 0:
+        return CreditMovementType.PAKET
     return None
 
 
@@ -313,21 +312,11 @@ def add_subscription(session: Session, actor: User, data: SubscriptionCreate) ->
 
 
 def _audit_created(session: Session, actor: User, subscription: Subscription) -> None:
-    """Audit entry for a new subscription (critical operation, #125 general rules).
-
-    BLOCKED on Kusai (core/audit.py is shared): `audit.log` accepts only `AuditAction` members and
-    SUBSCRIPTION_CREATED does not exist yet, so nothing is written today. As soon as the member is
-    added, the entry is written here in the same transaction; the strict-xfail test
-    `test_creating_a_subscription_writes_an_audit_entry` then fails as "XPASS" so this guard is
-    removed on purpose, not forgotten.
-    """
-    action = getattr(AuditAction, "SUBSCRIPTION_CREATED", None)
-    if action is None:
-        return
+    """Audit entry for a new subscription (critical operation, #125 general rules)."""
     audit.log(
         session,
         actor.user_id,
-        action,
+        AuditAction.SUBSCRIPTION_CREATED,
         "subscription",
         subscription.subscription_id,
         details={
@@ -336,6 +325,9 @@ def _audit_created(session: Session, actor: User, subscription: Subscription) ->
             "starts_on": subscription.starts_on,
             "ends_on": subscription.ends_on,
             "package_hours": subscription.package_hours,
+            "facility_id": subscription.facility_id,
+            "fixed_weekday": subscription.fixed_weekday,
+            "fixed_start_time": subscription.fixed_start_time,
         },
     )
 
@@ -554,8 +546,50 @@ def list_for_report(
     No paging: the report pages the rows itself. Filters are combined with AND; `ends_from` and
     `ends_to` are both included and compare `ends_on` itself, without the grace days.
     """
-    # STUB: P3-L1 (#125)
-    return []
+    rows = repository.report_rows(
+        session,
+        subscription_type=filters.subscription_type,
+        payment_status=filters.payment_status,
+        ends_from=filters.ends_from,
+        ends_to=filters.ends_to,
+    )
+    today = today_local()
+    result = [(item, member_name, _report_state(item, today)) for item, member_name in rows]
+    if filters.state is not None:
+        result = [entry for entry in result if entry[2] == filters.state]
+    balances = repository.package_balances(
+        session,
+        [
+            item.subscription_id
+            for item, _, _ in result
+            if item.subscription_type == SubscriptionType.PAKET
+        ],
+    )
+    return [
+        SubscriptionReportRow(
+            subscription_id=item.subscription_id,
+            member_name=member_name,
+            subscription_type=item.subscription_type,
+            facility_id=item.facility_id,
+            starts_on=item.starts_on,
+            ends_on=item.ends_on,
+            remaining_hours=balances.get(item.subscription_id),
+            state=state,
+            payment_status=item.payment_status,
+        )
+        for item, member_name, state in result
+    ]
+
+
+def _report_state(item: Subscription, today: date) -> SubscriptionState:
+    if item.status == SubscriptionStatus.KAPANDI:
+        return SubscriptionState.KAPANDI
+    period = _period(item, today)
+    if period == SubscriptionPeriod.EK_SURE:
+        return SubscriptionState.EK_SURE
+    if period == SubscriptionPeriod.BITTI:
+        return SubscriptionState.KAPANDI
+    return SubscriptionState.AKTIF
 
 
 def get_payment_status(session: Session, subscription_id: int) -> PaymentStatus:

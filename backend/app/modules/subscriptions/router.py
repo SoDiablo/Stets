@@ -3,12 +3,6 @@
 Yönetici and Teknik Personel only (#125: "Aboneliği Yönetici veya Teknik Personel üyenin hesabına
 tanımlar"); Depo Sorumlusu and Üye get 403. No DELETE (team policy). The member's own view is
 GET /me/subscriptions (member_panel, P3-K2).
-
-NOT MOUNTED YET. This file becomes `router.py` when it is registered: app/main.py
-(MODULE_ROUTERS) and tests/core/test_module_registration.py (EXPECTED_ROUTER_MODULES) are
-shared files and wait for Kusai's approval. Under the name `router.py` the registration test
-would fail until then, because it finds every router.py on disk. Rename and register in the
-same change.
 """
 
 from fastapi import APIRouter, Depends, Query, status

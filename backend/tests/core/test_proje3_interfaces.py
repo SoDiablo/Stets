@@ -23,7 +23,6 @@ EXPECTED_STUBS = {
     # Dashboard counts (P3-K5)
     ("modules/subscriptions/stats.py", "P3-L2 (#126)"),
     # Services
-    ("modules/subscriptions/service.py", "P3-L1 (#125)"),
     ("modules/subscriptions/service.py", "P3-L2 (#126)"),
 }
 
@@ -41,10 +40,6 @@ def test_every_stub_marker_is_listed():
 
 
 def test_stubs_allow_by_default(db_session: Session):
-    assert subscriptions.used_credit_for_reservation(db_session, 1) is None
-    assert (
-        subscriptions.list_for_report(db_session, subscriptions.SubscriptionReportFilters()) == []
-    )
     assert (
         subscriptions.get_payment_status(db_session, 1)
         is subscriptions.PaymentStatus.ODEME_BEKLENIYOR

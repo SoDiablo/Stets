@@ -60,6 +60,7 @@ export const ACTION_LABELS: Record<string, string> = {
   ACCESS_PASS_CREATED: "Erişim QR'ı oluşturuldu",
   ACCESS_PASS_USED: "Erişim QR'ı kullanıldı",
   ACCESS_ENTRY_CLOSED: 'Çıkış okutulmadan yapıldı',
+  SUBSCRIPTION_CREATED: 'Abonelik tanımlandı',
 }
 
 export function actionLabel(action: string): string {
@@ -100,6 +101,7 @@ const ENTITY_NOUN: Record<string, string> = {
   reservation: 'Randevu',
   equipment_request: 'Ekipman talebi',
   area_equipment_limit: 'Azami ekipman adedi',
+  subscription: 'Abonelik',
 }
 
 /** Page of a record, where the app has one. */
