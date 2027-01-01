@@ -346,15 +346,25 @@ def change_status(
         raise ValidationFailedError({"status": SAME_STATUS})
     if data.status == FacilityStatus.ACIK:
         _check_reopening(session, facility)
+    set_status(session, actor, facility, data.status, data.reason)
+    session.commit()
+    return facility
 
-    facility.status = data.status
+
+def set_status(
+    session: Session, actor: User, facility: Facility, new_status: FacilityStatus, reason: str
+) -> None:
+    """Change the status with one history row (D-05) and one audit row, in the caller's
+    transaction (no commit). Used by `change_status` and by a major changing-room fault (P3-Hi4)."""
+    old_status = facility.status
+    facility.status = new_status
     repository.add_status_history(
         session,
         FacilityStatusHistory(
             facility_id=facility.facility_id,
             old_status=old_status,
-            new_status=data.status,
-            reason=data.reason,
+            new_status=new_status,
+            reason=reason,
             changed_by=actor.user_id,
             changed_at=utc_now(),
         ),
@@ -365,10 +375,21 @@ def change_status(
         AuditAction.FACILITY_STATUS_CHANGED,
         ENTITY,
         facility.facility_id,
-        {"old": old_status, "new": data.status, "reason": data.reason},
+        {"old": old_status, "new": new_status, "reason": reason},
     )
-    session.commit()
-    return facility
+
+
+def alternative_changing_rooms(session: Session, room: Facility) -> list[Facility]:
+    """P3-Hi4 (#133): other open (Kullanıma Açık) changing rooms of the same sport area, by name."""
+    if room.parent_facility_id is None:
+        return []
+    return [
+        other
+        for other in repository.support_areas(session, room.parent_facility_id)
+        if other.facility_id != room.facility_id
+        and other.area_type == AreaType.SOYUNMA_ODASI
+        and other.status == FacilityStatus.ACIK
+    ]
 
 
 # --- Proje 3 interfaces (P3-F0) --------------------------------------------------------------

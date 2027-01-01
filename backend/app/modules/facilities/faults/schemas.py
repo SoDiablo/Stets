@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.core.time import UtcDateTime
-from app.modules.facilities.faults.models import FaultSeverity, FaultStatus
+from app.modules.facilities.faults.models import FaultSeverity, FaultStatus, RoomFaultDegree
 
 
 def _required_text(value: str) -> str:
@@ -45,6 +45,8 @@ class FaultCreate(BaseModel):
     description: Description
     severity: FaultSeverity
     affected_qty: int | None = Field(None, gt=0)
+    # P3-Hi4 (#133): required for a changing-room fault, not allowed for anything else.
+    room_fault_degree: RoomFaultDegree | None = None
 
 
 class FaultTransition(BaseModel):
@@ -84,6 +86,7 @@ class FaultOut(BaseModel):
     description: str
     severity: FaultSeverity
     affected_qty: int | None
+    room_fault_degree: RoomFaultDegree | None = None
     status: FaultStatus
     reported_by: int
     reported_by_name: str
