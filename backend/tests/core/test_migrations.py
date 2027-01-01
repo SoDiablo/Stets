@@ -42,7 +42,7 @@ EXPECTED_TABLES = {
     "notifications",
 }
 EXPECTED_ROLES = {"YONETICI", "DEPO_SORUMLUSU", "TEKNIK_PERSONEL", "UYE"}
-HEAD = "0004"
+HEAD = "0005"
 
 
 def table_names(connection: Connection) -> set[str]:
@@ -118,6 +118,8 @@ def test_0004_downgrade_refuses_to_run_while_members_exist(migrated_engine: Engi
         connection.execute(
             text("INSERT INTO persons (full_name, person_type) VALUES ('Üye M4', 'UYE')")
         )
+        # Later migrations first (their DDL cannot be rolled back with the refused step).
+        command.downgrade(alembic_config(connection), "0004")
     try:
         with (
             pytest.raises(RuntimeError, match="member accounts or persons exist"),
@@ -128,6 +130,90 @@ def test_0004_downgrade_refuses_to_run_while_members_exist(migrated_engine: Engi
     finally:
         with migrated_engine.begin() as connection:
             connection.execute(text("DELETE FROM persons WHERE full_name = 'Üye M4'"))
+            command.upgrade(alembic_config(connection), "head")
+
+
+OLD_MAINTENANCE_TYPES = ("BICME", "HAVALANDIRMA", "GUBRELEME", "SULAMA", "CIM_EKIMI", "ILACLAMA")
+NEW_MAINTENANCE_TYPES = (
+    "ZEMIN_TEMIZLIGI",
+    "CIZGI_ZEMIN_BOYAMA",
+    "FILE_KONTROLU",
+    "POTA_KONTROLU",
+    "SU_ANALIZI",
+    "FILTRE_TEMIZLIGI",
+    "HIJYEN_DEZENFEKSIYON",
+    "CIHAZ_BAKIMI",
+    "TESISAT_KONTROLU",
+)
+ADD_PLAN = text(
+    "INSERT INTO maintenance_plans (facility_id, maintenance_type, period_days, next_date) "
+    "SELECT facility_id, :kind, 30, '2027-02-01' FROM facilities WHERE name = 'M5'"
+)
+PLAN_TYPES = text(
+    "SELECT maintenance_type FROM maintenance_plans JOIN facilities USING (facility_id) "
+    "WHERE name = 'M5' ORDER BY plan_id"
+)
+
+
+def _remove_m5(engine: Engine) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "DELETE FROM maintenance_plans WHERE facility_id IN "
+                "(SELECT facility_id FROM facilities WHERE name = 'M5')"
+            )
+        )
+        connection.execute(text("DELETE FROM facilities WHERE name = 'M5'"))
+
+
+def test_0005_down_and_up_keeps_existing_plans_and_stores_every_new_type(
+    migrated_engine: Engine,
+):
+    """P3-Hi2 (#131): the six old values and their plans survive; all nine new values fit."""
+    try:
+        with migrated_engine.begin() as connection:
+            connection.execute(
+                text("INSERT INTO facilities (name, facility_type) VALUES ('M5', 'Saha')")
+            )
+            for kind in OLD_MAINTENANCE_TYPES:
+                connection.execute(ADD_PLAN, {"kind": kind})
+            command.downgrade(alembic_config(connection), "0004")
+        with migrated_engine.connect() as connection:
+            after_downgrade = list(connection.execute(PLAN_TYPES).scalars())
+        with migrated_engine.begin() as connection:
+            command.upgrade(alembic_config(connection), "head")
+            for kind in NEW_MAINTENANCE_TYPES:
+                connection.execute(ADD_PLAN, {"kind": kind})
+        with migrated_engine.connect() as connection:
+            after_upgrade = list(connection.execute(PLAN_TYPES).scalars())
+    finally:
+        _remove_m5(migrated_engine)
+
+    assert after_downgrade == list(OLD_MAINTENANCE_TYPES)
+    assert after_upgrade == [*OLD_MAINTENANCE_TYPES, *NEW_MAINTENANCE_TYPES]
+
+
+def test_0005_downgrade_refuses_while_a_plan_uses_a_new_type(migrated_engine: Engine):
+    """Checked before any DDL: the plan and its value stay, the version stays 0005."""
+    try:
+        with migrated_engine.begin() as connection:
+            connection.execute(
+                text("INSERT INTO facilities (name, facility_type) VALUES ('M5', 'Havuz')")
+            )
+            connection.execute(ADD_PLAN, {"kind": "SU_ANALIZI"})
+        with (
+            pytest.raises(RuntimeError, match="use the new maintenance types"),
+            migrated_engine.begin() as connection,
+        ):
+            command.downgrade(alembic_config(connection), "0004")
+        with migrated_engine.connect() as connection:
+            kept = list(connection.execute(PLAN_TYPES).scalars())
+            version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    finally:
+        _remove_m5(migrated_engine)
+
+    assert kept == ["SU_ANALIZI"]
+    assert version == HEAD
 
 
 def test_models_match_migrated_database(migrated_engine: Engine):

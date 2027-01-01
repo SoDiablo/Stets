@@ -306,7 +306,11 @@ function MaintenanceHistory({ facility }: { facility: FacilityDetail }) {
       />
       {adding ? (
         <MaintenanceRecordModal
-          facility={{ facility_id: facility.facility_id, name: facility.name }}
+          facility={{
+            facility_id: facility.facility_id,
+            name: facility.name,
+            area_type: facility.area_type,
+          }}
           onClose={() => setAdding(false)}
         />
       ) : null}
@@ -337,7 +341,11 @@ function PlannedMaintenance({ facility }: { facility: FacilityDetail }) {
       <PlanList filters={filters} onPageChange={setPage} hideFacility />
       {adding ? (
         <MaintenancePlanModal
-          facility={{ facility_id: facility.facility_id, name: facility.name }}
+          facility={{
+            facility_id: facility.facility_id,
+            name: facility.name,
+            area_type: facility.area_type,
+          }}
           onClose={() => setAdding(false)}
         />
       ) : null}

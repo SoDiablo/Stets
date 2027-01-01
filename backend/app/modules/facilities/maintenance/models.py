@@ -14,12 +14,23 @@ from app.core.database import MYSQL_TABLE_OPTIONS, Base, IdType, enum_type, rest
 
 
 class MaintenanceType(enum.StrEnum):
+    # Grass fields (Proje 1/2).
     BICME = "BICME"
     HAVALANDIRMA = "HAVALANDIRMA"
     GUBRELEME = "GUBRELEME"
     SULAMA = "SULAMA"
     CIM_EKIMI = "CIM_EKIMI"
     ILACLAMA = "ILACLAMA"
+    # P3-Hi2 (#131, migration 0005): the other area types.
+    ZEMIN_TEMIZLIGI = "ZEMIN_TEMIZLIGI"
+    CIZGI_ZEMIN_BOYAMA = "CIZGI_ZEMIN_BOYAMA"
+    FILE_KONTROLU = "FILE_KONTROLU"
+    POTA_KONTROLU = "POTA_KONTROLU"
+    SU_ANALIZI = "SU_ANALIZI"
+    FILTRE_TEMIZLIGI = "FILTRE_TEMIZLIGI"
+    HIJYEN_DEZENFEKSIYON = "HIJYEN_DEZENFEKSIYON"
+    CIHAZ_BAKIMI = "CIHAZ_BAKIMI"
+    TESISAT_KONTROLU = "TESISAT_KONTROLU"
 
 
 class MaintenancePlan(Base):
