@@ -171,6 +171,12 @@ function FacilityCard({ facility }: { facility: FacilityDetail }) {
             <dd>{facility.surface_type ?? '—'}</dd>
           </div>
           <div>
+            <dt>Çalışma saatleri</dt>
+            <dd>
+              {facility.opens_at.slice(0, 5)}–{facility.closes_at.slice(0, 5)}
+            </dd>
+          </div>
+          <div>
             <dt>Kapasite</dt>
             <dd>{facility.capacity != null ? `${formatNumber(facility.capacity)} kişi` : '—'}</dd>
           </div>

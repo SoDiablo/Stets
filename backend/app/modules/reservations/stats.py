@@ -6,11 +6,20 @@ owner of each issue fills the function and changes its return type to `int`.
 
 from sqlalchemy.orm import Session
 
+from app.core.time import today_local
+from app.modules.reservations import repository
+from app.modules.reservations.models import ReservationStatus
+from app.modules.reservations.slots import day_range
 
-def count_today(session: Session) -> int | None:
+
+def count_today(session: Session) -> int:
     """Reservations that start today (Europe/Istanbul), without IPTAL and ERTELENDI."""
-    # STUB: P3-H1 (#121)
-    return None
+    today = today_local()
+    return repository.count_starting(
+        session,
+        *day_range(today, today),
+        without=(ReservationStatus.IPTAL, ReservationStatus.ERTELENDI),
+    )
 
 
 def count_pending_equipment_requests(session: Session) -> int | None:
