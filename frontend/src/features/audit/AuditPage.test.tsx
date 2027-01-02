@@ -421,7 +421,7 @@ describe('audit labels', () => {
       },
     })
 
-    expect(actionLabel(row.action)).toBe('Abonelik yenileme talebi')
+    expect(actionLabel(row.action)).toBe('Abonelik yenilendi')
     expect(detailParts(row).map((part) => `${part.label}: ${part.value}`)).toEqual([
       'Üye: Elif Şahin',
       'Başlangıç: 01.02.2027',

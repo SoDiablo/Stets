@@ -24,7 +24,7 @@ const WEEKDAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cuma
 function RenewalInfo({ item }: { item: MySubscription }) {
   if (item.renewal_requested) {
     return (
-      <InlineAlert tone="info" title="Yenileme talebiniz alındı">
+      <InlineAlert tone="info" title="Yeni döneminiz hazırlandı">
         <p>Yeni dönem, ödemeniz işlendiğinde “Ödendi” olarak görünür.</p>
       </InlineAlert>
     )
