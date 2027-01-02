@@ -6,6 +6,7 @@ import { paymentMethodLabel, subscriptionTypeLabel } from '../../shared/labels/t
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
+import { Money } from '../../shared/ui/Money'
 import { ErrorState, Skeleton } from '../../shared/ui/States'
 import { CreditMovementTable } from './CreditMovementTable'
 import { HistoryTimeline } from './HistoryTimeline'
@@ -55,15 +56,15 @@ function money(item: SubscriptionDetailData): [string, ReactNode][] {
     [
       note ? 'İndirimli fiyat' : 'Fiyat',
       <span key="price">
-        {formatMoney(item.price)}
+        <Money value={item.price} />
         {note ? <span className={styles.note}>{note}</span> : null}
       </span>,
     ],
-    ['Ödenen', formatMoney(item.paid_total)],
-    ['Kalan', formatMoney(item.remaining_amount ?? '0')],
+    ['Ödenen', <Money key="paid" value={item.paid_total} />],
+    ['Kalan', <Money key="left" value={item.remaining_amount ?? '0'} />],
   )
   if (item.status === 'AKTIF' && !item.renewal_requested && item.next_period.price !== null) {
-    list.push(['Yenileme fiyatı', formatMoney(item.next_period.price)])
+    list.push(['Yenileme fiyatı', <Money key="next" value={item.next_period.price} />])
   }
   return list
 }
@@ -104,7 +105,7 @@ function PaymentRows({
             </span>
           </span>
           <span className={`${styles.amount} ${row.correction_of === null ? '' : styles.negative}`}>
-            {formatMoney(row.amount)}
+            <Money value={row.amount} />
           </span>
           {onCorrect && Number(row.net_amount) > 0 ? (
             <Button

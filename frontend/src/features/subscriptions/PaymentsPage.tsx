@@ -3,13 +3,14 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { formatDate, formatDateTime, formatMoney, formatNumber } from '../../shared/format'
+import { formatDate, formatDateTime, formatNumber, formatPhone } from '../../shared/format'
 import { usePermission } from '../../shared/hooks/useAuth'
 import { paymentMethodLabel, paymentStateLabel } from '../../shared/labels/tr'
 import { Button } from '../../shared/ui/Button'
 import { Card, StatCard } from '../../shared/ui/Card'
 import { Select } from '../../shared/ui/Field'
 import { CalendarIcon, ClipboardIcon, ClockIcon, WarningIcon } from '../../shared/ui/icons'
+import { Money } from '../../shared/ui/Money'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, NoResults, Skeleton } from '../../shared/ui/States'
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
@@ -92,7 +93,10 @@ export function PaymentsPage() {
       key: 'member',
       header: 'Üye',
       render: (row) => (
-        <CellText main={row.member_name} sub={row.member_phone ?? row.member_email} />
+        <CellText
+          main={row.member_name}
+          sub={row.member_phone ? formatPhone(row.member_phone) : row.member_email}
+        />
       ),
     },
     {
@@ -109,14 +113,20 @@ export function PaymentsPage() {
       key: 'price',
       header: 'Fiyat',
       align: 'num',
-      render: (row) => (row.price === null ? '—' : formatMoney(row.price)),
+      render: (row) => (row.price === null ? '—' : <Money value={row.price} />),
     },
-    { key: 'paid', header: 'Ödenen', align: 'num', render: (row) => formatMoney(row.paid_total) },
+    {
+      key: 'paid',
+      header: 'Ödenen',
+      align: 'num',
+      render: (row) => <Money value={row.paid_total} />,
+    },
     {
       key: 'remaining',
       header: 'Kalan',
       align: 'num',
-      render: (row) => (row.remaining_amount === null ? '—' : formatMoney(row.remaining_amount)),
+      render: (row) =>
+        row.remaining_amount === null ? '—' : <Money value={row.remaining_amount} />,
     },
     {
       key: 'state',
@@ -230,19 +240,19 @@ export function PaymentsPage() {
           label="Bugün Alınan"
           icon={<ClockIcon />}
           tone="success"
-          value={totals ? formatMoney(totals.collected_today) : '—'}
+          value={totals ? <Money value={totals.collected_today} /> : '—'}
         />
         <StatCard
           label="Bu Ay Alınan"
           icon={<CalendarIcon />}
           tone="success"
-          value={totals ? formatMoney(totals.collected_month) : '—'}
+          value={totals ? <Money value={totals.collected_month} /> : '—'}
         />
         <StatCard
           label="Kalan Alacak"
           icon={<ClipboardIcon />}
           tone="warning"
-          value={totals ? formatMoney(totals.outstanding_total) : '—'}
+          value={totals ? <Money value={totals.outstanding_total} /> : '—'}
         />
         <StatCard
           label="Geciken Abonelik"

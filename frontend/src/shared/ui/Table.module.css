@@ -25,6 +25,11 @@
   vertical-align: middle;
 }
 
+/* A phone number stays on one line; the column gives it room. */
+.table td[data-l='Telefon'] {
+  white-space: nowrap;
+}
+
 .table tbody tr:last-child td {
   border-bottom: 0;
 }

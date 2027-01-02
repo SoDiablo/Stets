@@ -1,7 +1,7 @@
 /** A price for one member (#175): the plan's price, a discount, or a special price. Controlled. */
 import type { ReactNode } from 'react'
-import { formatMoney } from '../../shared/format'
 import { Field, Input } from '../../shared/ui/Field'
+import { Money } from '../../shared/ui/Money'
 import { customError, discountError, previewPrice, type PriceRule } from './money'
 import styles from './Subscriptions.module.css'
 
@@ -56,10 +56,12 @@ export function PriceBlock({
       <p className={styles.total}>
         {listPrice !== null ? (
           <span>
-            {listLabel}: {formatMoney(listPrice)}
+            {listLabel}: <Money value={listPrice} />
           </span>
         ) : null}
-        <strong aria-live="polite">Ödenecek: {price === null ? '—' : formatMoney(price)}</strong>
+        <strong aria-live="polite">
+          Ödenecek: {price === null ? '—' : <Money value={price} />}
+        </strong>
       </p>
     </fieldset>
   )

@@ -2,11 +2,12 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { ApiError } from '../../shared/api/client'
-import { formatDate, formatDateTime, formatMoney } from '../../shared/format'
+import { formatDate, formatDateTime } from '../../shared/format'
 import { paymentMethodLabel } from '../../shared/labels/tr'
 import { Badge } from '../../shared/ui/Badge'
 import { Card } from '../../shared/ui/Card'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
+import { Money } from '../../shared/ui/Money'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
 import { HistoryTimeline } from '../subscriptions/HistoryTimeline'
@@ -92,16 +93,16 @@ function Subscription({ item }: { item: MySubscription }) {
       [
         note ? 'İndirimli fiyat' : 'Fiyat',
         <span key="price">
-          {formatMoney(item.price)}
+          <Money value={item.price} />
           {note ? <small className={styles.small}>{note}</small> : null}
         </span>,
       ],
-      ['Ödenen', formatMoney(item.paid_total)],
-      ['Kalan tutar', formatMoney(item.remaining_amount ?? '0')],
+      ['Ödenen', <Money key="paid" value={item.paid_total} />],
+      ['Kalan tutar', <Money key="left" value={item.remaining_amount ?? '0'} />],
     )
   }
   if (!item.renewal_requested && item.next_period.price !== null) {
-    facts.push(['Yenileme fiyatı', formatMoney(item.next_period.price)])
+    facts.push(['Yenileme fiyatı', <Money key="next" value={item.next_period.price} />])
   }
   return (
     <Card
@@ -141,7 +142,9 @@ function Subscription({ item }: { item: MySubscription }) {
                     – {formatDate(item.ends_on)}
                   </span>
                 </div>
-                <strong>{formatMoney(row.amount)}</strong>
+                <strong>
+                  <Money value={row.amount} />
+                </strong>
               </li>
             ))}
           </ul>

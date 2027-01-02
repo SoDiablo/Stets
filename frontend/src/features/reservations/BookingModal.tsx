@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { ApiError } from '../../shared/api/client'
+import { formatPhone } from '../../shared/format'
 import { Button } from '../../shared/ui/Button'
 import { Field, Textarea } from '../../shared/ui/Field'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
@@ -121,7 +122,9 @@ export function BookingModal({ area, slot, forMember, onClose, onBooked }: Booki
                 renderItem={(item) => (
                   <>
                     <span>{item.full_name}</span>
-                    <span className={styles.muted}>{item.phone ?? item.email}</span>
+                    <span className={styles.muted}>
+                      {item.phone ? formatPhone(item.phone) : item.email}
+                    </span>
                   </>
                 )}
                 onSelect={setMember}

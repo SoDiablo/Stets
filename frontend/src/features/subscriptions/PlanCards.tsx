@@ -1,7 +1,7 @@
 /** The plan cards (#175): the responsive grid, the face of a card and the picker of the forms. */
 import type { ReactNode } from 'react'
 import { useId } from 'react'
-import { formatMoney } from '../../shared/format'
+import { Money } from '../../shared/ui/Money'
 import type { Plan } from './plan-api'
 import styles from './PlanCards.module.css'
 
@@ -21,7 +21,7 @@ export function PlanFace({ plan }: { plan: Plan }) {
     <span className={styles.face}>
       <span className={styles.name}>{plan.name}</span>
       <span className={styles.price}>
-        {formatMoney(plan.price)}
+        <Money value={plan.price} />
         {plan.duration_kind === 'SECILEN_TARIH' ? <small> / ay</small> : null}
       </span>
       <span className={styles.terms}>{terms(plan)}</span>
