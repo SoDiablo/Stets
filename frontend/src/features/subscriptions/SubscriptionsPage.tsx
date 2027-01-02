@@ -15,6 +15,8 @@ import { EditSubscriptionModal, EndSubscriptionDialog } from './EditSubscription
 import { NewSubscription } from './NewSubscription'
 import { PayAction } from './PayAction'
 import { CorrectionDialog, PaymentDialog } from './PaymentDialogs'
+import { canRenew } from './renewal-api'
+import { RenewDialog } from './RenewDialog'
 import { SubscriptionDetail } from './SubscriptionDetail'
 import { SubscriptionsView } from './SubscriptionsView'
 import { EMPTY_FILTERS, type RemoteData, type SubscriptionFilters } from './types'
@@ -40,9 +42,18 @@ function remote<T>(query: {
   return { state: 'pending' }
 }
 
-type Dialog = { kind: 'edit' | 'pay' | 'end' } | { kind: 'correct'; paymentId?: number } | null
+type Dialog =
+  { kind: 'edit' | 'pay' | 'end' | 'renew' } | { kind: 'correct'; paymentId?: number } | null
 
-function DetailPage({ id, onBack }: { id: number; onBack: () => void }) {
+function DetailPage({
+  id,
+  onBack,
+  onOpen,
+}: {
+  id: number
+  onBack: () => void
+  onOpen: (id: number) => void
+}) {
   const [dialog, setDialog] = useState<Dialog>(null)
   const isManager = usePermission().hasRole('YONETICI')
   const detail = useQuery({
@@ -61,6 +72,11 @@ function DetailPage({ id, onBack }: { id: number; onBack: () => void }) {
         <>
           {item ? (
             <>
+              {canRenew(item) ? (
+                <Button variant="primary" onClick={() => setDialog({ kind: 'renew' })}>
+                  Yenile
+                </Button>
+              ) : null}
               <PayAction
                 item={item}
                 // The period a renewal opened: the payment is what confirms it.
@@ -104,6 +120,16 @@ function DetailPage({ id, onBack }: { id: number; onBack: () => void }) {
       {dialog?.kind === 'correct' ? (
         <CorrectionDialog subscriptionId={id} paymentId={dialog.paymentId} onClose={close} />
       ) : null}
+      {item && dialog?.kind === 'renew' ? (
+        <RenewDialog
+          item={item}
+          onClose={close}
+          onRenewed={(newId) => {
+            close()
+            onOpen(newId)
+          }}
+        />
+      ) : null}
       {item && dialog?.kind === 'end' ? (
         <EndSubscriptionDialog item={item} onClose={close} />
       ) : null}
@@ -128,7 +154,13 @@ export function SubscriptionsPage() {
   })
 
   if (openId !== null) {
-    return <DetailPage id={openId} onBack={() => setParams({})} />
+    return (
+      <DetailPage
+        id={openId}
+        onBack={() => setParams({})}
+        onOpen={(id) => setParams({ [OPEN_PARAM]: String(id) })}
+      />
+    )
   }
   return (
     <>

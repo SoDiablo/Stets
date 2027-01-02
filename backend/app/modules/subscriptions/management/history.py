@@ -92,7 +92,7 @@ def _audit_text(entry: AuditLog, name: str, *, for_member: bool) -> str | None:
         case AuditAction.SUBSCRIPTION_PRICE_CHANGED:
             return _change_text(details, for_member=for_member)
         case AuditAction.SUBSCRIPTION_RENEWAL_REQUESTED:
-            return "Yenileme talebi alındı, yeni dönem hazırlandı"
+            return "Yenileme alındı, yeni dönem hazırlandı"
         case AuditAction.SUBSCRIPTION_CLOSED:
             verb = "kapandı" if entry.user_id is None else "sonlandırıldı"
             return f"Abonelik {verb} ({details.get('reason', '').rstrip('.')})"

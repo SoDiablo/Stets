@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { addDays, todayIso } from '../../shared/format'
 import { AuthContext } from '../../shared/hooks/useAuth'
 import type { RoleName } from '../../shared/labels/tr'
 import { ToastProvider } from '../../shared/ui/Toast'
@@ -13,6 +14,7 @@ import { apiError, mockApi, type RouteHandler } from '../../test/api-mock'
 import type { PaymentOverview } from './payment-api'
 import { PaymentsPage } from './PaymentsPage'
 import { PlansPage } from './PlansPage'
+import { canRenew } from './renewal-api'
 import { SubscriptionsPage } from './SubscriptionsPage'
 import { detail, page, payment, plan, signedInAs } from './test-data'
 
@@ -345,5 +347,67 @@ describe('Abonelik Ayrıntısı', () => {
     expect(
       await screen.findByRole('button', { name: 'Elif Şahin: Yenilemeyi Onayla' }),
     ).toBeVisible()
+  })
+})
+
+describe('Yenile (staff)', () => {
+  const url = '/?kayit=7'
+  const today = todayIso()
+  const due = detail({
+    subscription_id: 7,
+    subscription_type: 'SABIT_SAAT',
+    starts_on: addDays(today, -26),
+    ends_on: addDays(today, 3),
+    grace_ends_on: addDays(today, 8),
+  })
+
+  it.each<RoleName>(['YONETICI', 'TEKNIK_PERSONEL'])(
+    'renews after a confirmation and opens the new period (%s)',
+    async (role) => {
+      const { sent } = show(
+        <SubscriptionsPage />,
+        {
+          'GET /api/v1/subscriptions/:id': ({ path }: { path: string }) =>
+            path.endsWith('/8') ? detail({ subscription_id: 8, member_name: 'Yeni Dönem' }) : due,
+          'POST /api/v1/subscriptions/7/renewal': { subscription_id: 8 },
+        },
+        { role, url },
+      )
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Yenile' }))
+      const dialog = within(screen.getByRole('dialog', { name: 'Abonelik yenilensin mi?' }))
+      expect(dialog.getByText(/04.02.2027 – 05.03.2027/)).toBeVisible()
+      expect(dialog.getByText(/bir tarih doluysa yenileme yapılmaz/)).toBeVisible()
+      await userEvent.click(dialog.getByRole('button', { name: 'Yenile' }))
+
+      expect(await screen.findByText(/^Yeni Dönem \(/)).toBeVisible()
+      expect(sent('POST')).toHaveLength(1)
+    },
+  )
+
+  it('shows the refusal in the dialog', async () => {
+    show(
+      <SubscriptionsPage />,
+      {
+        'GET /api/v1/subscriptions/:id': due,
+        'POST /api/v1/subscriptions/7/renewal': apiError(409, 'CONFLICT', '12.02.2027 dolu.'),
+      },
+      { url },
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Yenile' }))
+    const dialog = within(screen.getByRole('dialog'))
+    await userEvent.click(dialog.getByRole('button', { name: 'Yenile' }))
+
+    expect(await dialog.findByText('12.02.2027 dolu.')).toBeVisible()
+  })
+
+  it('is offered from 5 days before the end until the last grace day, once', () => {
+    expect(canRenew(due)).toBe(true)
+    expect(canRenew(due, addDays(due.ends_on, -5))).toBe(true)
+    expect(canRenew(due, addDays(due.ends_on, -6))).toBe(false)
+    expect(canRenew(due, due.grace_ends_on)).toBe(true)
+    expect(canRenew(due, addDays(due.grace_ends_on, 1))).toBe(false)
+    expect(canRenew({ ...due, renewal_requested: true })).toBe(false)
+    expect(canRenew({ ...due, status: 'KAPANDI' })).toBe(false)
   })
 })

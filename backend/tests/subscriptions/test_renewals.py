@@ -1,4 +1,4 @@
-"""[P3-L3] #127 — the member's renewal request (real MySQL, rolled-back session).
+"""[P3-L3] #127 — renewals by the member and by staff (real MySQL, rolled-back session).
 
 Dates are relative to today (Europe/Istanbul). Without a plan the next
 period starts the day after the end, with the same length and package hours; with a plan see
@@ -14,6 +14,7 @@ from app.core.audit import AuditAction
 from app.core.models import AuditLog, RoleName
 from app.core.time import format_date, frozen_time, today_local, utc_now
 from app.modules.facilities.facilities.models import AreaType, Facility
+from app.modules.notifications.models import Notification
 from app.modules.reservations.fixed_slots import slot_utc
 from app.modules.reservations.models import Reservation, ReservationStatus
 from app.modules.subscriptions import stats
@@ -25,7 +26,13 @@ from app.modules.subscriptions.models import (
     SubscriptionStatus,
     SubscriptionType,
 )
-from tests.factories import make_facility, make_member, make_reservation, make_subscription
+from tests.factories import (
+    make_facility,
+    make_member,
+    make_reservation,
+    make_subscription,
+    make_user,
+)
 
 DAY = timedelta(days=1)
 
@@ -144,7 +151,7 @@ def test_a_second_request_is_refused_and_creates_nothing(client_as, db_session):
     again = client.post(url(old.subscription_id))
 
     assert again.status_code == 409
-    assert error(again) == "Bu abonelik için yenileme talebiniz zaten alındı."
+    assert error(again) == "Bu abonelik için yenileme zaten alındı."
     renewals = db_session.scalars(
         select(Subscription).where(Subscription.renews_subscription_id == old.subscription_id)
     ).all()
@@ -268,13 +275,54 @@ def test_another_members_subscription_is_not_revealed(client_as, db_session):
     assert client_as(user=make_member(db_session)).post(url(999_999_999)).status_code == 404
 
 
-@pytest.mark.parametrize(
-    "role", [RoleName.YONETICI, RoleName.TEKNIK_PERSONEL, RoleName.DEPO_SORUMLUSU]
-)
-def test_staff_cannot_use_the_member_request(client_as, db_session, role):
+def test_depo_cannot_renew(client_as, db_session):
     old = ending_in(db_session, 3, make_member(db_session))
 
-    assert client_as(role).post(url(old.subscription_id)).status_code == 403
+    assert client_as(RoleName.DEPO_SORUMLUSU).post(url(old.subscription_id)).status_code == 403
+
+
+@pytest.mark.parametrize("role", [RoleName.YONETICI, RoleName.TEKNIK_PERSONEL])
+def test_staff_renew_for_the_member_with_the_same_rules(client_as, db_session, role):
+    member = make_member(db_session, full_name="Yenileme Deneme")
+    staff = make_user(db_session, role)
+    client = client_as(user=staff)
+    old = fixed_ending_in(db_session, 3, member)
+    early = ending_in(db_session, 6, member)
+
+    response = client.post(url(old.subscription_id))
+
+    assert response.status_code == 201, response.text
+    new = db_session.get(Subscription, response.json()["subscription_id"])
+    assert (new.member_user_id, new.created_by) == (member.user_id, staff.user_id)
+    assert new.starts_on == old.ends_on + DAY
+    rows = booked(db_session, new.subscription_id)
+    assert len(rows) == 4
+    assert {row.member_user_id for row in rows} == {member.user_id}
+    [entry] = audits(db_session, AuditAction.SUBSCRIPTION_RENEWAL_REQUESTED, old.subscription_id)
+    assert (entry.user_id, entry.details["member"]) == (staff.user_id, "Yenileme Deneme")
+    told = db_session.scalars(
+        select(Notification.title).where(Notification.user_id == member.user_id)
+    ).all()
+    assert "Yeni döneminiz hazırlandı" in told
+    # the member cannot renew it a second time, and staff wait for the same day
+    again = client_as(user=member).post(url(old.subscription_id))
+    assert (again.status_code, "zaten alındı" in error(again)) == (409, True)
+    assert "bitişe 5 gün kala" in error(client.post(url(early.subscription_id)))
+    assert client.post(url(999_999_999)).status_code == 404
+
+
+def test_a_taken_week_refuses_the_renewal_of_staff_too(client_as, db_session):
+    old = fixed_ending_in(db_session, 3, make_member(db_session))
+    taken_day = old.ends_on + DAY * 14
+    starts_at, ends_at = slot_utc(taken_day, time(21))
+    facility = db_session.get(Facility, old.facility_id)
+    make_reservation(db_session, facility, starts_at=starts_at, ends_at=ends_at)
+
+    response = client_as(RoleName.TEKNIK_PERSONEL).post(url(old.subscription_id))
+
+    assert response.status_code == 409
+    assert format_date(taken_day) in error(response)
+    assert "Danışmadaki" not in error(response)
 
 
 def test_anonymous_gets_401(client, db_session):

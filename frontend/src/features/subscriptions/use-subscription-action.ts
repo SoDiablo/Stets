@@ -13,18 +13,18 @@ export function errorText(error: unknown): string {
   return Object.values(error.fieldErrors)[0] ?? error.message
 }
 
-export function useSubscriptionAction<Body>(
-  action: (body: Body) => Promise<unknown>,
+export function useSubscriptionAction<Body, Result>(
+  action: (body: Body) => Promise<Result>,
   done: string,
-  onDone?: () => void,
+  onDone?: (result: Result) => void,
 ) {
   const toast = useToast()
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: action,
-    onSuccess: () => {
+    onSuccess: (result) => {
       toast.show(done)
-      onDone?.()
+      onDone?.(result)
     },
     // Also after an error: somebody else may have changed the subscription.
     onSettled: () =>

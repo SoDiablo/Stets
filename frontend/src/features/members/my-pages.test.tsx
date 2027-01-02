@@ -260,7 +260,7 @@ describe('Aboneliğim', () => {
     [{ days_left: 5 }, 'Aboneliğinizin bitmesine 5 gün kaldı'],
     [{ days_left: 0 }, 'Aboneliğiniz bugün bitiyor'],
     [{ days_left: -2 }, 'Aboneliğinizin süresi bitti'],
-    [{ days_left: -2, renewal_requested: true }, 'Yenileme talebiniz alındı'],
+    [{ days_left: -2, renewal_requested: true }, 'Yeni döneminiz hazırlandı'],
   ])('renewal info for %o', async (values, text) => {
     openWith([subscription(values)])
 
@@ -324,7 +324,7 @@ describe('Aboneliğim', () => {
     expect(dialog).toHaveTextContent('Yeni dönem: 01.02.2027 – 03.03.2027')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Aboneliği Yenile' }))
 
-    expect(await screen.findByText('Yenileme talebiniz alındı')).toBeInTheDocument()
+    expect(await screen.findByText('Yeni döneminiz hazırlandı')).toBeInTheDocument()
     expect(screen.getByText('01.02.2027')).toBeInTheDocument()
     expect(screen.getByText('Sonraki dönem')).toBeInTheDocument()
     expect(screen.getByText('01.02.2027 tarihinde başlar.')).toBeInTheDocument()

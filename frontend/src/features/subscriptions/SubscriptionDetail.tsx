@@ -13,6 +13,7 @@ import { fixedSlotText, planTitle, stateBadge } from './labels'
 import { priceNote } from './money'
 import { NotesCard } from './NotesCard'
 import { PaymentStateBadge } from './PaymentStateBadge'
+import { canRenew, renewalOpensOn } from './renewal-api'
 import styles from './Subscriptions.module.css'
 import type { RemoteData, SubscriptionDetailData } from './types'
 
@@ -24,6 +25,9 @@ function facts(item: SubscriptionDetailData): [string, ReactNode][] {
     ['Bitiş', formatDate(item.ends_on)],
     ['Ek süre sonu', `${formatDate(item.grace_ends_on)} (${item.grace_days} gün)`],
   ]
+  if (item.status === 'AKTIF' && !item.renewal_requested && !canRenew(item)) {
+    list.push(['Yenileme açılışı', formatDate(renewalOpensOn(item))])
+  }
   if (item.package_hours !== null) {
     list.push(['Kalan saat hakkı', `${item.remaining_hours ?? 0} / ${item.package_hours} saat`])
   }

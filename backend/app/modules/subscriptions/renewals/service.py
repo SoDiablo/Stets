@@ -1,5 +1,8 @@
 """Renewal requests of subscriptions (P3-L3, #127). Owner: Lina.
 
+Staff (Yönetici, Teknik Personel) renew for the member with "Yenile" on Abonelik Ayrıntısı
+(#180): the same function and the same rules, only the actor is somebody else.
+
 Confirmed (#127, KAPSAM decision 7): the member asks for the renewal from the member panel; the
 new period starts as "Ödeme bekleniyor"; after the 5-day grace period a subscription that was not
 renewed closes, and using it again needs a new subscription.
@@ -33,7 +36,7 @@ from sqlalchemy.orm import Session
 from app.core import audit
 from app.core.audit import AuditAction
 from app.core.errors import ConflictError, NotFoundError
-from app.core.models import User
+from app.core.models import RoleName, User
 from app.core.money import format_money
 from app.core.time import format_date, today_local, utc_now
 from app.modules.notifications import service as notifications
@@ -48,7 +51,7 @@ from app.modules.subscriptions.schemas import FixedSubscriptionCreate, Subscript
 RENEWAL_OPENS_DAYS = 5  # PROVISIONAL: from the renewal notice day on
 
 NOT_FOUND = "Abonelik bulunamadı."
-ALREADY_REQUESTED = "Bu abonelik için yenileme talebiniz zaten alındı."
+ALREADY_REQUESTED = "Bu abonelik için yenileme zaten alındı."
 CLOSED = "Kapanmış abonelik yenilenemez; yeniden kullanmak için yeni abonelik kaydı gerekir."
 TOO_EARLY = "Yenileme {day} tarihinde açılır (bitişe {days} gün kala)."
 ASK_STAFF = "Danışmadaki personel size yardımcı olabilir."
@@ -78,7 +81,7 @@ def register_fixed_period_booking(handler: FixedPeriodBooking) -> None:
 
 
 def _refusal(session: Session, old: Subscription, today: date) -> ConflictError | None:
-    """Why this (the member's own, locked) subscription cannot be renewed today, or None."""
+    """Why this (locked) subscription cannot be renewed today, or None."""
     if old.renewal_requested_at is not None or repository.renewal_of(session, old.subscription_id):
         return ConflictError(ALREADY_REQUESTED)
     if old.status == SubscriptionStatus.KAPANDI:
@@ -92,37 +95,41 @@ def _refusal(session: Session, old: Subscription, today: date) -> ConflictError 
     return None
 
 
-def add_renewal(session: Session, member: User, subscription_id: int) -> Subscription:
-    """Open the next period of the member's own subscription, inside the caller's transaction (no
-    commit); returns the new subscription. The new period is defined like any other
+def add_renewal(session: Session, actor: User, subscription_id: int) -> Subscription:
+    """Open the next period of a subscription, inside the caller's transaction (no commit); returns
+    the new subscription. The actor is the member (own subscription only) or staff. The new
+    period is defined like any other
     (`subscriptions.add_subscription`: active member check, package hours as one PAKET movement,
     SUBSCRIPTION_CREATED audit, payment ODEME_BEKLENIYOR), then linked to the old one. A
     fixed-hour period is opened together with its reservations."""
     # Only the area and the type are read before the locks; neither ever changes.
     old = repository.get_subscription(session, subscription_id)
-    if old is None or old.member_user_id != member.user_id:
+    is_member = actor.role.role_name == RoleName.UYE
+    if old is None or (is_member and old.member_user_id != actor.user_id):
         raise NotFoundError(NOT_FOUND)  # another member's subscription is not revealed
     if old.subscription_type != SubscriptionType.SABIT_SAAT:
-        return _open_next_period(session, member, subscription_id)
+        return _open_next_period(session, actor, subscription_id)
     if _book_fixed_period is None:
         raise RuntimeError("no fixed-period booking registered (app/main.py)")
     try:
         new, _reservation_ids = _book_fixed_period(
             session,
-            member,
+            actor,
             old.facility_id,
-            lambda: _open_next_period(session, member, subscription_id),
+            lambda: _open_next_period(session, actor, subscription_id),
         )
     except ConflictError as error:
-        if error.details and "taken_slots" in error.details:
+        if is_member and error.details and "taken_slots" in error.details:
             raise ConflictError(f"{error.message} {ASK_STAFF}", details=error.details) from error
         raise
     return new
 
 
-def _open_next_period(session: Session, member: User, subscription_id: int) -> Subscription:
+def _open_next_period(session: Session, actor: User, subscription_id: int) -> Subscription:
     """The rows of the renewal under the locks: the new period, the link, the audit entry."""
-    repository.get_user(session, member.user_id, for_update=True)  # member row first
+    # The member of a subscription never changes, so it can be read before the locks.
+    member_id = repository.get_subscription(session, subscription_id).member_user_id
+    member = repository.get_user(session, member_id, for_update=True)  # member row first
     old = repository.get_subscription(session, subscription_id, for_update=True)
     refusal = _refusal(session, old, today_local())
     if refusal is not None:
@@ -139,7 +146,7 @@ def _open_next_period(session: Session, member: User, subscription_id: int) -> S
     if old.subscription_type == SubscriptionType.SABIT_SAAT:
         new = subscriptions.add_fixed_subscription(
             session,
-            member,
+            actor,
             FixedSubscriptionCreate(
                 member_user_id=member.user_id,
                 facility_id=old.facility_id,
@@ -154,7 +161,7 @@ def _open_next_period(session: Session, member: User, subscription_id: int) -> S
     else:
         new = subscriptions.add_subscription(
             session,
-            member,
+            actor,
             SubscriptionCreate(
                 member_user_id=member.user_id,
                 subscription_type=old.subscription_type,
@@ -167,13 +174,13 @@ def _open_next_period(session: Session, member: User, subscription_id: int) -> S
         )
     if plan is None and period.price is not None:  # an old subscription with a price of its own
         new.custom_price = new.price = period.price
-        payments.sync_status(new, new.price * 0, member)
+        payments.sync_status(new, new.price * 0, actor)
     new.renews_subscription_id = old.subscription_id
     old.renewal_requested_at = utc_now()
     session.flush()
     audit.log(
         session,
-        member.user_id,
+        actor.user_id,
         AuditAction.SUBSCRIPTION_RENEWAL_REQUESTED,
         "subscription",
         old.subscription_id,
@@ -197,9 +204,9 @@ def _open_next_period(session: Session, member: User, subscription_id: int) -> S
     return new
 
 
-def request_renewal(session: Session, member: User, subscription_id: int) -> Subscription:
+def request_renewal(session: Session, actor: User, subscription_id: int) -> Subscription:
     """`add_renewal` in its own transaction (one commit). On any error nothing is committed; the
     request's session is closed and the database rolls everything back."""
-    new = add_renewal(session, member, subscription_id)
+    new = add_renewal(session, actor, subscription_id)
     session.commit()
     return new

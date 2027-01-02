@@ -67,7 +67,7 @@ export const ACTION_LABELS: Record<string, string> = {
   SUBSCRIPTION_CREATED: 'Abonelik tanımlandı',
   SUBSCRIPTION_PAYMENT_MARKED: 'Abonelik ödemesi alındı',
   SUBSCRIPTION_CLOSED: 'Abonelik kapandı',
-  SUBSCRIPTION_RENEWAL_REQUESTED: 'Abonelik yenileme talebi',
+  SUBSCRIPTION_RENEWAL_REQUESTED: 'Abonelik yenilendi',
   SUBSCRIPTION_PLAN_CREATED: 'Abonelik planı eklendi',
   SUBSCRIPTION_PLAN_UPDATED: 'Abonelik planı güncellendi',
   SUBSCRIPTION_PRICE_CHANGED: 'Abonelik fiyatı değişti',

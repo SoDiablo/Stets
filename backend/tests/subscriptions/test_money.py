@@ -419,7 +419,8 @@ def renew(client, item) -> int:
     return response.json()["subscription_id"]
 
 
-def test_the_renewal_price_is_used_once(client_as, teknik, db_session):
+@pytest.mark.parametrize("by_staff", [False, True])
+def test_the_renewal_price_is_used_once(client_as, teknik, db_session, by_staff):
     member = make_member(db_session)
     own = client_as(user=member)
     item = priced(db_session, member, days_ago=27, discount_percent=Decimal(50), price=Decimal(500))
@@ -431,7 +432,7 @@ def test_the_renewal_price_is_used_once(client_as, teknik, db_session):
     mine = own.get("/api/v1/me/subscriptions").json()["subscriptions"][0]
     assert mine["next_period"]["price"] == "750.00"
 
-    renewed = teknik.get(f"{URL}/{renew(own, item)}").json()
+    renewed = teknik.get(f"{URL}/{renew(teknik if by_staff else own, item)}").json()
 
     start = item.ends_on + DAY
     assert (renewed["starts_on"], renewed["ends_on"]) == (str(start), str(month_end(start)))
@@ -520,7 +521,7 @@ def test_the_history_tells_everything_and_the_member_sees_less(
         "Not eklendi: Arandı",
         "Yenileme hatırlatması gönderildi",
         "Ödeme gecikti, kalan 500,00 TL",
-        "Yenileme talebi alındı, yeni dönem hazırlandı",
+        "Yenileme alındı, yeni dönem hazırlandı",
     }
     assert texts(teknik, f"{query}&kind=NOT") == ["Not eklendi: Arandı"]
     assert len(texts(teknik, f"{query}&kind=ODEME")) == 3
