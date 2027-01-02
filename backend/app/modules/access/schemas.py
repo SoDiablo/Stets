@@ -33,6 +33,7 @@ class InsideOut(BaseModel):
     """A member who is inside now."""
 
     user_id: int
+    full_name: str
     facility_name: str
     entered_at: UtcDateTime
 

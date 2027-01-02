@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useSearchParams } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import { formatDateTime } from '../../shared/format'
 import { Button } from '../../shared/ui/Button'
@@ -44,7 +45,9 @@ const baseColumns: Column<Closure>[] = [
 
 export function ClosuresSection({ facilityId }: { facilityId: number }) {
   const [page, setPage] = useState(1)
-  const [adding, setAdding] = useState(false)
+  // "Kapanış Ekle" on the dashboard opens the form with ?yeni=1.
+  const [params] = useSearchParams()
+  const [adding, setAdding] = useState(params.get('yeni') === '1')
   const closures = useQuery({
     queryKey: closureKeys.list(facilityId, page),
     queryFn: ({ signal }) => closuresApi.list(facilityId, page, signal),

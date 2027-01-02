@@ -128,8 +128,8 @@ describe('Ayarlar', () => {
     const user = await fillForm('Yanlis-Parola-1', 'Yeni-Parola-2')
     await user.click(screen.getByRole('button', { name: 'Parolayı Değiştir' }))
 
-    const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Parola değiştirilemedi')
+    // The KVKK card below may show its own alert.
+    const alert = (await screen.findByText('Parola değiştirilemedi')).closest('[role="alert"]')
     expect(alert).toHaveTextContent('Mevcut parola hatalı.')
   })
 

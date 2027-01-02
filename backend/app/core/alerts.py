@@ -16,6 +16,7 @@ single process), so two transactions cannot both pass the duplicate check.
 """
 
 from collections.abc import Iterable
+from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -42,6 +43,19 @@ IDENTIFYING_TARGET: dict[AlertType, str] = {
     AlertType.BAKIM_YAKLASIYOR: "plan_id",
     AlertType.BAKIM_GECIKTI: "plan_id",
 }
+
+
+#: The record a click on the alert opens, named as in the audit log.
+ALERT_ENTITY = {
+    "equipment_id": "equipment",
+    "assignment_id": "assignment",
+    "plan_id": "maintenance_plan",
+}
+
+
+def alert_entity(alert: Alert) -> dict[str, Any]:
+    target = IDENTIFYING_TARGET[alert.alert_type]
+    return {"entity_type": ALERT_ENTITY[target], "entity_id": getattr(alert, target)}
 
 
 def raise_alert(

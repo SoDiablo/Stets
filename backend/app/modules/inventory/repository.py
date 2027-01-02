@@ -88,13 +88,15 @@ def equipment_rows_query(
     category_id: int | None = None,
     track_type: TrackType | None = None,
     stock_state: str | None = None,
+    low_stock: bool = False,
 ) -> Select[Any]:
     """Rows of (Equipment, Category, has_open_low_stock_alert), filtered, without order.
 
     `q` matches the product name or the category name ("Ürün adı veya kategori ara", design
     reference 9.3) with the columns' utf8mb4_turkish_ci collation, so `i`/`İ` and `ı`/`I` match
     and the comparison runs in SQL (FR-11, D-27). `stock_state` follows D-17: TUKENDI = 0,
-    DUSUK = 0 < stock <= minimum, YETERLI = stock > minimum.
+    DUSUK = 0 < stock <= minimum, YETERLI = stock > minimum. `low_stock`: what the dashboard
+    counts, i.e. SAYIMLI products at or below the minimum, TUKENDI included.
     """
     statement = select(Equipment, Category, _open_low_stock_alert).join(
         Category, Category.category_id == Equipment.category_id
@@ -115,6 +117,10 @@ def equipment_rows_query(
         )
     elif stock_state == "YETERLI":
         statement = statement.where(Equipment.stock_qty > Equipment.min_stock)
+    if low_stock:
+        statement = statement.where(
+            Equipment.track_type == TrackType.SAYIMLI, Equipment.stock_qty <= Equipment.min_stock
+        )
     if status is not None:
         statement = statement.where(Equipment.status == status)
     if category_id is not None:

@@ -122,6 +122,7 @@ def list_equipment(
     q: str | None = Query(None, max_length=120, description="Ürün veya kategori adında ara."),
     category_id: int | None = Query(None, gt=0, description="Kategori."),
     stock_state: StockState | None = Query(None, description="YETERLI, DUSUK veya TUKENDI."),
+    low_stock: bool = Query(False, description="Yalnız minimumda, altında veya tükenmiş ürünler."),
     status_filter: EquipmentStatus | None = Query(None, alias="status", description="Durum kodu."),
     track_type: TrackType | None = Query(None, description="SAYIMLI veya SERINO."),
     sort: str | None = Query(None, description="Sıralama alanı, ör. `name`, `-stock_qty`."),
@@ -137,6 +138,7 @@ def list_equipment(
         category_id=category_id,
         track_type=track_type,
         stock_state=stock_state,
+        low_stock=low_stock,
         sort=sort,
     )
 

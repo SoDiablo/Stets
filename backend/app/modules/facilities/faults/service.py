@@ -171,6 +171,7 @@ def list_faults(
     params: PageParams,
     *,
     status: FaultStatus | None = None,
+    open_only: bool = False,
     severity: FaultSeverity | None = None,
     target: str | None = None,
     facility_id: int | None = None,
@@ -180,6 +181,7 @@ def list_faults(
     """FR-34: fault list, newest first by default."""
     statement = repository.faults_query(
         status=status,
+        open_only=open_only,
         severity=severity,
         target=target,
         facility_id=facility_id,

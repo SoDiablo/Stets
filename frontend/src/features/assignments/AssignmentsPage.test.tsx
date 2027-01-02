@@ -546,14 +546,12 @@ describe('UI-6 F3/F4 Zimmet formu ve listesi', () => {
     mockApi({
       ...baseRoutes(),
       'GET /api/v1/persons': { items: [PEOPLE[0]], total: 1, page: 1, page_size: 20 },
-      'GET /api/v1/assignments': {
-        items: [
-          assignment({ assignment_id: 1, status: 'ACIK' }),
-          assignment({ assignment_id: 2, status: 'KAPANDI', open_qty: 0 }),
-        ],
-        total: 2,
-        page: 1,
-        page_size: 20,
+      'GET /api/v1/assignments': ({ query }) => {
+        const items = [assignment({ assignment_id: 1, status: 'ACIK' })]
+        if (query.get('open_only') !== 'true') {
+          items.push(assignment({ assignment_id: 2, status: 'KAPANDI', open_qty: 0 }))
+        }
+        return { items, total: items.length, page: 1, page_size: 20 }
       },
     })
     openAssignments()

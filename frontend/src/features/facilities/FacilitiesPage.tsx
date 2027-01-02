@@ -8,7 +8,7 @@
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import { formatNumber } from '../../shared/format'
 import { usePermission } from '../../shared/hooks/useAuth'
@@ -18,6 +18,7 @@ import { Button, IconButton } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { Checkbox, Select } from '../../shared/ui/Field'
 import { EditIcon, FieldIcon, PlusIcon } from '../../shared/ui/icons'
+import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, NoResults, Skeleton } from '../../shared/ui/States'
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
@@ -52,6 +53,9 @@ export function FacilitiesPage() {
   const { hasRole } = usePermission()
   const canDefine = hasRole('YONETICI')
   const canChangeStatus = hasRole('YONETICI', 'TEKNIK_PERSONEL')
+  // "Kapanış Ekle" on the dashboard: choose the area, its closure form opens.
+  const [params] = useSearchParams()
+  const closing = canChangeStatus && params.get('islem') === 'kapanis'
 
   const [filters, setFilters] = useState<FacilityFilters>(NO_FILTERS)
   // Changing the key clears the search box when "Filtreleri Temizle" is used.
@@ -86,7 +90,10 @@ export function FacilitiesPage() {
       render: (facility) => (
         <CellText
           main={
-            <Link className={styles.link} to={`/sahalar/${facility.facility_id}`}>
+            <Link
+              className={styles.link}
+              to={`/sahalar/${facility.facility_id}${closing ? '?sekme=kapanislar&yeni=1' : ''}`}
+            >
               {facility.name}
             </Link>
           }
@@ -257,6 +264,11 @@ export function FacilitiesPage() {
             onChange={(event) => update({ availableOnly: event.target.checked })}
           />
         </Toolbar>
+        {closing ? (
+          <InlineAlert tone="info" title="Kapanış ekle: ">
+            kapatılacak sahanın adına basın.
+          </InlineAlert>
+        ) : null}
         {body}
       </Card>
 

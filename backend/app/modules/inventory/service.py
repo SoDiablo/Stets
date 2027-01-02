@@ -232,6 +232,7 @@ def list_equipment(
     category_id: int | None = None,
     track_type: TrackType | None = None,
     stock_state: StockState | None = None,
+    low_stock: bool = False,
     sort: str | None = None,
 ) -> Page[Any]:
     """FR-11: products searched by name or category (Turkish case rules, in SQL) and filtered
@@ -243,6 +244,7 @@ def list_equipment(
         category_id=category_id,
         track_type=track_type,
         stock_state=stock_state.value if stock_state is not None else None,
+        low_stock=low_stock,
     )
     statement = apply_sort(
         statement, sort, repository.EQUIPMENT_SORT_FIELDS, default="name"

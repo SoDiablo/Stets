@@ -27,8 +27,8 @@ from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
 
-from app.core.alerts import VISIBLE_ALERT_TYPES
-from app.core.models import RoleName, User
+from app.core.alerts import VISIBLE_ALERT_TYPES, alert_entity
+from app.core.models import AlertStatus, RoleName, User
 from app.modules.access import stats as access_stats
 from app.modules.assignments import service as assignments_service
 from app.modules.dashboard import repository
@@ -138,5 +138,15 @@ def summary(session: Session, user: User, providers: Providers) -> DashboardSumm
                 if role in COUNT_ROLES[key]
             }
         ),
-        recent_alerts=[RecentAlert.model_validate(alert) for alert in alerts],
+        recent_alerts=[
+            RecentAlert(
+                alert_id=alert.alert_id,
+                alert_type=alert.alert_type,
+                message=alert.message,
+                is_read=alert.status != AlertStatus.ACIK,
+                created_at=alert.created_at,
+                **alert_entity(alert),
+            )
+            for alert in alerts
+        ],
     )

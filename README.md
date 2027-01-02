@@ -480,9 +480,11 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 
 ### Dashboard
 
-- Genel Bakış ekranında her personel rolü altı ortak göstergeyi görür: Toplam Ürün, Düşük Stok, Aktif Zimmet, Gecikmiş İade, Açık Arıza, Yaklaşan Bakım.
-- Yönetici ve Teknik Personel ayrıca Bugünkü Randevular, Şu An İçeride, Ödeme Bekleyen Abonelikler ve Ertelenen Randevular göstergelerini; Yönetici ve Depo Sorumlusu Bekleyen Ekipman Talepleri göstergesini görür.
-- "Son Bildirimler" kartı, rolün görebildiği açık uyarıları (düşük stok, gecikmiş iade, yaklaşan ve geciken bakım) gösterir.
+- Genel Bakış ekranında her personel rolü Toplam Ürün, Düşük Stok ve Açık Arıza göstergelerini görür. Aktif Zimmet ve Gecikmiş İade Yönetici ile Depo Sorumlusuna, Yaklaşan Bakım Yönetici ile Teknik Personele gösterilir.
+- Yönetici ve Teknik Personel ayrıca Bugünkü Randevular, Şu An İçeride, Ödeme Bekleyen Abonelikler, Bugün Alınan, Geciken Ödeme ve Ertelenen Randevular göstergelerini; Yönetici ve Depo Sorumlusu Bekleyen Ekipman Talepleri göstergesini görür.
+- Her gösterge bir bağlantıdır: saydığı kayıtların listesini süzülmüş olarak açar. Bir rol, açamadığı sayfanın göstergesini görmez.
+- **Hızlı İşlemler** paneli, role göre 5–6 düğmeyle sık yapılan işleri başlatır (ör. Yeni Üye, Ödeme Kaydet, Zimmet Ver, Hurda Talepleri).
+- "Son Bildirimler" kartı, rolün görebildiği açık uyarıları (düşük stok, gecikmiş iade, yaklaşan ve geciken bakım) gösterir; satıra basınca ilgili kayıt açılır.
 - Göstergeler her 60 saniyede bir yenilenir.
 - Gecikmiş zimmet ve bakım kontrolleri her gün otomatik çalışır; uygulama başlarken de bir kez çalıştırılır.
 

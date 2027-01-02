@@ -36,10 +36,12 @@ export interface StatCardProps {
   tone: Tone
   /** The page that lists what is counted; the whole card becomes a link. */
   to?: string
+  /** Accessible name of the link, with the number ("Düşük Stok: 3"). */
+  linkLabel?: string
 }
 
 /** Dashboard indicator: icon tile, label, value (30/700), subtitle. */
-export function StatCard({ label, value, subtitle, icon, tone, to }: StatCardProps) {
+export function StatCard({ label, value, subtitle, icon, tone, to, linkLabel }: StatCardProps) {
   const content = (
     <>
       <span className={`${styles.ico} ${styles[tone]}`}>{icon}</span>
@@ -50,7 +52,7 @@ export function StatCard({ label, value, subtitle, icon, tone, to }: StatCardPro
   )
   const className = `${styles.card} ${styles.stat}`
   return to ? (
-    <Link to={to} className={`${className} ${styles.linked}`}>
+    <Link to={to} aria-label={linkLabel} className={`${className} ${styles.linked}`}>
       {content}
     </Link>
   ) : (

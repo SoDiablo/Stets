@@ -471,6 +471,7 @@ def list_assignments(
     person_id: int | None = None,
     equipment_id: int | None = None,
     overdue_only: bool = False,
+    open_only: bool = False,
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> Page[Any]:
@@ -480,6 +481,7 @@ def list_assignments(
         person_id=person_id,
         equipment_id=equipment_id,
         overdue_only=overdue_only,
+        open_only=open_only,
         date_from=date_from,
         date_to=date_to,
     )

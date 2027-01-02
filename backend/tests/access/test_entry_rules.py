@@ -247,7 +247,12 @@ def test_who_is_inside(teknik_client, db_session, court, member):
     make_access_log(db_session, member, facility_id=court.facility_id, created_at=START)
 
     assert teknik_client.get("/api/v1/access/inside").json() == [
-        {"user_id": member.user_id, "facility_name": "Kort 1", "entered_at": "2027-01-05T15:00:00Z"}
+        {
+            "user_id": member.user_id,
+            "full_name": member.full_name,
+            "facility_name": "Kort 1",
+            "entered_at": "2027-01-05T15:00:00Z",
+        }
     ]
 
 

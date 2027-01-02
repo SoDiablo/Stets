@@ -10,6 +10,7 @@
  */
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
 import { usePermission } from '../../shared/hooks/useAuth'
 import { maintenanceTypeLabel } from '../../shared/labels/tr'
 import { Button } from '../../shared/ui/Button'
@@ -134,13 +135,19 @@ function FacilitySelect({
 }
 
 function PlansTab({ emptyAction }: { emptyAction?: ReactNode }) {
-  const [filters, setFilters] = useState<PlanFilters>(DEFAULT_PLAN_FILTERS)
+  // The dashboard card opens the page with ?durum=YAKLASAN.
+  const [params] = useSearchParams()
+  const [filters, setFilters] = useState<PlanFilters>(() => ({
+    ...DEFAULT_PLAN_FILTERS,
+    dueSoon: params.get('durum') === 'YAKLASAN',
+  }))
   const update = (change: Partial<PlanFilters>) =>
     setFilters((current) => ({ ...current, page: 1, ...change }))
   const filtersActive =
     filters.facilityId !== '' ||
     filters.maintenanceType !== '' ||
-    filters.active !== DEFAULT_PLAN_FILTERS.active
+    filters.active !== DEFAULT_PLAN_FILTERS.active ||
+    !!filters.dueSoon
 
   return (
     <>
@@ -164,6 +171,11 @@ function PlansTab({ emptyAction }: { emptyAction?: ReactNode }) {
             </option>
           ))}
         </Select>
+        <Checkbox
+          label="Yalnız yaklaşan ve gecikenler"
+          checked={!!filters.dueSoon}
+          onChange={(event) => update({ dueSoon: event.target.checked })}
+        />
         <Checkbox
           label="Pasifleri göster"
           checked={filters.active === ''}

@@ -1,6 +1,7 @@
 /** Üyeler — /uyeler (P3-K1). Yönetici and Teknik Personel list and open member accounts. */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import { formatDateTime } from '../../shared/format'
 import { userActiveLabel, userActiveTone } from '../../shared/labels/tr'
@@ -33,13 +34,16 @@ export function MembersPage() {
   const [filter, setFilter] = useState({ q: '', page: 1, passive: false })
   // Changing the key clears the search box when "Filtreleri Temizle" is used.
   const [searchKey, setSearchKey] = useState(0)
-  const [adding, setAdding] = useState(false)
+  // From the dashboard: ?yeni=1, ?iceride=1, ?islem=erisim
+  const [params] = useSearchParams()
+  const [insideOnly, setInsideOnly] = useState(params.get('iceride') === '1')
+  const [adding, setAdding] = useState(params.get('yeni') === '1')
   const [editing, setEditing] = useState<Member | null>(null)
   // A new member usually buys a subscription: the form follows, and can be closed.
   const [selling, setSelling] = useState<Member | null>(null)
   const [historyOf, setHistoryOf] = useState<Member | null>(null)
   const [passFor, setPassFor] = useState<Member | null>(null)
-  const [leaving, setLeaving] = useState<Member | null>(null)
+  const [leaving, setLeaving] = useState<Pick<Member, 'user_id' | 'full_name'> | null>(null)
   const inside = useQuery({
     queryKey: accessKeys.inside,
     queryFn: ({ signal }) => accessApi.inside(signal),
@@ -53,7 +57,8 @@ export function MembersPage() {
     'users',
     members.data?.items.map((member) => member.user_id),
   )
-  const entryOf = (member: Member) => inside.data?.find((entry) => entry.user_id === member.user_id)
+  const entryOf = (member: Pick<Member, 'user_id'>) =>
+    inside.data?.find((entry) => entry.user_id === member.user_id)
   const columns: Column<Member>[] = [
     {
       key: 'name',
@@ -145,8 +150,59 @@ export function MembersPage() {
     },
   ]
 
+  const insideColumns: Column<InsideMember>[] = [
+    {
+      key: 'name',
+      header: 'Ad Soyad',
+      render: (entry) => (
+        <span className={photoStyles.withName}>
+          <MemberPhoto path={photoPath(entry.user_id)} name={entry.full_name} />
+          {entry.full_name}
+        </span>
+      ),
+    },
+    { key: 'area', header: 'Alan', render: (entry) => entry.facility_name },
+    {
+      key: 'entered',
+      header: 'Giriş Saati',
+      render: (entry) => formatDateTime(entry.entered_at),
+    },
+    {
+      key: 'actions',
+      header: 'İşlemler',
+      align: 'actions',
+      render: (entry) => (
+        <Button
+          variant="ghost"
+          aria-label={`${entry.full_name}: çıkış yap`}
+          onClick={() => setLeaving(entry)}
+        >
+          Çıkış Yap
+        </Button>
+      ),
+    },
+  ]
+  const insideRows = (inside.data ?? []).filter((entry) =>
+    entry.full_name.toLocaleLowerCase('tr').includes(filter.q.trim().toLocaleLowerCase('tr')),
+  )
+
   let body
-  if (members.isPending) {
+  if (insideOnly) {
+    body = inside.isPending ? (
+      <Skeleton lines={4} label="İçerideki üyeler yükleniyor" />
+    ) : inside.isError ? null : insideRows.length === 0 ? (
+      <EmptyState icon={<UsersIcon />} title={filter.q ? 'Üye bulunamadı' : 'İçeride üye yok'}>
+        QR ile giriş yapan üyeler çıkana kadar burada görünür.
+      </EmptyState>
+    ) : (
+      <Table
+        columns={insideColumns}
+        rows={insideRows}
+        rowKey={(entry) => entry.user_id}
+        caption="İçerideki üyeler"
+      />
+    )
+  } else if (members.isPending) {
     body = <Skeleton lines={6} label="Üyeler yükleniyor" />
   } else if (members.isError) {
     body = (
@@ -210,13 +266,24 @@ export function MembersPage() {
             onSearch={(q) => setFilter((current) => ({ ...current, q, page: 1 }))}
           />
           <Checkbox
+            label="Yalnız içeridekiler"
+            checked={insideOnly}
+            onChange={(event) => setInsideOnly(event.target.checked)}
+          />
+          <Checkbox
             label="Pasifleri göster"
+            disabled={insideOnly}
             checked={filter.passive}
             onChange={(event) =>
               setFilter((current) => ({ ...current, page: 1, passive: event.target.checked }))
             }
           />
         </Toolbar>
+        {params.get('islem') === 'erisim' ? (
+          <InlineAlert tone="info" title="Erişim QR'ı: ">
+            üyeyi arayın ve satırındaki "Erişim QR'ı" düğmesine basın.
+          </InlineAlert>
+        ) : null}
         {inside.isError ? (
           <InlineAlert tone="warning" title="İçerideki üyeler gösterilemiyor. ">
             Sayfayı yenileyip tekrar deneyin.
@@ -256,7 +323,7 @@ function ExitDialog({
   entry,
   onClose,
 }: {
-  member: Member
+  member: Pick<Member, 'user_id' | 'full_name'>
   entry?: InsideMember
   onClose: () => void
 }) {

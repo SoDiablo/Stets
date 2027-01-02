@@ -61,7 +61,8 @@ export interface EquipmentFilters {
   /** Product or category name; Turkish case rules are applied by the backend (D-27). */
   q: string
   category_id: string
-  stock_state: StockState | ''
+  /** AZALAN: at or below the minimum, TUKENDI included (the number on the dashboard). */
+  stock_state: StockState | 'AZALAN' | ''
   /** Passive and scrapped products too. */
   passive: boolean
 }
@@ -154,7 +155,8 @@ export const equipmentApi = {
         page_size: PAGE_SIZE,
         q: q || undefined,
         category_id: category_id || undefined,
-        stock_state: stock_state || undefined,
+        stock_state: (stock_state !== 'AZALAN' && stock_state) || undefined,
+        low_stock: stock_state === 'AZALAN' || undefined,
         status: passive ? undefined : 'AKTIF',
       },
       { signal },

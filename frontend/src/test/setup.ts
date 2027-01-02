@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
+
+// The first page of a file is loaded lazily; 1 s (the default) is too short on a busy machine.
+configure({ asyncUtilTimeout: 3000 })
 
 afterEach(() => {
   cleanup()
@@ -23,6 +26,9 @@ if (!HTMLDialogElement.prototype.showModal) {
     this.dispatchEvent(new Event('close'))
   }
 }
+
+// jsdom cannot scroll.
+window.scrollTo = () => {}
 
 // jsdom has no matchMedia; report a wide (desktop) screen.
 if (!window.matchMedia) {

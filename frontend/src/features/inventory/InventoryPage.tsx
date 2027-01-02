@@ -12,7 +12,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Minus } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import { formatNumber } from '../../shared/format'
 import { usePermission } from '../../shared/hooks/useAuth'
@@ -21,6 +21,7 @@ import { Button, IconButton } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { Checkbox, Select } from '../../shared/ui/Field'
 import { EditIcon, EmptyBoxIcon, PlusIcon } from '../../shared/ui/icons'
+import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, NoResults, Skeleton } from '../../shared/ui/States'
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
@@ -36,7 +37,6 @@ import {
   type Equipment,
   type EquipmentFilters,
   type ManualMovementType,
-  type StockState,
 } from './api'
 import { EquipmentFormModal } from './EquipmentFormModal'
 import { EquipmentStateBadge, PassivateDialog, StatusAction } from './equipment-status'
@@ -58,7 +58,12 @@ const NO_FILTERS: EquipmentFilters = {
 export function InventoryPage() {
   const { hasRole } = usePermission()
   const canManage = hasRole('DEPO_SORUMLUSU')
-  const [filters, setFilters] = useState<EquipmentFilters>(NO_FILTERS)
+  // From the dashboard: ?durum=AZALAN, ?islem=giris
+  const [params] = useSearchParams()
+  const [filters, setFilters] = useState<EquipmentFilters>(() => ({
+    ...NO_FILTERS,
+    stock_state: params.get('durum') === 'AZALAN' ? 'AZALAN' : '',
+  }))
   // Changing the key clears the search box when "Filtreleri Temizle" is used.
   const [searchKey, setSearchKey] = useState(0)
   const [formTarget, setFormTarget] = useState<FormTarget | null>(null)
@@ -268,9 +273,12 @@ export function InventoryPage() {
             <Select
               aria-label="Stok durumu"
               value={filters.stock_state}
-              onChange={(event) => update({ stock_state: event.target.value as StockState | '' })}
+              onChange={(event) =>
+                update({ stock_state: event.target.value as EquipmentFilters['stock_state'] })
+              }
             >
               <option value="">Tüm Durumlar</option>
+              <option value="AZALAN">Minimumda, altında veya tükendi</option>
               {STOCK_STATES.map((state) => (
                 <option key={state} value={state}>
                   {stockStateLabel[state]}
@@ -283,6 +291,11 @@ export function InventoryPage() {
               onChange={(event) => update({ passive: event.target.checked })}
             />
           </Toolbar>
+          {canManage && params.get('islem') === 'giris' ? (
+            <InlineAlert tone="info" title="Stok girişi: ">
+              ürünü arayın ve satırındaki "+" düğmesine basın.
+            </InlineAlert>
+          ) : null}
           {body}
         </InventoryTabs>
       </Card>

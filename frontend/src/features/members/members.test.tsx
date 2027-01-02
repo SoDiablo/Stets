@@ -214,7 +214,14 @@ describe('Üyeler (/uyeler)', () => {
   })
 
   it('staff close the entry of a member who forgot to scan out (P3-H4)', async () => {
-    let inside = [{ user_id: 9, facility_name: 'Kort 1', entered_at: '2027-01-05T15:00:00Z' }]
+    let inside = [
+      {
+        user_id: 9,
+        full_name: 'Elif Şahin',
+        facility_name: 'Kort 1',
+        entered_at: '2027-01-05T15:00:00Z',
+      },
+    ]
     const api = openMembers(
       {
         'GET /api/v1/access/inside': () => inside,
@@ -246,7 +253,12 @@ describe('Üyeler (/uyeler)', () => {
     const message = 'Üye şu an içeride görünmüyor.'
     openMembers({
       'GET /api/v1/access/inside': [
-        { user_id: 9, facility_name: 'Kort 1', entered_at: '2027-01-05T15:00:00Z' },
+        {
+          user_id: 9,
+          full_name: 'Elif Şahin',
+          facility_name: 'Kort 1',
+          entered_at: '2027-01-05T15:00:00Z',
+        },
       ],
       'POST /api/v1/access/members/:id/exit': apiError(409, 'CONFLICT', message),
     })

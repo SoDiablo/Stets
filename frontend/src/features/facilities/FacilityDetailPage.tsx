@@ -6,7 +6,7 @@
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import { formatDate, formatDateTime, formatNumber } from '../../shared/format'
 import { usePermission } from '../../shared/hooks/useAuth'
@@ -57,7 +57,12 @@ export function FacilityDetailPage() {
   const facilityId = Number(id)
   const validId = Number.isInteger(facilityId) && facilityId > 0
   const { hasRole } = usePermission()
-  const [tab, setTab] = useState<TabKey>('genel')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<TabKey>(
+    params.get('sekme') === 'kapanislar' && hasRole('YONETICI', 'TEKNIK_PERSONEL')
+      ? 'kapanislar'
+      : 'genel',
+  )
   const [editing, setEditing] = useState(false)
   const [changingStatus, setChangingStatus] = useState(false)
 

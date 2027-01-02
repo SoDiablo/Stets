@@ -19,11 +19,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.time import today_local
-from app.modules.facilities.faults.models import FaultReport, FaultStatus
+from app.modules.facilities.faults.models import FaultReport
+from app.modules.facilities.faults.repository import CLOSED_STATUSES
 from app.modules.facilities.maintenance.models import MaintenancePlan
 from app.modules.facilities.maintenance.service import UPCOMING_WINDOW_DAYS
-
-CLOSED_FAULT_STATUSES = (FaultStatus.COZULDU, FaultStatus.HURDA)
 
 
 def stats(session: Session) -> dict[str, int]:
@@ -31,7 +30,7 @@ def stats(session: Session) -> dict[str, int]:
     open_faults = session.scalar(
         select(func.count())
         .select_from(FaultReport)
-        .where(FaultReport.status.not_in(CLOSED_FAULT_STATUSES))
+        .where(FaultReport.status.not_in(CLOSED_STATUSES))
     )
     active = (MaintenancePlan.is_active.is_(True),)
     upcoming = session.scalar(

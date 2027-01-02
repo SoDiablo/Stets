@@ -145,7 +145,8 @@ export function SubscriptionsPage() {
   const [page, setPage] = useState(1)
   const [params, setParams] = useSearchParams()
   const openId = Number(params.get(OPEN_PARAM)) || null
-  const [creating, setCreating] = useState(false)
+  // "Yeni Abonelik" on the dashboard opens the form with ?yeni=1.
+  const [creating, setCreating] = useState(params.get('yeni') === '1')
   const list = useQuery({
     queryKey: subscriptionKeys.list(filters, page),
     queryFn: ({ signal }) => subscriptionsApi.list(filters, page, signal),
