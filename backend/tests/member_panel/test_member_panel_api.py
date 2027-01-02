@@ -18,7 +18,7 @@ from app.modules.reservations.service import (
 )
 from app.modules.subscriptions import service as subscriptions
 from app.modules.subscriptions.service import PaymentStatus, SubscriptionSummary, SubscriptionType
-from tests.factories import make_facility, make_member
+from tests.factories import make_facility, make_member, make_subscription
 
 URL = "/api/v1/me"
 NOW = datetime(2027, 1, 5, 12)
@@ -221,6 +221,11 @@ def test_subscriptions_with_area_payment_and_dates(client_as, db_session, member
     )
     paid = {1: PaymentStatus.ODEME_BEKLENIYOR, 2: PaymentStatus.ODENDI}
     monkeypatch.setattr(subscriptions, "get_payment_status", lambda _s, number: paid[number])
+    money = {number: make_subscription(db_session).subscription_id for number in paid}
+    real = subscriptions.get_member_money(db_session, money.values())
+    monkeypatch.setattr(
+        subscriptions, "get_member_money", lambda _s, ids: {i: real[money[i]] for i in ids}
+    )
 
     with frozen_time(NOW):
         body = client_as(user=member).get(f"{URL}/subscriptions").json()
@@ -235,7 +240,13 @@ def test_subscriptions_with_area_payment_and_dates(client_as, db_session, member
     assert (fixed["payment_status"], fixed["renewal_requested"]) == ("ODENDI", False)
 
 
-def test_the_current_subscription_comes_before_the_next_period(client_as, member, monkeypatch):
+def test_the_current_subscription_comes_before_the_next_period(
+    client_as, db_session, member, monkeypatch
+):
+    own = make_subscription(
+        db_session, member, starts_on=date(2026, 12, 16), ends_on=date(2027, 1, 14)
+    )
+
     def unlimited(number: int, starts_on: date, ends_on: date) -> SubscriptionSummary:
         return SubscriptionSummary(
             subscription_id=number,
@@ -256,9 +267,13 @@ def test_the_current_subscription_comes_before_the_next_period(client_as, member
         subscriptions, "get_payment_status", lambda _s, _id: PaymentStatus.ODEME_BEKLENIYOR
     )
 
+    real = subscriptions.get_member_money(db_session, [own.subscription_id])[own.subscription_id]
+    monkeypatch.setattr(subscriptions, "get_member_money", lambda _s, ids: dict.fromkeys(ids, real))
+
     with frozen_time(NOW):
         current, ahead = client_as(user=member).get(f"{URL}/subscriptions").json()["subscriptions"]
 
     assert (current["subscription_id"], current["has_started"]) == (1, True)
     assert (ahead["subscription_id"], ahead["has_started"]) == (2, False)
-    assert current["next_period"] == {"starts_on": "2027-01-15", "ends_on": "2027-02-13"}
+    period = current["next_period"]
+    assert (period["starts_on"], period["ends_on"]) == ("2027-01-15", "2027-02-13")

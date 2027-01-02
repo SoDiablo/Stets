@@ -28,6 +28,7 @@ from app.modules.reports.service import (
     AssignmentStatus,
     ExportFormat,
     MovementType,
+    PaymentFilter,
     PaymentStatus,
     ReservationStatus,
     StockState,
@@ -35,7 +36,7 @@ from app.modules.reports.service import (
     SubscriptionType,
 )
 from app.modules.reservations.service import ReservationReportFilters
-from app.modules.subscriptions.service import SubscriptionReportFilters
+from app.modules.subscriptions.service import PaymentFilters, SubscriptionReportFilters
 
 router = APIRouter(prefix="/reports", tags=["Raporlar"])
 
@@ -269,3 +270,26 @@ def export_subscriptions(
     session: Session = Depends(get_db),
 ) -> Response:
     return _file(service.subscription_report(session, filters), file_format)
+
+
+@router.get(
+    "/payments/export",
+    response_class=Response,
+    summary="Ödeme raporunu indir",
+    description="Ödemeler sayfasının süzgeçleriyle aynı abonelikler; PDF veya Excel.",
+    responses=FILE_RESPONSES,
+)
+def export_payments(
+    file_format: ExportFormat = _FORMAT,
+    q: str | None = Query(None, max_length=100, description="Üye adı, telefon veya e-posta."),
+    state: PaymentFilter | None = Query(None, description="Ödeme durumu."),
+    plan_id: int | None = Query(None, gt=0, description="Plan."),
+    starts_from: date | None = Query(None, description="Başlangıcı bu gün veya sonrası."),
+    starts_to: date | None = Query(None, description="Başlangıcı bu gün veya öncesi."),
+    _user: User = Depends(desk_readers),
+    session: Session = Depends(get_db),
+) -> Response:
+    filters = PaymentFilters(
+        q=q, state=state, plan_id=plan_id, starts_from=starts_from, starts_to=starts_to
+    )
+    return _file(service.payment_report(session, filters), file_format)

@@ -37,6 +37,7 @@ READERS = {
     "maintenance": {Y, T},
     "reservations": {Y, T},
     "subscriptions": {Y, T},
+    "payments": {Y, T},  # the Ödemeler page (#175)
 }
 
 

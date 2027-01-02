@@ -11,13 +11,15 @@ export interface ModalProps {
   children: ReactNode
   /** Buttons: "Vazgeç" (secondary) + action verb (primary or danger). */
   footer?: ReactNode
+  /** 820 px instead of 480 px, for a form with cards. */
+  wide?: boolean
 }
 
 /**
  * Dialog on the native <dialog> element: the page behind is inert (focus stays inside), Esc
- * closes, and focus returns to the element that opened it. Max width 480 px.
+ * closes, and focus returns to the element that opened it. Max width 480 px (`wide`: 820 px).
  */
-export function Modal({ open, onClose, title, children, footer }: ModalProps) {
+export function Modal({ open, onClose, title, children, footer, wide }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   const titleId = useId()
@@ -40,7 +42,7 @@ export function Modal({ open, onClose, title, children, footer }: ModalProps) {
   return (
     <dialog
       ref={ref}
-      className={styles.dialog}
+      className={wide ? `${styles.dialog} ${styles.wide}` : styles.dialog}
       aria-labelledby={titleId}
       onCancel={(event) => {
         // Esc: keep React in control of `open`.

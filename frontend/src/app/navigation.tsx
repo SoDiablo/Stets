@@ -39,6 +39,13 @@ export const MAIN_NAV: readonly NavItem[] = [
   },
   { page: 'uyeler', label: 'Üyeler', path: '/uyeler', icon: UsersIcon },
   { page: 'abonelikler', label: 'Abonelikler', path: '/abonelikler', icon: ClipboardIcon },
+  {
+    page: 'planlar',
+    label: 'Abonelik Planları',
+    path: '/abonelik-planlari',
+    icon: ClipboardIcon,
+  },
+  { page: 'odemeler', label: 'Ödemeler', path: '/odemeler', icon: ChartIcon },
   { page: 'kapilar', label: 'QR Kapıları', path: '/kapilar', icon: QrIcon },
   { page: 'kullanicilar', label: 'Kullanıcı Yönetimi', path: '/kullanicilar', icon: UsersIcon },
   { page: 'denetim', label: 'Denetim Kayıtları', path: '/denetim', icon: ClipboardIcon },

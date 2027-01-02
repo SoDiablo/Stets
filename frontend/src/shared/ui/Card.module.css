@@ -32,6 +32,15 @@
   gap: var(--s-1);
 }
 
+.linked {
+  color: inherit;
+  text-decoration: none;
+}
+
+.linked:hover {
+  border-color: var(--c-border-hover);
+}
+
 .ico {
   width: 36px;
   height: 36px;

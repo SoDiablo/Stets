@@ -64,6 +64,7 @@ def committed(migrated_engine: Engine) -> Iterator[SimpleNamespace]:
             text("DELETE FROM subscriptions WHERE renews_subscription_id = :old"), ids
         )
         connection.execute(text("DELETE FROM subscriptions WHERE subscription_id = :old"), ids)
+        connection.execute(text("DELETE FROM notifications WHERE user_id = :m"), ids)
         connection.execute(text("DELETE FROM users WHERE user_id IN (:m, :c)"), ids)
         connection.execute(text("DELETE FROM persons WHERE person_id = :p"), ids)
 
@@ -209,6 +210,7 @@ def test_a_booking_at_the_same_moment_wins_over_a_fixed_hour_renewal(migrated_en
                 "DELETE FROM reservations WHERE facility_id = :area",
                 "DELETE FROM subscriptions WHERE facility_id = :area",
                 "DELETE FROM facilities WHERE facility_id = :area",
+                "DELETE FROM notifications WHERE user_id IN :users",
                 "DELETE FROM users WHERE user_id IN :users",
                 "DELETE FROM persons WHERE person_id IN :persons",
             ):

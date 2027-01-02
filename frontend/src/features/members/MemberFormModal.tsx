@@ -12,7 +12,7 @@ import { Modal } from '../../shared/ui/Modal'
 import { useToast } from '../../shared/ui/toast-context'
 import { SearchInput } from '../../shared/ui/Toolbar'
 import styles from '../users/UsersPage.module.css'
-import { memberKeys, membersApi, type LinkablePerson } from './api'
+import { memberKeys, membersApi, type LinkablePerson, type Member } from './api'
 import { memberFormSchema, type MemberFormInput, type MemberFormValues } from './member-schema'
 
 const SERVER_FIELDS = ['full_name', 'email', 'phone', 'password', 'person_id'] as const
@@ -29,7 +29,13 @@ function personText(person: LinkablePerson): string {
     .join(' · ')
 }
 
-export function MemberFormModal({ onClose }: { onClose: () => void }) {
+export function MemberFormModal({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void
+  onCreated: (member: Member) => void
+}) {
   const formId = useId()
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -69,6 +75,7 @@ export function MemberFormModal({ onClose }: { onClose: () => void }) {
       void queryClient.invalidateQueries({ queryKey: memberKeys.all })
       toast.show(`Üye hesabı oluşturuldu: ${saved.full_name}.`)
       onClose()
+      onCreated(saved)
     },
     onError: (error) => {
       const fields = error instanceof ApiError ? error.fieldErrors : {}

@@ -738,3 +738,13 @@ def list_for_report(
         )
         for row, member_name, _ in rows
     ]
+
+
+def reservation_names(session: Session, reservation_ids: Collection[int]) -> dict[int, str]:
+    """`Tenis Kortu, 05.01.2027 18:00` for each id: the history of a subscription (#175)."""
+    rows = repository.by_ids(session, reservation_ids)
+    names = _facility_names(session, (row.facility_id for row in rows))
+    return {
+        row.reservation_id: f"{names[row.facility_id]}, {format_datetime(row.starts_at)}"
+        for row in rows
+    }

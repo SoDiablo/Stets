@@ -355,7 +355,11 @@ STEPS: tuple[Step, ...] = (
     Step("İadeler: Sağlam, Hasarlı (arıza açar), Kayıp", ("H3", "F0", "F5"), _returns),
     Step("Depoda arıza ve onarım", ("F5", "F6"), _faults),
     Step("Gecikme ve bakım uyarıları (günlük işler)", ("H4", "F4"), _alerts),
-    Step("Üyeler, randevular, ekipman talepleri, giriş/çıkış", (), reservations.load),
+    Step(
+        "Üyeler, abonelikler ve ödemeler, randevular, ekipman talepleri, giriş/çıkış",
+        (),
+        reservations.load,
+    ),
 )
 
 

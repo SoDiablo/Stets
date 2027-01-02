@@ -4,9 +4,11 @@ Confirmed (#127, KAPSAM decision 7): the member asks for the renewal from the me
 new period starts as "Ödeme bekleniyor"; after the 5-day grace period a subscription that was not
 renewed closes, and using it again needs a new subscription.
 
-PROVISIONAL, waiting for the team (SORULAR – #127); each sits in one place so it can change alone:
-- `periods.next_period_dates`: the new period starts the day after the old one ends and lasts as
-  many days as the old one; a package gets the same hours again (unused hours are not carried over).
+The new period (#175, `pricing.next_period`): the same plan from the day after the old end, one
+month for a monthly plan, at the plan's price of today or the price staff set for the next period.
+That price is used once: the new period starts without one. Unused hours are not carried over.
+
+PROVISIONAL, waiting for the team (SORULAR – #127):
 - `RENEWAL_OPENS_DAYS`: a renewal can be asked for from the notice day (5 days before the end)
   until the last grace day, the same window Aboneliğim shows.
 
@@ -32,11 +34,15 @@ from app.core import audit
 from app.core.audit import AuditAction
 from app.core.errors import ConflictError, NotFoundError
 from app.core.models import User
+from app.core.money import format_money
 from app.core.time import format_date, today_local, utc_now
+from app.modules.notifications import service as notifications
 from app.modules.subscriptions import repository
 from app.modules.subscriptions import service as subscriptions
 from app.modules.subscriptions.models import Subscription, SubscriptionStatus, SubscriptionType
-from app.modules.subscriptions.periods import grace_ends_on, next_period_dates
+from app.modules.subscriptions.payments import service as payments
+from app.modules.subscriptions.periods import grace_ends_on
+from app.modules.subscriptions.pricing import next_period
 from app.modules.subscriptions.schemas import FixedSubscriptionCreate, SubscriptionCreate
 
 RENEWAL_OPENS_DAYS = 5  # PROVISIONAL: from the renewal notice day on
@@ -121,7 +127,15 @@ def _open_next_period(session: Session, member: User, subscription_id: int) -> S
     refusal = _refusal(session, old, today_local())
     if refusal is not None:
         raise refusal
-    starts_on, ends_on = next_period_dates(old.starts_on, old.ends_on)
+    plan = repository.get_plan(session, old.plan_id) if old.plan_id is not None else None
+    period = next_period(old, plan)
+    chosen = {"confirm_overlap": True}  # it starts after the old one ends
+    if plan is not None:
+        chosen |= {
+            "plan_id": plan.plan_id,
+            "discount_percent": period.discount_percent,
+            "custom_price": period.custom_price,
+        }
     if old.subscription_type == SubscriptionType.SABIT_SAAT:
         new = subscriptions.add_fixed_subscription(
             session,
@@ -129,11 +143,13 @@ def _open_next_period(session: Session, member: User, subscription_id: int) -> S
             FixedSubscriptionCreate(
                 member_user_id=member.user_id,
                 facility_id=old.facility_id,
-                starts_on=starts_on,
-                ends_on=ends_on,
+                starts_on=period.starts_on,
+                ends_on=period.ends_on,
                 fixed_weekday=old.fixed_weekday,
                 fixed_start_time=old.fixed_start_time,
+                **chosen,
             ),
+            renewal=True,
         )
     else:
         new = subscriptions.add_subscription(
@@ -142,11 +158,16 @@ def _open_next_period(session: Session, member: User, subscription_id: int) -> S
             SubscriptionCreate(
                 member_user_id=member.user_id,
                 subscription_type=old.subscription_type,
-                starts_on=starts_on,
-                ends_on=ends_on,
-                package_hours=old.package_hours,
+                starts_on=period.starts_on,
+                ends_on=period.ends_on,
+                package_hours=period.package_hours,
+                **chosen,
             ),
+            renewal=True,
         )
+    if plan is None and period.price is not None:  # an old subscription with a price of its own
+        new.custom_price = new.price = period.price
+        payments.sync_status(new, new.price * 0, member)
     new.renews_subscription_id = old.subscription_id
     old.renewal_requested_at = utc_now()
     session.flush()
@@ -161,7 +182,17 @@ def _open_next_period(session: Session, member: User, subscription_id: int) -> S
             "new_subscription_id": new.subscription_id,
             "starts_on": new.starts_on,
             "ends_on": new.ends_on,
+            "price": new.price,
         },
+    )
+    due = f" Ödenecek tutar: {format_money(new.price)}." if new.price else ""
+    notifications.notify_user(
+        session,
+        member.user_id,
+        "Yeni döneminiz hazırlandı",
+        f"{format_date(new.starts_on)} – {format_date(new.ends_on)} dönemi hazır.{due}",
+        entity_type="subscription",
+        entity_id=new.subscription_id,
     )
     return new
 

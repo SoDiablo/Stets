@@ -1,7 +1,8 @@
 """[P3-L3] #127 — the member's renewal request (real MySQL, rolled-back session).
 
-Dates are relative to today (Europe/Istanbul). The period rule under test is PROVISIONAL
-(renewals/service.py `_next_period`): next day after the end, same length, same package hours.
+Dates are relative to today (Europe/Istanbul). Without a plan the next
+period starts the day after the end, with the same length and package hours; with a plan see
+test_plan_renewals.py.
 """
 
 from datetime import time, timedelta

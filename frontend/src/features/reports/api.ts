@@ -190,13 +190,14 @@ export const reportsApi = {
 export type ExportFormat = 'pdf' | 'xlsx'
 
 /** Backend report type of each tab (api-contracts §3.2). */
-export const EXPORT_TYPES: Record<ReportTab, string> = {
+export const EXPORT_TYPES: Record<ReportTab | 'odemeler', string> = {
   stok: 'stock-status',
   hareketler: 'stock-movements',
   zimmetler: 'equipment-usage',
   bakim: 'maintenance',
   randevular: 'reservations',
   abonelikler: 'subscriptions',
+  odemeler: 'payments', // no tab: the Ödemeler page (#175)
 }
 
 type ExportFilters = Record<string, string>
@@ -253,7 +254,7 @@ export const exportFilters = {
 }
 
 export function downloadReport(
-  tab: ReportTab,
+  tab: keyof typeof EXPORT_TYPES,
   format: ExportFormat,
   filters: ExportFilters,
 ): Promise<DownloadedFile> {

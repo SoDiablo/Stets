@@ -36,6 +36,7 @@ ReservationStatus = reservations.ReservationStatus
 SubscriptionType = subscriptions.SubscriptionType
 SubscriptionState = subscriptions.SubscriptionState
 PaymentStatus = subscriptions.PaymentStatus
+PaymentFilter = subscriptions.PaymentFilter
 
 # A file never grows beyond this; the header then says that only the first rows are shown.
 EXPORT_LIMIT = 5000
@@ -76,6 +77,11 @@ SUBSCRIPTION_TYPE_LABELS = {
 }
 SUBSCRIPTION_STATE_LABELS = {"AKTIF": "Aktif", "EK_SURE": "Ek sürede", "KAPANDI": "Kapandı"}
 PAYMENT_STATUS_LABELS = {"ODEME_BEKLENIYOR": "Ödeme bekleniyor", "ODENDI": "Ödendi"}
+PAYMENT_STATE_LABELS = PAYMENT_STATUS_LABELS | {
+    "KISMI": "Kısmi ödendi",
+    "GECIKTI": "Gecikti",
+    "ODENMEDI": "Ödemesi tamamlanmayanlar",
+}
 
 # D-04, as on the Stock screen: the sign shows the effect on the usable stock.
 PLUS_TYPES = frozenset({"GIRIS", "IADE", "ONARIM"})
@@ -85,7 +91,7 @@ MINUS_TYPES = frozenset({"CIKIS", "ZIMMET"})
 @dataclass(frozen=True)
 class Column:
     header: str
-    # text | number | date (a date or a timestamp) | datetime
+    # text | number | money | date (a date or a timestamp) | datetime
     kind: str = "text"
     # Relative width in the PDF.
     width: float = 1.0
@@ -538,4 +544,57 @@ def subscription_report(
         ],
         filters=shown,
         total=len(rows),
+    )
+
+
+# --- Ödemeler (#175) ---------------------------------------------------------------------------
+
+
+def payment_report(session: Session, filters: subscriptions.PaymentFilters) -> Report:
+    """The Ödemeler page with its filters, late ones first."""
+    items, total = _all_items(
+        lambda params: subscriptions.payment_overview(session, params, filters)
+    )
+    shown: list[tuple[str, str]] = []
+    if filters.q:
+        shown.append(("Arama", filters.q))
+    if filters.state is not None:
+        shown.append(("Ödeme", _label(PAYMENT_STATE_LABELS, filters.state) or ""))
+    if filters.plan_id is not None:
+        shown.append(("Plan", subscriptions.get_plan_name(session, filters.plan_id)))
+    shown += _range_filter(filters.starts_from, filters.starts_to, "Başlangıç")
+    return Report(
+        key="odemeler",
+        title="Ödeme Raporu",
+        columns=[
+            Column("Üye", width=1.5),
+            Column("Telefon", width=1.1),
+            Column("Plan", width=1.5),
+            Column("Başlangıç", "date", 0.9),
+            Column("Bitiş", "date", 0.9),
+            Column("Fiyat", "money", 1.0),
+            Column("Ödenen", "money", 1.0),
+            Column("Kalan", "money", 1.0),
+            Column("Durum", width=1.1),
+            Column("Son ödeme", "datetime", 1.1),
+            Column("Yöntem", width=0.7),
+        ],
+        rows=[
+            [
+                item.member_name,
+                item.member_phone,
+                item.plan_name or _label(SUBSCRIPTION_TYPE_LABELS, item.subscription_type),
+                item.starts_on,
+                item.ends_on,
+                item.price,
+                item.paid_total,
+                item.remaining_amount,
+                _label(PAYMENT_STATE_LABELS, item.payment_state),
+                item.last_paid_at,
+                item.last_method and subscriptions.METHOD_LABELS[item.last_method],
+            ]
+            for item in items
+        ],
+        filters=shown,
+        total=total,
     )

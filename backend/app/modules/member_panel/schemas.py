@@ -6,7 +6,11 @@ from pydantic import BaseModel
 
 from app.core.time import UtcDateTime
 from app.modules.reservations.service import EquipmentRequestStatus, ReservationStatus
-from app.modules.subscriptions.service import PaymentStatus, SubscriptionType
+from app.modules.subscriptions.service import (
+    MemberSubscriptionMoney,
+    PaymentStatus,
+    SubscriptionType,
+)
 
 
 class EquipmentRequestOut(BaseModel):
@@ -38,12 +42,7 @@ class CancelResult(BaseModel):
     credit_returned: bool
 
 
-class NextPeriod(BaseModel):
-    starts_on: date
-    ends_on: date
-
-
-class MySubscription(BaseModel):
+class MySubscription(MemberSubscriptionMoney):
     subscription_id: int
     subscription_type: SubscriptionType
     facility_name: str | None
@@ -58,7 +57,6 @@ class MySubscription(BaseModel):
     payment_status: PaymentStatus
     renewal_requested: bool
     has_started: bool  # False: the next period of a renewal, or one sold in advance
-    next_period: NextPeriod  # what a renewal would open
 
 
 class MySubscriptions(BaseModel):

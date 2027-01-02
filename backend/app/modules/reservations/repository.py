@@ -243,6 +243,12 @@ def save_equipment_limit(
     return equipment_limit(session, area_type, equipment_id)
 
 
+def by_ids(session: Session, reservation_ids: Collection[int]) -> list[Reservation]:
+    return list(
+        session.scalars(select(Reservation).where(Reservation.reservation_id.in_(reservation_ids)))
+    )
+
+
 def for_member(session: Session, member_user_id: int) -> list[Reservation]:
     return list(
         session.scalars(

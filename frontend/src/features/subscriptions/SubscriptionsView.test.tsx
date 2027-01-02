@@ -7,12 +7,13 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mockApi } from '../../test/api-mock'
 import { ToastProvider } from '../../shared/ui/Toast'
 import { FixedSlotPreview } from './FixedSlotPreview'
 import { SubscriptionDetail } from './SubscriptionDetail'
 import { SubscriptionsView, type SubscriptionsViewProps } from './SubscriptionsView'
-import { detail, listItem, movement, page } from './test-data'
+import { detail, listItem, movement, page, payment } from './test-data'
 import { EMPTY_FILTERS } from './types'
 
 // The rows carry the payment action (P3-L2), which uses react-query and toasts.
@@ -46,7 +47,9 @@ describe('Abonelikler list', () => {
       subscription_type: 'PAKET',
       package_hours: 8,
       remaining_hours: 3,
+      plan_name: 'Paket 8 Saat',
       payment_status: 'ODENDI',
+      payment_state: 'ODENDI',
     })
     const fixed = listItem({
       subscription_id: 3,
@@ -67,15 +70,16 @@ describe('Abonelikler list', () => {
     expect(rows[0]).toHaveTextContent('04.01.2027 – 03.02.2027')
     expect(rows[0]).toHaveTextContent('elif@test.local')
     expect(rows[0]).toHaveTextContent('Ödeme bekleniyor')
+    expect(rows[0]).toHaveTextContent('1.000,00 TL kaldı')
     expect(rows[0]).toHaveTextContent('Geçerli')
     expect(rows[1]).toHaveTextContent('3 / 8 saat kaldı')
     expect(rows[1]).toHaveTextContent('Ödendi')
     expect(rows[2]).toHaveTextContent('Her Salı 21:00')
     expect(rows[2]).toHaveTextContent('Kapandı')
 
-    // P3-L2: the payment action only on rows still waiting for payment
-    expect(within(rows[0]).getByRole('button', { name: 'Elif Şahin: Ödendi Olarak İşaretle' }))
-    expect(within(rows[1]).queryByRole('button', { name: /Ödendi Olarak İşaretle/ })).toBeNull()
+    // the payment action only on rows still waiting for payment
+    expect(within(rows[0]).getByRole('button', { name: 'Elif Şahin: Ödeme Kaydet' }))
+    expect(within(rows[1]).queryByRole('button', { name: /Ödeme Kaydet/ })).toBeNull()
 
     await userEvent.click(screen.getByRole('button', { name: 'Can Demir: abonelik ayrıntısı' }))
     expect(props.onOpen).toHaveBeenCalledWith(fixed)
@@ -208,10 +212,12 @@ describe('Abonelikler list', () => {
 })
 
 describe('Abonelik detail', () => {
+  beforeEach(() => void mockApi({ 'GET /api/v1/subscription-history': page([]) }))
+
   it('shows the facts and the hour-credit ledger', () => {
     show(<SubscriptionDetail detail={{ state: 'success', data: detail() }} />)
 
-    expect(screen.getByRole('heading', { name: 'Paket Abonelik' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Sınırsız Aylık' })).toBeInTheDocument()
     expect(screen.getByText('Elif Şahin (elif@test.local)')).toBeInTheDocument()
     expect(screen.getByText('7 / 8 saat')).toBeInTheDocument()
     expect(screen.getByText('08.02.2027 (5 gün)')).toBeInTheDocument()
@@ -260,18 +266,58 @@ describe('Abonelik detail', () => {
     expect(screen.getByText('Telafi hakkı eklendi')).toBeInTheDocument()
   })
 
-  it('shows the payment status, and who recorded the payment once paid (P3-L2)', () => {
-    const { unmount } = show(<SubscriptionDetail detail={{ state: 'success', data: detail() }} />)
-    expect(screen.getByText('Ödeme bekleniyor')).toBeInTheDocument()
-    expect(screen.queryByText('Ödemeyi kaydeden')).not.toBeInTheDocument()
-    unmount()
-
+  it('shows the price, the payments with their correction, and the notes', () => {
     show(
       <SubscriptionDetail
         detail={{
           state: 'success',
           data: detail({
+            discount_percent: '10.00',
+            price: '900.00',
+            paid_total: '400.00',
+            remaining_amount: '500.00',
+            payment_state: 'KISMI',
+            payments: [
+              payment({ payment_id: 2, amount: '-100.00', correction_of: 1, net_amount: null }),
+              payment({ amount: '500.00', net_amount: '400.00' }),
+            ],
+            notes: [
+              {
+                note_id: 1,
+                note: 'Cuma öder.',
+                created_at: '2027-01-05T09:30:00Z',
+                created_by_name: 'Zeynep Arslan',
+              },
+            ],
+          }),
+        }}
+      />,
+    )
+    expect(screen.getByText('Kısmi ödendi')).toBeInTheDocument()
+    expect(screen.getByText('1.000,00 TL yerine, %10 indirim')).toBeInTheDocument()
+    const rows = within(screen.getByRole('list', { name: 'Ödemeler' })).getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('Düzeltme')
+    expect(rows[0]).toHaveTextContent('−100,00 TL')
+    expect(rows[1]).toHaveTextContent('Nakit')
+    expect(screen.queryByRole('button', { name: /düzelt/ })).toBeNull() // no onCorrect: Teknik
+    expect(screen.getByRole('list', { name: 'Notlar' })).toHaveTextContent(
+      'Cuma öder.Zeynep Arslan · 05.01.2027 12:30',
+    )
+  })
+
+  it('an old subscription without a price still shows who marked it as paid (P3-L2)', () => {
+    show(
+      <SubscriptionDetail
+        detail={{
+          state: 'success',
+          data: detail({
+            plan_id: null,
+            plan_name: null,
+            list_price: null,
+            price: null,
+            remaining_amount: null,
             payment_status: 'ODENDI',
+            payment_state: 'ODENDI',
             paid_at: '2027-01-05T09:30:00Z',
             paid_marked_by_name: 'Zeynep Arslan',
           }),

@@ -3,7 +3,7 @@
  * names and "Miktar: 1 · Ekipman: Futbol Topu" details. Never shows raw JSON; the English
  * action code is only in the badge tooltip.
  */
-import { formatDate, formatDateTime, formatNumber } from '../../shared/format'
+import { formatDate, formatDateTime, formatMoney, formatNumber } from '../../shared/format'
 import {
   equipmentStatusLabel,
   facilityStatusLabel,
@@ -11,6 +11,7 @@ import {
   faultStatusLabel,
   maintenanceTypeLabel,
   movementTypeLabel,
+  paymentMethodLabel,
   paymentStatusLabel,
   personTypeLabel,
   returnConditionLabel,
@@ -67,6 +68,13 @@ export const ACTION_LABELS: Record<string, string> = {
   SUBSCRIPTION_PAYMENT_MARKED: 'Abonelik ödemesi alındı',
   SUBSCRIPTION_CLOSED: 'Abonelik kapandı',
   SUBSCRIPTION_RENEWAL_REQUESTED: 'Abonelik yenileme talebi',
+  SUBSCRIPTION_PLAN_CREATED: 'Abonelik planı eklendi',
+  SUBSCRIPTION_PLAN_UPDATED: 'Abonelik planı güncellendi',
+  SUBSCRIPTION_PRICE_CHANGED: 'Abonelik fiyatı değişti',
+  SUBSCRIPTION_PAYMENT_RECORDED: 'Ödeme kaydedildi',
+  SUBSCRIPTION_PAYMENT_CORRECTED: 'Ödeme düzeltildi',
+  SUBSCRIPTION_PAYMENT_LATE: 'Ödeme gecikti',
+  SUBSCRIPTION_NOTE_ADDED: 'Abonelik notu eklendi',
 }
 
 export function actionLabel(action: string): string {
@@ -85,7 +93,7 @@ export function actionKind(log: Pick<AuditLog, 'action' | 'details'>): ActionKin
   if (action.startsWith('FAULT_SCRAP') || details?.movement_type === 'HURDA') return 'scrap'
   if (action === 'EQUIPMENT_STATUS_CHANGED' && details?.new === 'HURDA') return 'scrap'
   if (action.endsWith('_STATUS_CHANGED') || action === 'USER_ROLE_CHANGED') return 'status'
-  if (action === 'SUBSCRIPTION_PAYMENT_MARKED') return 'status'
+  if (action.startsWith('SUBSCRIPTION_PAYMENT_')) return 'status'
   if (action === 'STOCK_MOVEMENT_CREATED' || action.startsWith('EQUIPMENT_')) return 'stock'
   if (action.startsWith('ASSIGNMENT_') || action.startsWith('PERSON_')) return 'assignment'
   return 'neutral'
@@ -109,6 +117,7 @@ const ENTITY_NOUN: Record<string, string> = {
   equipment_request: 'Ekipman talebi',
   area_equipment_limit: 'Azami ekipman adedi',
   subscription: 'Abonelik',
+  subscription_plan: 'Abonelik planı',
 }
 
 /** Page of a record, where the app has one. */
@@ -216,7 +225,38 @@ const KEY_LABELS: Record<string, string> = {
   new_subscription_id: 'Yeni dönem',
   starts_on: 'Başlangıç',
   ends_on: 'Bitiş',
+  // Plans, prices and payments (#175)
+  subscription_type: 'Abonelik türü',
+  duration_kind: 'Süre',
+  package_hours: 'Paket saati',
+  price: 'Fiyat',
+  list_price: 'Liste fiyatı',
+  discount_percent: 'İndirim (%)',
+  custom_price: 'Özel fiyat',
+  price_reason: 'Gerekçe',
+  renewal_discount_percent: 'Yenileme indirimi (%)',
+  renewal_price: 'Yenileme fiyatı',
+  availability_kind: 'Sunulma süresi',
+  available_from: 'Sunulma başlangıcı',
+  available_until: 'Sunulma bitişi',
+  changes: 'Değişiklik',
+  order: 'Sıra',
+  payment_id: 'Ödeme',
+  amount: 'Tutar',
+  method: 'Yöntem',
+  remaining: 'Kalan',
+  payment_status: 'Ödeme durumu',
+  note_id: 'Not no',
 }
+
+const MONEY_KEYS = new Set([
+  'price',
+  'list_price',
+  'custom_price',
+  'renewal_price',
+  'amount',
+  'remaining',
+])
 
 const REASON_LABELS: Record<string, string> = {
   UNKNOWN_EMAIL: 'Kayıtlı olmayan e-posta',
@@ -253,6 +293,11 @@ const VALUE_LABELS: Record<string, Record<string, string>> = {
   role: roleLabel,
   source: SOURCE_LABELS,
   area_type: areaTypeLabel,
+  subscription_type: subscriptionTypeLabel,
+  payment_status: paymentStatusLabel,
+  method: paymentMethodLabel,
+  duration_kind: { AYLIK: 'Aylık', SECILEN_TARIH: 'Tarih seçerek' },
+  availability_kind: { SURESIZ: 'Süresiz', BIR_AY: '1 ay', TARIH_ARALIGI: 'Tarih aralığı' },
 }
 
 /**
@@ -270,6 +315,7 @@ const SUBSCRIPTION_KEY_LABELS: Record<string, string> = {
   facility_id: 'Alan',
   fixed_weekday: 'Gün',
   fixed_start_time: 'Saat',
+  plan_id: 'Plan', // #175; elsewhere plan_id is a maintenance plan
   new_subscription_id: 'Yeni dönem', // SUBSCRIPTION_RENEWAL_REQUESTED (P3-L3)
 }
 
@@ -289,12 +335,16 @@ function subscriptionValue(key: string, value: unknown): string | undefined {
 }
 
 /** Labels for "old/new" by action: "Durum: Açık → Bakımda". */
-const CHANGE_LABELS: Record<string, { label: string; values: Record<string, string> }> = {
+const CHANGE_LABELS: Record<
+  string,
+  { label: string; values: Record<string, string>; key?: string }
+> = {
   FACILITY_STATUS_CHANGED: { label: 'Durum', values: facilityStatusLabel },
   FAULT_STATUS_CHANGED: { label: 'Durum', values: faultStatusLabel },
   EQUIPMENT_STATUS_CHANGED: { label: 'Durum', values: equipmentStatusLabel },
   USER_ROLE_CHANGED: { label: 'Rol', values: roleLabel },
   SUBSCRIPTION_PAYMENT_MARKED: { label: 'Ödeme', values: paymentStatusLabel },
+  SUBSCRIPTION_PAYMENT_CORRECTED: { label: 'Tutar', values: {}, key: 'amount' },
 }
 
 const ID_KEYS = new Set(['fault_id', 'assignment_id', 'plan_id', 'request_id', 'category_id'])
@@ -306,6 +356,9 @@ function plain(key: string, value: unknown, labels: Record<string, string>): str
   if (typeof value === 'boolean') {
     if (key === 'is_active') return value ? 'Aktif' : 'Pasif'
     return value ? 'Evet' : 'Hayır'
+  }
+  if (MONEY_KEYS.has(key) && !Array.isArray(value) && typeof value !== 'object') {
+    return formatMoney(value as string | number)
   }
   if (typeof value === 'number') {
     if (labels[key]) return labels[key]
@@ -357,7 +410,9 @@ export function detailParts(log: AuditLog, names: NameBook = EMPTY_NAMES): Detai
   if (hasChange) {
     const values = change?.values ?? {}
     const show = (value: unknown) =>
-      typeof value === 'string' && values[value] ? values[value] : plain('', value, {})
+      typeof value === 'string' && values[value]
+        ? values[value]
+        : plain(change?.key ?? '', value, {})
     parts.push({
       key: 'change',
       label: change?.label ?? 'Değişiklik',

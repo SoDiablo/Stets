@@ -9,6 +9,7 @@ from datetime import timedelta
 from sqlalchemy.orm import Session
 
 from app.core.models import User
+from app.core.pagination import Page, PageParams
 from app.core.time import today_local, utc_now
 from app.modules.facilities.facilities import service as facilities
 from app.modules.member_panel.schemas import (
@@ -17,7 +18,6 @@ from app.modules.member_panel.schemas import (
     MyReservations,
     MySubscription,
     MySubscriptions,
-    NextPeriod,
 )
 from app.modules.reservations import service as reservations
 from app.modules.subscriptions import service as subscriptions
@@ -46,17 +46,15 @@ def cancel_reservation(session: Session, member: User, reservation_id: int) -> C
     return CancelResult(credit_returned=reservations.cancel(session, member, reservation_id))
 
 
-def _next_period(item: subscriptions.SubscriptionSummary) -> NextPeriod:
-    starts_on, ends_on = subscriptions.next_period_dates(item.starts_on, item.ends_on)
-    return NextPeriod(starts_on=starts_on, ends_on=ends_on)
-
-
 def list_subscriptions(session: Session, member: User) -> MySubscriptions:
     today = today_local()
+    items = subscriptions.get_active_for_user(session, member.user_id)
+    money = subscriptions.get_member_money(session, [item.subscription_id for item in items])
     return MySubscriptions(
         subscriptions=[
             MySubscription(
                 **asdict(item),
+                **dict(money[item.subscription_id]),
                 facility_name=(
                     facilities.get_facility(session, item.facility_id).name
                     if item.facility_id is not None
@@ -67,13 +65,15 @@ def list_subscriptions(session: Session, member: User) -> MySubscriptions:
                 payment_status=subscriptions.get_payment_status(session, item.subscription_id),
                 renewal_requested=item.renewal_requested_at is not None,
                 has_started=item.starts_on <= today,
-                next_period=_next_period(item),
             )
             # What the member has now comes first, then the periods ahead.
-            for item in sorted(
-                subscriptions.get_active_for_user(session, member.user_id),
-                key=lambda item: item.starts_on > today,
-            )
+            for item in sorted(items, key=lambda item: item.starts_on > today)
         ],
         makeup_hours=subscriptions.get_makeup_hours(session, member.user_id),
     )
+
+
+def list_subscription_history(
+    session: Session, member: User, params: PageParams, kind: subscriptions.HistoryKind | None
+) -> Page[subscriptions.HistoryEvent]:
+    return subscriptions.get_member_history(session, member.user_id, params, kind)

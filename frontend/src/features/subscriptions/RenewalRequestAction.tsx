@@ -8,7 +8,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ApiError } from '../../shared/api/client'
-import { formatDate } from '../../shared/format'
+import { formatDate, formatMoney } from '../../shared/format'
 import { Button } from '../../shared/ui/Button'
 import { ConfirmDialog } from '../../shared/ui/Modal'
 import { useToast } from '../../shared/ui/toast-context'
@@ -18,7 +18,7 @@ export interface RenewalRequestActionProps {
   subscriptionId: number
   /** What is renewed, e.g. "Paket abonelik". */
   name: string
-  nextPeriod: { starts_on: string; ends_on: string }
+  nextPeriod: { starts_on: string; ends_on: string; price?: string | null }
   /** Hide the button once a request exists (`renewal_requested` of /me/subscriptions). */
   requested: boolean
   onRequested?: (result: RenewalResult) => void
@@ -74,8 +74,10 @@ export function RenewalRequestAction({
           <strong>
             Yeni dönem: {formatDate(nextPeriod.starts_on)} – {formatDate(nextPeriod.ends_on)}
           </strong>{' '}
-          ({name}). Ödemeyi danışmada yaptığınızda &quot;Ödendi&quot; olarak görünür, o zamana kadar
-          &quot;Ödeme bekleniyor&quot; yazar.
+          ({name}
+          {nextPeriod.price ? `, ödenecek tutar: ${formatMoney(nextPeriod.price)}` : ''}). Ödemeyi
+          danışmada yaptığınızda &quot;Ödendi&quot; olarak görünür, o zamana kadar &quot;Ödeme
+          bekleniyor&quot; yazar.
         </ConfirmDialog>,
         document.body,
       )}

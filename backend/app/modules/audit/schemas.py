@@ -1,7 +1,8 @@
-from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.time import UtcDateTime
 
 
 class AuditLogOut(BaseModel):
@@ -16,7 +17,7 @@ class AuditLogOut(BaseModel):
     entity_id: int | None
     details: dict[str, Any] | None
     ip_address: str | None
-    created_at: datetime
+    created_at: UtcDateTime
     entity_label: str | None = Field(
         None,
         description="Name of the user the row is about (entity_type 'user'), if the user exists.",

@@ -6,11 +6,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import type { PaymentStatus } from '../../shared/labels/tr'
+import type { PaymentState } from '../../shared/labels/tr'
 import { ToastProvider } from '../../shared/ui/Toast'
 import { apiError, jsonResponse, mockApi } from '../../test/api-mock'
 import { MarkPaidAction, type MarkPaidActionProps } from './MarkPaidAction'
-import { PaymentStatusBadge } from './PaymentStatusBadge'
+import { PaymentStateBadge } from './PaymentStateBadge'
 
 const URL = 'POST /api/v1/subscriptions/:id/mark-paid'
 const PAID = {
@@ -121,12 +121,14 @@ describe('MarkPaidAction (P3-L2)', () => {
   })
 })
 
-describe('PaymentStatusBadge (P3-L2)', () => {
-  it.each<[PaymentStatus, string]>([
-    ['ODEME_BEKLENIYOR', 'Ödeme bekleniyor'],
+describe('PaymentStateBadge (#175)', () => {
+  it.each<[PaymentState, string]>([
     ['ODENDI', 'Ödendi'],
-  ])('labels %s in Turkish', (status, text) => {
-    render(<PaymentStatusBadge status={status} />)
+    ['KISMI', 'Kısmi ödendi'],
+    ['ODEME_BEKLENIYOR', 'Ödeme bekleniyor'],
+    ['GECIKTI', 'Gecikti'],
+  ])('labels %s in Turkish', (state, text) => {
+    render(<PaymentStateBadge state={state} />)
     expect(screen.getByText(text)).toBeInTheDocument()
   })
 })

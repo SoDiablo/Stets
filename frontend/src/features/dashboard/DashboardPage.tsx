@@ -40,6 +40,8 @@ interface Indicator {
   /** `null` = not ready yet, `undefined` = not for this role (no card). */
   value: (s: DashboardSummary) => number | null | undefined
   subtitle: (s: DashboardSummary) => string
+  /** The page that lists what is counted. */
+  to?: string
 }
 
 // Order and wording as wireframe 9.2 with the six FR-38 indicators (D-15).
@@ -120,6 +122,7 @@ const INDICATORS: readonly Indicator[] = [
     tone: 'warning',
     value: (s) => s.role_counts.payment_pending,
     subtitle: () => 'ek süredekiler dahil',
+    to: '/odemeler?durum=ODENMEDI',
   },
   {
     key: 'postponed',
@@ -169,6 +172,7 @@ export function DashboardPage() {
                 label={indicator.label}
                 icon={indicator.icon}
                 tone={indicator.tone}
+                to={indicator.to}
                 value={value === null ? <span aria-label={PENDING}>—</span> : formatNumber(value)}
                 subtitle={value === null ? PENDING : indicator.subtitle(data)}
               />

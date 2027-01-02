@@ -111,3 +111,14 @@
     break-inside: avoid;
   }
 }
+
+/* Phone: the label on its own line, so a whole date fits in each field. */
+@media (max-width: 479px) {
+  .dateRange {
+    flex-wrap: wrap;
+  }
+
+  .dateRange > span:first-child {
+    flex-basis: 100%;
+  }
+}

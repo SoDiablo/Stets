@@ -19,6 +19,16 @@ export function formatNumber(value: number): string {
   return numberFormat.format(value)
 }
 
+const moneyFormat = new Intl.NumberFormat('tr-TR', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+/** "1000.00" (the API sends money as text) → "1.000,00 TL"; no line break before TL. */
+export function formatMoney(value: string | number): string {
+  return `${moneyFormat.format(Number(value)).replace('-', '−')}\u00a0TL`
+}
+
 /** "2026-12-08" → "08.12.2026" (calendar date; no time-zone shift). */
 export function formatDate(value: string): string {
   const [year, month, day] = value.slice(0, 10).split('-')

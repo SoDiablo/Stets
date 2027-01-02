@@ -13,33 +13,54 @@ handled one after the other and the second sees the first one's movement.
 """
 
 import enum
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, datetime, time
+from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
 from app.core import audit
 from app.core.audit import AuditAction
-from app.core.errors import NotFoundError, ValidationFailedError
+from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
-from app.core.time import today_local
+from app.core.time import format_date, today_local, utc_now
 from app.modules.subscriptions import repository
+from app.modules.subscriptions.management import history
+from app.modules.subscriptions.management.schemas import HistoryEvent as HistoryEvent
+from app.modules.subscriptions.management.schemas import HistoryKind as HistoryKind
 from app.modules.subscriptions.models import (
     CreditMovement,
     CreditPool,
     SubscriptionStatus,
 )
 from app.modules.subscriptions.models import CreditMovementType as CreditMovementType  # re-export
+from app.modules.subscriptions.models import PaymentMethod as PaymentMethod
 from app.modules.subscriptions.models import PaymentStatus as PaymentStatus
 from app.modules.subscriptions.models import Subscription as Subscription
 from app.modules.subscriptions.models import SubscriptionType as SubscriptionType
 from app.modules.subscriptions.payments import service as payments
+from app.modules.subscriptions.payments.schemas import (
+    PaymentOverviewOut as PaymentOverviewOut,  # re-export
+)
+from app.modules.subscriptions.payments.service import METHOD_LABELS as METHOD_LABELS
+from app.modules.subscriptions.payments.service import PaymentFilter as PaymentFilter
+from app.modules.subscriptions.payments.service import PaymentFilters as PaymentFilters
+from app.modules.subscriptions.payments.service import payment_overview as payment_overview
 from app.modules.subscriptions.periods import SubscriptionPeriod, grace_ends_on, period_on
-from app.modules.subscriptions.periods import next_period_dates as next_period_dates
+from app.modules.subscriptions.plans import service as plans
+from app.modules.subscriptions.pricing import PaymentState as PaymentState
+from app.modules.subscriptions.pricing import final_price, next_period, period_price
 from app.modules.subscriptions.schemas import (
     CreditMovementOut,
     FixedSubscriptionCreate,
+    MemberPayment,
+    MemberSubscriptionMoney,
+    NextPeriodOut,
+    NoteOut,
+    PaymentRowOut,
+    PlanChoice,
     SubscriptionCreate,
     SubscriptionDetailOut,
     SubscriptionOut,
@@ -49,6 +70,14 @@ from app.modules.subscriptions.schemas import FixedSlotPeriod as FixedSlotPeriod
 MEMBER_NOT_FOUND = "Üye hesabı bulunamadı."
 NOT_A_MEMBER = "Abonelik yalnızca üye hesabına tanımlanır."
 MEMBER_INACTIVE = "Pasif üye hesabına abonelik tanımlanamaz."
+PLAN_NOT_FOUND = "Abonelik planı bulunamadı."
+PLAN_NOT_OFFERED = "Bu plan artık sunulmuyor. Başka bir plan seçin."
+PLAN_OTHER_TYPE = "Abonelik türü planın türüyle aynı olmalıdır."
+PRICE_NEEDS_PLAN = "Fiyat girmek için bir plan seçin."
+OVERLAP = (
+    "Üyenin bu tarihlerde aynı türde bir aboneliği var ({periods}). "
+    "Yine de tanımlamak için onaylayın."
+)
 
 
 # --- Member lock ------------------------------------------------------------------------------
@@ -272,7 +301,8 @@ def _add(
 
 
 def _member_or_error(session: Session, member_user_id: int) -> User:
-    member = repository.get_user(session, member_user_id)
+    """The active member, locked: what follows is checked and saved for one member at a time."""
+    member = repository.get_user(session, member_user_id, for_update=True)
     if member is None:
         raise ValidationFailedError({"member_user_id": MEMBER_NOT_FOUND})
     if member.role.role_name != RoleName.UYE:
@@ -282,13 +312,72 @@ def _member_or_error(session: Session, member_user_id: int) -> User:
     return member
 
 
-def add_subscription(session: Session, actor: User, data: SubscriptionCreate) -> Subscription:
+def _check_overlap(
+    session: Session, data: SubscriptionCreate | FixedSubscriptionCreate, kind: SubscriptionType
+) -> None:
+    """A second subscription of the same type on the same days is usually a mistake: staff must
+    confirm it."""
+    if data.confirm_overlap:
+        return
+    found = repository.overlapping(session, data.member_user_id, kind, data.starts_on, data.ends_on)
+    if found:
+        periods = ", ".join(
+            f"{format_date(item.starts_on)} – {format_date(item.ends_on)}" for item in found
+        )
+        raise ConflictError(
+            OVERLAP.format(periods=periods),
+            details={"overlapping_subscription_ids": [item.subscription_id for item in found]},
+        )
+
+
+def _plan_columns(
+    session: Session,
+    data: SubscriptionCreate | FixedSubscriptionCreate,
+    kind: SubscriptionType,
+    *,
+    renewal: bool,
+) -> dict:
+    """The plan and price columns. The list price is copied from the plan, so a later change of
+    the plan never reaches this subscription; the final price is calculated here. A renewal may
+    use a plan that is no longer offered."""
+    if data.plan_id is None:
+        prices = PlanChoice.model_fields.keys() - {"plan_id", "confirm_overlap"}
+        if any(getattr(data, name) is not None for name in prices):
+            raise ValidationFailedError({"plan_id": PRICE_NEEDS_PLAN})
+        return {}
+    plan = repository.get_plan(session, data.plan_id)
+    if plan is None:
+        raise ValidationFailedError({"plan_id": PLAN_NOT_FOUND})
+    if plan.subscription_type != kind:
+        raise ValidationFailedError({"plan_id": PLAN_OTHER_TYPE})
+    if not renewal and not plans.is_offered(plan, today_local()):
+        raise ValidationFailedError({"plan_id": PLAN_NOT_OFFERED})
+    list_price = period_price(plan, data.starts_on, data.ends_on)
+    return {
+        "plan_id": plan.plan_id,
+        "package_hours": plan.package_hours,
+        "list_price": list_price,
+        "discount_percent": data.discount_percent,
+        "custom_price": data.custom_price,
+        "price": final_price(list_price, data.discount_percent, data.custom_price),
+        "renewal_discount_percent": data.renewal_discount_percent,
+        "renewal_price": data.renewal_price,
+    }
+
+
+def add_subscription(
+    session: Session, actor: User, data: SubscriptionCreate, *, renewal: bool = False
+) -> Subscription:
     """Define a SINIRSIZ or PAKET subscription on an active member's account, inside the
     caller's transaction (no commit). A package gets its hours as one PAKET movement in the same
     transaction. Payment starts as ODEME_BEKLENIYOR (database default, P3-L2). The role check is
     the router's (Yönetici, Teknik Personel)."""
     member = _member_or_error(session, data.member_user_id)
     subscription_type = SubscriptionType(data.subscription_type)
+    _check_overlap(session, data, subscription_type)
+    values = {"package_hours": data.package_hours} | _plan_columns(
+        session, data, subscription_type, renewal=renewal
+    )
     subscription = repository.add_subscription(
         session,
         Subscription(
@@ -296,33 +385,35 @@ def add_subscription(session: Session, actor: User, data: SubscriptionCreate) ->
             subscription_type=subscription_type,
             starts_on=data.starts_on,
             ends_on=data.ends_on,
-            package_hours=data.package_hours,
             created_by=actor.user_id,
+            created_at=utc_now(),
+            **values,
         ),
     )
     if subscription_type == SubscriptionType.PAKET:
-        _lock_member_credit(session, member.user_id)
         _add(
             session,
             member.user_id,
             CreditPool.PAKET,
             CreditMovementType.PAKET,
-            data.package_hours,
+            subscription.package_hours,
             subscription_id=subscription.subscription_id,
             created_by=actor.user_id,
         )
-    _audit_created(session, actor, subscription)
+    _audit_created(session, actor, subscription, data.price_reason)
     return subscription
 
 
 def add_fixed_subscription(
-    session: Session, actor: User, data: FixedSubscriptionCreate
+    session: Session, actor: User, data: FixedSubscriptionCreate, *, renewal: bool = False
 ) -> Subscription:
     """Define a SABIT_SAAT subscription on an active member's account, inside the caller's
     transaction (no commit). Only the subscription row and its audit entry: the reservations of
     the period are created by the caller, reservations/fixed_slots.py, in the same transaction
     (this module may not import reservations)."""
     member = _member_or_error(session, data.member_user_id)
+    _check_overlap(session, data, SubscriptionType.SABIT_SAAT)
+    values = _plan_columns(session, data, SubscriptionType.SABIT_SAAT, renewal=renewal)
     subscription = repository.add_subscription(
         session,
         Subscription(
@@ -334,14 +425,35 @@ def add_fixed_subscription(
             fixed_weekday=data.fixed_weekday,
             fixed_start_time=data.fixed_start_time,
             created_by=actor.user_id,
+            created_at=utc_now(),
+            **values,
         ),
     )
-    _audit_created(session, actor, subscription)
+    _audit_created(session, actor, subscription, data.price_reason)
     return subscription
 
 
-def _audit_created(session: Session, actor: User, subscription: Subscription) -> None:
+def _audit_created(
+    session: Session, actor: User, subscription: Subscription, price_reason: str | None
+) -> None:
     """Audit entry for a new subscription (critical operation, #125 general rules)."""
+    if subscription.price == 0:  # nothing to collect
+        payments.sync_status(subscription, subscription.price, actor)
+        session.flush()
+    priced = (
+        {
+            "plan_id": subscription.plan_id,
+            "list_price": subscription.list_price,
+            "discount_percent": subscription.discount_percent,
+            "custom_price": subscription.custom_price,
+            "price": subscription.price,
+            "price_reason": price_reason,
+            "renewal_discount_percent": subscription.renewal_discount_percent,
+            "renewal_price": subscription.renewal_price,
+        }
+        if subscription.plan_id is not None
+        else {}
+    )
     audit.log(
         session,
         actor.user_id,
@@ -357,6 +469,7 @@ def _audit_created(session: Session, actor: User, subscription: Subscription) ->
             "facility_id": subscription.facility_id,
             "fixed_weekday": subscription.fixed_weekday,
             "fixed_start_time": subscription.fixed_start_time,
+            **priced,
         },
     )
 
@@ -374,9 +487,10 @@ def create_subscription(session: Session, actor: User, data: SubscriptionCreate)
 SUBSCRIPTION_NOT_FOUND = "Abonelik bulunamadı."
 
 
-def _out(row, remaining: int | None, today: date) -> dict:
-    item, member_name, member_email, created_by_name = row
+def _out(row, remaining: int | None, paid, today: date) -> dict:
+    item, member_name, member_email, created_by_name, plan_name = row
     return {
+        **payments.money_out(item, plan_name, paid, today),
         "subscription_id": item.subscription_id,
         "member_user_id": item.member_user_id,
         "member_name": member_name,
@@ -432,11 +546,13 @@ def list_subscriptions(
     ).order_by(Subscription.subscription_id.desc())
     page = paginate(session, statement, params)
     balances = repository.package_balances(session, _package_ids(page.items))
+    paid = repository.paid_totals(session, [row[0].subscription_id for row in page.items])
     today = today_local()
     return Page[SubscriptionOut](
         items=[
-            SubscriptionOut(**_out(row, balances.get(row[0].subscription_id), today))
+            SubscriptionOut(**_out(row, balances.get(key), paid.get(key), today))
             for row in page.items
+            for key in (row[0].subscription_id,)
         ],
         total=page.total,
         page=page.page,
@@ -456,8 +572,44 @@ def get_subscription(session: Session, subscription_id: int) -> SubscriptionDeta
         raise NotFoundError(SUBSCRIPTION_NOT_FOUND)
     balances = repository.package_balances(session, _package_ids([row]))
     item = row[0]
+    rows = repository.payments_of(session, [subscription_id])
+    notes = repository.notes_of(session, [subscription_id])
+    names = repository.user_names(
+        session, {row.recorded_by for row in rows} | {note.created_by for note in notes}
+    )
+    net = payments.net_amounts(rows)
+    paid = sum((row.amount for row in rows), Decimal("0.00"))
     return SubscriptionDetailOut(
-        **_out(row, balances.get(item.subscription_id), today_local()),
+        **_out(row, balances.get(item.subscription_id), paid, today_local()),
+        payments=[
+            PaymentRowOut(
+                payment_id=entry.payment_id,
+                amount=entry.amount,
+                method=entry.method,
+                note=entry.note,
+                paid_at=entry.paid_at,
+                created_at=entry.created_at,
+                recorded_by_name=names[entry.recorded_by],
+                correction_of=entry.correction_of,
+                net_amount=net.get(entry.payment_id),
+            )
+            for entry in reversed(rows)
+        ],
+        notes=[
+            NoteOut(
+                note_id=note.note_id,
+                note=note.note,
+                created_at=note.created_at,
+                created_by_name=names[note.created_by],
+            )
+            for note in notes
+        ],
+        renewal_discount_percent=item.renewal_discount_percent,
+        renewal_price=item.renewal_price,
+        renewal_requested=item.renewal_requested_at is not None,
+        renews_subscription_id=item.renews_subscription_id,
+        next_period=_next_period_out(session, item),
+        member_last_method=repository.last_method(session, item.member_user_id),
         paid_marked_by_name=_user_name(session, item.paid_marked_by),
         member_makeup_hours=repository.makeup_balance(session, item.member_user_id),
         movements=[
@@ -478,7 +630,61 @@ def get_subscription(session: Session, subscription_id: int) -> SubscriptionDeta
     )
 
 
+def _next_period_out(session: Session, item: Subscription) -> NextPeriodOut:
+    plan = repository.get_plan(session, item.plan_id) if item.plan_id is not None else None
+    period = next_period(item, plan)
+    return NextPeriodOut(
+        starts_on=period.starts_on,
+        ends_on=period.ends_on,
+        list_price=period.list_price,
+        price=period.price,
+    )
+
+
 # --- Read interfaces for other modules ------------------------------------------------------------
+
+
+def get_plan_name(session: Session, plan_id: int) -> str:
+    plan = repository.get_plan(session, plan_id)
+    if plan is None:
+        raise NotFoundError(PLAN_NOT_FOUND)
+    return plan.name
+
+
+def get_member_history(
+    session: Session, member_user_id: int, params: PageParams, kind: HistoryKind | None
+) -> Page[HistoryEvent]:
+    """The member's own timeline: no notes, price reasons or staff names."""
+    return history.list_history(
+        session, params, member_user_id=member_user_id, kind=kind, for_member=True
+    )
+
+
+def get_member_money(
+    session: Session, subscription_ids: Collection[int]
+) -> dict[int, MemberSubscriptionMoney]:
+    """Plan, price and payments of these subscriptions. The caller passes the member's own."""
+    today = today_local()
+    rows = repository.payments_of(session, subscription_ids)
+    result = {}
+    for subscription_id in subscription_ids:
+        item = repository.get_subscription(session, subscription_id)
+        plan = repository.get_plan(session, item.plan_id) if item.plan_id is not None else None
+        own = [row for row in rows if row.subscription_id == subscription_id]
+        result[subscription_id] = MemberSubscriptionMoney(
+            **payments.money_out(
+                item,
+                plan.name if plan else None,
+                sum((row.amount for row in own), Decimal("0.00")),
+                today,
+            ),
+            payments=[
+                MemberPayment(paid_at=row.paid_at, amount=row.amount, method=row.method)
+                for row in reversed(own)
+            ],
+            next_period=_next_period_out(session, item),
+        )
+    return result
 
 
 @dataclass(frozen=True)
