@@ -333,7 +333,6 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - QR açık alanlarda (ör. tenis kortu, havuz, fitness) üye kapıdaki kodu telefonuyla okutur (**QR Okut**) ya da ekranında 30 saniyede bir yenilenen kodu kapı kamerasına gösterir (**QR Oluştur**).
 - Kortlara randevuyla, havuz ve fitness gibi açık alanlara geçerli sınırsız abonelikle girilir.
 - **QR Kapıları** ekranında giriş ve çıkış kodları oluşturulur, yenilenir ve PDF olarak yazdırılır. **Kapı Okuyucu** sayfası, dizüstü kamerasıyla turnikeyi temsil eder. Telefonu olmayan üye için süreli **erişim QR'ı** hazırlanır.
-- Her kabul edilen girişte üyeye bildirim gider; üye son 48 saatteki giriş ve çıkışlarını **Randevularım** ekranındaki **Giriş geçmişim** kartında görür. Hesabını başkası kullanırsa hemen fark eder.
 - Gelinmeyen randevu kendiliğinden "Gelmedi" olur. QR kapısı olmayan alanlarda randevu, saati bitince "Tamamlandı" sayılır.
 
 ![QR Kapıları](docs/images/screenshots/36-qr-kapilari.png)
@@ -385,6 +384,7 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 ### Bildirimler
 
 - Üst çubuktaki zil okunmamış bildirimleri gösterir; üyede aynı liste **Bildirimlerim** ekranındadır. Erteleme, iptal, ödeme, yenileme ve ekipman kararları bildirim üretir.
+- Her kabul edilen girişte üyeye bildirim gider; üye son 48 saatteki giriş ve çıkışlarını **Randevularım** ekranındaki **Giriş geçmişim** kartında görür. Hesabını başkası kullanırsa hemen fark eder.
 - Bildirimler yalnızca sistem içindedir; e-posta veya SMS gönderilmez.
 
 ### Yüklenebilir uygulama (PWA)

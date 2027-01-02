@@ -22,7 +22,7 @@ from app.core import audit, deletion
 from app.core.audit import AuditAction
 from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.core.models import RoleName, User
-from app.core.time import format_datetime, to_local, utc_now
+from app.core.time import format_datetime, utc_now
 from app.modules.access import entry_rules, member_qr, qr_image, repository
 from app.modules.access.entry_rules import AccessDecision as AccessDecision  # re-export
 from app.modules.access.models import (
@@ -123,7 +123,7 @@ def check_in(
         notifications.notify_user(
             session,
             member_user_id,
-            f"Giriş yapıldı: {area} – {to_local(utc_now()):%H:%M}",
+            f"Giriş yapıldı: {area} – {format_datetime(utc_now())[-5:]}",
             ENTRY_NOTICE,
             entity_type=LOG_ENTITY,
             entity_id=log.log_id,
