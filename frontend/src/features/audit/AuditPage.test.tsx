@@ -395,20 +395,21 @@ describe('audit labels', () => {
       entity_type: 'subscription',
       entity_id: 7,
       entity_label: null,
+      // in the order MySQL returns the stored JSON keys
       details: {
         member: 'Elif Şahin',
-        new_subscription_id: 31,
-        starts_on: '2027-02-01',
         ends_on: '2027-03-02',
+        starts_on: '2027-02-01',
+        new_subscription_id: 31,
       },
     })
 
     expect(actionLabel(row.action)).toBe('Abonelik yenileme talebi')
     expect(detailParts(row).map((part) => `${part.label}: ${part.value}`)).toEqual([
       'Üye: Elif Şahin',
-      'Yeni dönem: #31',
       'Başlangıç: 01.02.2027',
       'Bitiş: 02.03.2027',
+      'Yeni dönem: #31',
     ])
   })
 
