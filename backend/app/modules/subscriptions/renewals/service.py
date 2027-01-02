@@ -5,8 +5,8 @@ new period starts as "Ödeme bekleniyor"; after the 5-day grace period a subscri
 renewed closes, and using it again needs a new subscription.
 
 PROVISIONAL, waiting for the team (SORULAR – #127); each sits in one place so it can change alone:
-- `_next_period`: the new period starts the day after the old one ends and lasts as many days as
-  the old one; a package gets the same hours again (unused hours are not carried over).
+- `periods.next_period_dates`: the new period starts the day after the old one ends and lasts as
+  many days as the old one; a package gets the same hours again (unused hours are not carried over).
 - `RENEWAL_OPENS_DAYS`: a renewal can be asked for from the notice day (5 days before the end)
   until the last grace day, the same window Aboneliğim shows.
 
@@ -23,7 +23,6 @@ commits first at midnight wins.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Protocol
 
@@ -37,7 +36,7 @@ from app.core.time import format_date, today_local, utc_now
 from app.modules.subscriptions import repository
 from app.modules.subscriptions import service as subscriptions
 from app.modules.subscriptions.models import Subscription, SubscriptionStatus, SubscriptionType
-from app.modules.subscriptions.periods import grace_ends_on
+from app.modules.subscriptions.periods import grace_ends_on, next_period_dates
 from app.modules.subscriptions.schemas import FixedSubscriptionCreate, SubscriptionCreate
 
 RENEWAL_OPENS_DAYS = 5  # PROVISIONAL: from the renewal notice day on
@@ -46,6 +45,7 @@ NOT_FOUND = "Abonelik bulunamadı."
 ALREADY_REQUESTED = "Bu abonelik için yenileme talebiniz zaten alındı."
 CLOSED = "Kapanmış abonelik yenilenemez; yeniden kullanmak için yeni abonelik kaydı gerekir."
 TOO_EARLY = "Yenileme {day} tarihinde açılır (bitişe {days} gün kala)."
+ASK_STAFF = "Danışmadaki personel size yardımcı olabilir."
 TOO_LATE = "Ek süre {day} tarihinde bitti; yeniden kullanmak için yeni abonelik kaydı gerekir."
 
 
@@ -69,23 +69,6 @@ def register_fixed_period_booking(handler: FixedPeriodBooking) -> None:
     """Called once by app/main.py."""
     global _book_fixed_period
     _book_fixed_period = handler
-
-
-@dataclass(frozen=True)
-class NextPeriod:
-    starts_on: date
-    ends_on: date
-    package_hours: int | None
-
-
-def _next_period(old: Subscription) -> NextPeriod:
-    """PROVISIONAL (SORULAR – #127): the day after the old end, same length, same hours."""
-    starts_on = old.ends_on + timedelta(days=1)
-    return NextPeriod(
-        starts_on=starts_on,
-        ends_on=starts_on + (old.ends_on - old.starts_on),
-        package_hours=old.package_hours,
-    )
 
 
 def _refusal(session: Session, old: Subscription, today: date) -> ConflictError | None:
@@ -117,12 +100,17 @@ def add_renewal(session: Session, member: User, subscription_id: int) -> Subscri
         return _open_next_period(session, member, subscription_id)
     if _book_fixed_period is None:
         raise RuntimeError("no fixed-period booking registered (app/main.py)")
-    new, _reservation_ids = _book_fixed_period(
-        session,
-        member,
-        old.facility_id,
-        lambda: _open_next_period(session, member, subscription_id),
-    )
+    try:
+        new, _reservation_ids = _book_fixed_period(
+            session,
+            member,
+            old.facility_id,
+            lambda: _open_next_period(session, member, subscription_id),
+        )
+    except ConflictError as error:
+        if error.details and "taken_slots" in error.details:
+            raise ConflictError(f"{error.message} {ASK_STAFF}", details=error.details) from error
+        raise
     return new
 
 
@@ -133,7 +121,7 @@ def _open_next_period(session: Session, member: User, subscription_id: int) -> S
     refusal = _refusal(session, old, today_local())
     if refusal is not None:
         raise refusal
-    period = _next_period(old)
+    starts_on, ends_on = next_period_dates(old.starts_on, old.ends_on)
     if old.subscription_type == SubscriptionType.SABIT_SAAT:
         new = subscriptions.add_fixed_subscription(
             session,
@@ -141,8 +129,8 @@ def _open_next_period(session: Session, member: User, subscription_id: int) -> S
             FixedSubscriptionCreate(
                 member_user_id=member.user_id,
                 facility_id=old.facility_id,
-                starts_on=period.starts_on,
-                ends_on=period.ends_on,
+                starts_on=starts_on,
+                ends_on=ends_on,
                 fixed_weekday=old.fixed_weekday,
                 fixed_start_time=old.fixed_start_time,
             ),
@@ -154,9 +142,9 @@ def _open_next_period(session: Session, member: User, subscription_id: int) -> S
             SubscriptionCreate(
                 member_user_id=member.user_id,
                 subscription_type=old.subscription_type,
-                starts_on=period.starts_on,
-                ends_on=period.ends_on,
-                package_hours=period.package_hours,
+                starts_on=starts_on,
+                ends_on=ends_on,
+                package_hours=old.package_hours,
             ),
         )
     new.renews_subscription_id = old.subscription_id

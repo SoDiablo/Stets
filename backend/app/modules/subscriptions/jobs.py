@@ -30,10 +30,11 @@ LOCKING CONTRACT (for these jobs and `renewals.request_renewal`, #127):
    fails) AND set `renewal_requested_at` on the old row. The jobs see a renewal through that
    column on the locked row; a NOT EXISTS subquery in a locking read is a snapshot read in MySQL
    and could miss a renewal committed a moment earlier.
-3. `close_expired` locks subscription rows and never waits for a `users` row, so it cannot
-   close a cycle with the order above. It closes only after the grace period, and a renewal is
-   only accepted until the grace end, both re-checked under the row lock; whichever commits first
-   wins at the midnight boundary (KAPANDI -> the renewal is refused).
+3. `close_expired` takes the same order, member row first (FOR SHARE: the closing notification
+   needs it), so it cannot close a cycle with the renewal or the credit functions. It closes only
+   after the grace period, and a renewal is only accepted until the grace end, both re-checked
+   under the row lock; whichever commits first wins at the midnight boundary (KAPANDI -> the
+   renewal is refused).
 4. For a fixed-hour subscription `close_expired` then locks its reservations (subscription ->
    reservations). By then its period and grace period are over, so normally no reservation of it
    is left in the future; only a reservation postponed past the end can be released.
@@ -65,7 +66,9 @@ TYPE_LABELS = {
     SubscriptionType.SABIT_SAAT: "Sabit Saat",
 }
 NOTICE_TITLE = "Aboneliğinizi yenilemek ister misiniz?"  # wording of #127
+CLOSED_TITLE = "Aboneliğiniz kapandı"
 CLOSE_REASON = "Ek süre içinde yenilenmedi."
+RENEWED_REASON = "Dönem sona erdi; yenilendi (Abonelik #{new_id})."
 # status_reason of a released reservation; the member sees it on "Randevularım".
 RELEASE_REASON = "Sabit saat aboneliği kapandı."
 
@@ -180,8 +183,8 @@ def close_expired(session: Session) -> int:
     - SABIT_SAAT also releases its reservations that have not started (the reserved hours become
       free), in the same transaction: either both happen or neither. Without a registered release
       (see `register_fixed_slot_release`) fixed-hour subscriptions are left open.
-    - A renewed period closes like any other once its own grace period is over (PROVISIONAL, see
-      the report: whether a renewed period should close at its end instead is open).
+    - A renewed period closes like any other once its own grace period is over; the audit entry
+      names the new period. Only a member who did not renew is told (one notification).
     - Every closing writes SUBSCRIPTION_CLOSED with no user (the system), like the reservations
       side does for the reservations it releases.
     """
@@ -194,17 +197,24 @@ def close_expired(session: Session) -> int:
     if release is None:
         due.append(Subscription.subscription_type != SubscriptionType.SABIT_SAAT)
         logger.warning("No fixed-slot release registered; fixed-hour subscriptions stay open.")
-    candidates = session.scalars(
-        select(Subscription)
+    candidates = session.execute(
+        select(Subscription.subscription_id, Subscription.member_user_id)
         .where(*due)
         .order_by(Subscription.subscription_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
     ).all()
     closed = 0
     now = utc_now()
-    for item in candidates:
-        if item.status != SubscriptionStatus.AKTIF:
+    for subscription_id, member_user_id in candidates:
+        session.execute(
+            select(User.user_id).where(User.user_id == member_user_id).with_for_update(read=True)
+        )
+        item = session.scalars(
+            select(Subscription)
+            .where(Subscription.subscription_id == subscription_id, *due)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).one_or_none()
+        if item is None:
             continue  # another run closed it while this one waited for the lock
         if (
             period_on(item.starts_on, item.ends_on, item.grace_days, today)
@@ -215,14 +225,26 @@ def close_expired(session: Session) -> int:
         item.status = SubscriptionStatus.KAPANDI
         item.closed_at = now
         session.flush()
+        new_id = _renewed_by(session, item)
         details: dict[str, object] = {
             "member": _member_name(session, item.member_user_id),
             "grace_ends_on": grace_end,
-            "reason": CLOSE_REASON,
+            "reason": RENEWED_REASON.format(new_id=new_id) if new_id else CLOSE_REASON,
         }
         if item.subscription_type == SubscriptionType.SABIT_SAAT and release is not None:
-            details["released_reservations"] = release(
-                session, subscription_id=item.subscription_id, reason=RELEASE_REASON
+            released = release(session, subscription_id=item.subscription_id, reason=RELEASE_REASON)
+            if new_id is None:
+                details["released_reservations"] = released
+        if new_id is None:
+            notifications.notify_user(
+                session,
+                item.member_user_id,
+                CLOSED_TITLE,
+                f"{TYPE_LABELS[item.subscription_type]} aboneliğiniz "
+                f"{format_date(grace_end)} tarihine kadar yenilenmediği için kapandı. "
+                "Yeni abonelik için danışmaya başvurun.",
+                entity_type="subscription",
+                entity_id=item.subscription_id,
             )
         audit.log(
             session,
@@ -235,6 +257,18 @@ def close_expired(session: Session) -> int:
         closed += 1
     session.flush()
     return closed
+
+
+def _renewed_by(session: Session, item: Subscription) -> int | None:
+    """The new period of a renewed subscription; None when it was not renewed. A locking read, so
+    a renewal committed a moment ago is seen."""
+    if item.renewal_requested_at is None:
+        return None
+    return session.scalar(
+        select(Subscription.subscription_id)
+        .where(Subscription.renews_subscription_id == item.subscription_id)
+        .with_for_update(read=True)
+    )
 
 
 def _member_name(session: Session, member_user_id: int) -> str | None:

@@ -30,7 +30,8 @@ function setup(props: Partial<RenewalRequestActionProps> = {}) {
       <ToastProvider>
         <RenewalRequestAction
           subscriptionId={7}
-          summary="Paket, 02.01.2027 – 31.01.2027"
+          name="Paket abonelik"
+          nextPeriod={{ starts_on: '2027-02-01', ends_on: '2027-03-02' }}
           requested={false}
           onRequested={onRequested}
           {...props}
@@ -56,7 +57,7 @@ describe('RenewalRequestAction (P3-L3)', () => {
     const { user } = setup()
 
     await user.click(openButton())
-    expect(dialog()).toHaveTextContent('Paket, 02.01.2027 – 31.01.2027.')
+    expect(dialog()).toHaveTextContent('Yeni dönem: 01.02.2027 – 02.03.2027 (Paket abonelik).')
     expect(dialog()).toHaveTextContent('"Ödeme bekleniyor"')
     await user.click(within(dialog()).getByRole('button', { name: 'Vazgeç' }))
 

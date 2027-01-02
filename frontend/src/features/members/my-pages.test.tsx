@@ -38,6 +38,8 @@ function subscription(overrides: Partial<MySubscription> = {}): MySubscription {
     fixed_start_time: null,
     payment_status: 'ODEME_BEKLENIYOR',
     renewal_requested: false,
+    has_started: true,
+    next_period: { starts_on: '2027-02-01', ends_on: '2027-03-03' },
     ...overrides,
   }
 }
@@ -240,7 +242,14 @@ describe('Aboneliğim', () => {
         subscriptions: [
           subscription({ days_left: 3, renewal_requested: requested }),
           ...(requested
-            ? [subscription({ subscription_id: 2, starts_on: '2027-02-01', days_left: 33 })]
+            ? [
+                subscription({
+                  subscription_id: 2,
+                  starts_on: '2027-02-01',
+                  days_left: 33,
+                  has_started: false,
+                }),
+              ]
             : []),
         ],
         makeup_hours: 0,
@@ -252,10 +261,13 @@ describe('Aboneliğim', () => {
     })
     await userEvent.click(await screen.findByRole('button', { name: 'Aboneliği Yenile' }))
     const dialog = screen.getByRole('dialog', { name: 'Aboneliğiniz yenilensin mi?' })
+    expect(dialog).toHaveTextContent('Yeni dönem: 01.02.2027 – 03.03.2027')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Aboneliği Yenile' }))
 
     expect(await screen.findByText('Yenileme talebiniz alındı')).toBeInTheDocument()
     expect(screen.getByText('01.02.2027')).toBeInTheDocument()
+    expect(screen.getByText('Sonraki dönem')).toBeInTheDocument()
+    expect(screen.getByText('01.02.2027 tarihinde başlar.')).toBeInTheDocument()
     expect(mock.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
   })
 })

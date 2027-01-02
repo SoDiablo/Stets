@@ -17,6 +17,7 @@ from app.modules.member_panel.schemas import (
     MyReservations,
     MySubscription,
     MySubscriptions,
+    NextPeriod,
 )
 from app.modules.reservations import service as reservations
 from app.modules.subscriptions import service as subscriptions
@@ -45,6 +46,11 @@ def cancel_reservation(session: Session, member: User, reservation_id: int) -> C
     return CancelResult(credit_returned=reservations.cancel(session, member, reservation_id))
 
 
+def _next_period(item: subscriptions.SubscriptionSummary) -> NextPeriod:
+    starts_on, ends_on = subscriptions.next_period_dates(item.starts_on, item.ends_on)
+    return NextPeriod(starts_on=starts_on, ends_on=ends_on)
+
+
 def list_subscriptions(session: Session, member: User) -> MySubscriptions:
     today = today_local()
     return MySubscriptions(
@@ -60,8 +66,14 @@ def list_subscriptions(session: Session, member: User) -> MySubscriptions:
                 grace_ends_on=item.ends_on + timedelta(days=item.grace_days),
                 payment_status=subscriptions.get_payment_status(session, item.subscription_id),
                 renewal_requested=item.renewal_requested_at is not None,
+                has_started=item.starts_on <= today,
+                next_period=_next_period(item),
             )
-            for item in subscriptions.get_active_for_user(session, member.user_id)
+            # What the member has now comes first, then the periods ahead.
+            for item in sorted(
+                subscriptions.get_active_for_user(session, member.user_id),
+                key=lambda item: item.starts_on > today,
+            )
         ],
         makeup_hours=subscriptions.get_makeup_hours(session, member.user_id),
     )

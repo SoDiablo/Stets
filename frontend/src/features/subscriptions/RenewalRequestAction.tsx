@@ -1,8 +1,8 @@
 /**
  * "Aboneliği Yenile" with its confirmation, for the member's Aboneliğim screen (P3-L3, #127).
  *
- * The server decides the new period, so the dialog does not promise dates; the success message
- * shows the dates the server returned.
+ * The server works out the new period; the dialog shows its dates before the member confirms, and
+ * the success message the dates that were really opened.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -16,8 +16,9 @@ import { MEMBER_QUERIES, renewalApi, type RenewalResult } from './renewal-api'
 
 export interface RenewalRequestActionProps {
   subscriptionId: number
-  /** What is renewed, e.g. "Paket, 02.01.2027 – 31.01.2027". */
-  summary: string
+  /** What is renewed, e.g. "Paket abonelik". */
+  name: string
+  nextPeriod: { starts_on: string; ends_on: string }
   /** Hide the button once a request exists (`renewal_requested` of /me/subscriptions). */
   requested: boolean
   onRequested?: (result: RenewalResult) => void
@@ -27,7 +28,8 @@ export const RENEW_LABEL = 'Aboneliği Yenile'
 
 export function RenewalRequestAction({
   subscriptionId,
-  summary,
+  name,
+  nextPeriod,
   requested,
   onRequested,
 }: RenewalRequestActionProps) {
@@ -69,8 +71,11 @@ export function RenewalRequestAction({
           onConfirm={() => renew.mutate()}
           onCancel={() => setConfirming(false)}
         >
-          {summary}. Bir sonraki dönem açılır; ödemeyi danışmada yaptığınızda &quot;Ödendi&quot;
-          olarak görünür, o zamana kadar &quot;Ödeme bekleniyor&quot; yazar.
+          <strong>
+            Yeni dönem: {formatDate(nextPeriod.starts_on)} – {formatDate(nextPeriod.ends_on)}
+          </strong>{' '}
+          ({name}). Ödemeyi danışmada yaptığınızda &quot;Ödendi&quot; olarak görünür, o zamana kadar
+          &quot;Ödeme bekleniyor&quot; yazar.
         </ConfirmDialog>,
         document.body,
       )}
