@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { App } from '../../app/App'
+import { formatDate } from '../../shared/format'
 import { apiError, mockApi, type ApiCall, type RouteHandler } from '../../test/api-mock'
 import { todayIso } from './record-schema'
 
@@ -151,8 +152,8 @@ describe('Bakım & Onarım → Bakım Kayıtları (FR-29, FR-31, FR-32)', () => 
     await recordsTab()
 
     await userEvent.selectOptions(screen.getByLabelText('Saha'), '1')
-    await userEvent.type(screen.getByLabelText('Başlangıç tarihi'), '2026-11-01')
-    await userEvent.type(screen.getByLabelText('Bitiş tarihi'), '2026-11-30')
+    await userEvent.type(screen.getByLabelText('Başlangıç tarihi'), '01.11.2026')
+    await userEvent.type(screen.getByLabelText('Bitiş tarihi'), '30.11.2026')
     await userEvent.selectOptions(screen.getByLabelText('İşlem türü'), 'BICME')
 
     await waitFor(() => {
@@ -186,7 +187,7 @@ describe('Bakım & Onarım → Bakım Kayıtları (FR-29, FR-31, FR-32)', () => 
     await userEvent.selectOptions(planSelect, '11')
     // The plan brings its type.
     await waitFor(() => expect(within(dialog).getByLabelText('İşlem')).toHaveValue('GUBRELEME'))
-    expect(within(dialog).getByLabelText('Bakım tarihi')).toHaveValue(todayIso())
+    expect(within(dialog).getByLabelText('Bakım tarihi')).toHaveValue(formatDate(todayIso()))
     await userEvent.type(within(dialog).getByLabelText('Kullanılan malzeme'), 'NPK 50 kg')
     await userEvent.type(within(dialog).getByLabelText('Süre (dakika)'), '45')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kaydı Ekle' }))
@@ -215,7 +216,7 @@ describe('Bakım & Onarım → Bakım Kayıtları (FR-29, FR-31, FR-32)', () => 
     await userEvent.selectOptions(within(dialog).getByLabelText('İşlem'), 'BICME')
     const date = within(dialog).getByLabelText('Bakım tarihi')
     await userEvent.clear(date)
-    await userEvent.type(date, '2999-01-01')
+    await userEvent.type(date, '01.01.2999')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kaydı Ekle' }))
 
     expect(await within(dialog).findByText('Bakım tarihi gelecekte olamaz.')).toBeInTheDocument()

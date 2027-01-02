@@ -141,7 +141,11 @@ export function BookingPage({ forMember }: { forMember: boolean }) {
               min={today}
               max={lastDay}
               disabled={!area}
-              onChange={(event) => setStart(event.target.value || today)}
+              onChange={(event) => {
+                // While a day is being typed, or outside the limit, the last week stays.
+                const day = event.target.value
+                if (day >= today && (!lastDay || day <= lastDay)) setStart(day)
+              }}
             />
           </Field>
         </div>

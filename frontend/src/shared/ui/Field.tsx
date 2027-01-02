@@ -66,16 +66,13 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   ref?: Ref<HTMLInputElement>
 }
 
-/** 40 px text input. Use `type="date"` for dates (DateInput). */
+/** 40 px text input. Dates and times: DateInput, DateTimeInput, TimeInput. */
 export function Input({ className, ...rest }: InputProps) {
   const a11y = useFieldControl(rest)
   return <input className={cx(styles.control, className)} {...rest} {...a11y} />
 }
 
-/** Native date input (value `YYYY-MM-DD`); the browser shows it in the user's locale. */
-export function DateInput(props: Omit<InputProps, 'type'>) {
-  return <Input type="date" {...props} />
-}
+export { DateInput, DateTimeInput, TimeInput } from './DateField'
 
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   ref?: Ref<HTMLSelectElement>

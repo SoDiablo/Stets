@@ -169,7 +169,7 @@ describe('Bakım Planı Ekle: alan türüne göre bakım türleri (P3-Hi2, #131)
     await userEvent.selectOptions(within(dialog).getByLabelText('Saha'), '3')
     await userEvent.selectOptions(within(dialog).getByLabelText('Bakım türü'), 'SU_ANALIZI')
     await userEvent.type(within(dialog).getByLabelText('Periyot (gün)'), '7')
-    await userEvent.type(within(dialog).getByLabelText('İlk planlı bakım tarihi'), '2027-01-20')
+    await userEvent.type(within(dialog).getByLabelText('İlk planlı bakım tarihi'), '20.01.2027')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Planı Ekle' }))
 
     expect(await within(dialog).findByText(message)).toBeInTheDocument()

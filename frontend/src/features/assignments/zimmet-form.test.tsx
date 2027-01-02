@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { App } from '../../app/App'
+import { formatDate } from '../../shared/format'
 import { mockApi, type RouteHandler } from '../../test/api-mock'
 import { addDays } from '../maintenance/plan-schema'
 import { todayIso } from '../maintenance/record-schema'
@@ -202,7 +203,7 @@ describe('defaults', () => {
   it('suggests one piece for 7 days and keeps only the person and date after a zimmet', async () => {
     const api = await open()
     const due = addDays(todayIso(), 7)
-    expect(screen.getByLabelText('Teslim tarihi')).toHaveValue(due)
+    expect(screen.getByLabelText('Teslim tarihi')).toHaveValue(formatDate(due))
     expect(screen.getByLabelText('Miktar')).toHaveValue('1')
     await pick()
     await product('1')

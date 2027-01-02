@@ -128,9 +128,9 @@ describe('Kapanışlar (P3-Hi3, #132)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Kapanış ekle' })
     await userEvent.type(
       within(dialog).getByLabelText('Başlangıç tarihi ve saati'),
-      '2027-01-12T15:00',
+      '12.01.2027 15:00',
     )
-    await userEvent.type(within(dialog).getByLabelText('Bitiş tarihi ve saati'), '2027-01-12T12:00')
+    await userEvent.type(within(dialog).getByLabelText('Bitiş tarihi ve saati'), '12.01.2027 12:00')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kaydet' }))
 
     expect(await within(dialog).findByText('Kapanış için gerekçe yazın.')).toBeInTheDocument()
@@ -148,9 +148,9 @@ describe('Kapanışlar (P3-Hi3, #132)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Kapanış ekle' })
     await userEvent.type(
       within(dialog).getByLabelText('Başlangıç tarihi ve saati'),
-      '2027-01-12T12:00',
+      '12.01.2027 12:00',
     )
-    await userEvent.type(within(dialog).getByLabelText('Bitiş tarihi ve saati'), '2027-01-12T15:00')
+    await userEvent.type(within(dialog).getByLabelText('Bitiş tarihi ve saati'), '12.01.2027 15:00')
     await userEvent.click(within(dialog).getByLabelText('Kapanış gerekçesi'))
     await userEvent.paste('x'.repeat(501))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kaydet' }))
@@ -177,9 +177,9 @@ describe('Kapanışlar (P3-Hi3, #132)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Kapanış ekle' })
     await userEvent.type(
       within(dialog).getByLabelText('Başlangıç tarihi ve saati'),
-      '2027-01-12T12:00',
+      '12.01.2027 12:00',
     )
-    await userEvent.type(within(dialog).getByLabelText('Bitiş tarihi ve saati'), '2027-01-12T15:00')
+    await userEvent.type(within(dialog).getByLabelText('Bitiş tarihi ve saati'), '12.01.2027 15:00')
     await userEvent.type(within(dialog).getByLabelText('Kapanış gerekçesi'), '  Zemin onarımı ')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kaydet' }))
 
@@ -210,9 +210,9 @@ describe('Kapanışlar (P3-Hi3, #132)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Kapanış ekle' })
     await userEvent.type(
       within(dialog).getByLabelText('Başlangıç tarihi ve saati'),
-      '2027-01-12T12:00',
+      '12.01.2027 12:00',
     )
-    await userEvent.type(within(dialog).getByLabelText('Bitiş tarihi ve saati'), '2027-01-12T15:00')
+    await userEvent.type(within(dialog).getByLabelText('Bitiş tarihi ve saati'), '12.01.2027 15:00')
     await userEvent.type(within(dialog).getByLabelText('Kapanış gerekçesi'), 'Bakım')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kaydet' }))
 
@@ -242,9 +242,9 @@ describe('Kapanışlar (P3-Hi3, #132)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Kapanış ekle' })
     await userEvent.type(
       within(dialog).getByLabelText('Başlangıç tarihi ve saati'),
-      '2027-01-12T12:00',
+      '12.01.2027 12:00',
     )
-    await userEvent.type(within(dialog).getByLabelText('Bitiş tarihi ve saati'), '2027-01-12T15:00')
+    await userEvent.type(within(dialog).getByLabelText('Bitiş tarihi ve saati'), '12.01.2027 15:00')
     await userEvent.type(within(dialog).getByLabelText('Kapanış gerekçesi'), 'Bakım')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kaydet' }))
 

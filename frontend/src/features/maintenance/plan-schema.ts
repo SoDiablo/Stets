@@ -5,14 +5,9 @@
 import { z } from 'zod'
 import { MAINTENANCE_TYPES, type MaintenanceType } from './api'
 
-const DAY_MS = 24 * 60 * 60 * 1000
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+export { addDays } from '../../shared/format'
 
-/** BR-11 / FR-28: next date = last date + period, as a calendar date ("YYYY-MM-DD"). */
-export function addDays(isoDate: string, days: number): string {
-  const [year, month, day] = isoDate.split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day) + days * DAY_MS).toISOString().slice(0, 10)
-}
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 const optionalDate = z
   .string()

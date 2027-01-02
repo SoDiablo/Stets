@@ -80,7 +80,7 @@ async function fixedHour() {
     screen.getByRole('combobox', { name: 'Abonelik türü' }),
     'SABIT_SAAT',
   )
-  await fillDates('2027-01-05', '2027-01-26')
+  await fillDates('05.01.2027', '26.01.2027')
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Alan' }), '3')
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Gün' }), '1')
   await userEvent.type(screen.getByLabelText('Başlangıç saati'), '21:00')
@@ -101,7 +101,7 @@ describe('Yeni Abonelik', () => {
     // Passive accounts are not offered.
     expect(screen.queryByRole('option', { name: /Elif Pasif/ })).toBeNull()
     expect(await screen.findByText('Kalan paket saati')).toBeInTheDocument() // member card
-    await fillDates('2027-01-04', '2027-02-03')
+    await fillDates('04.01.2027', '03.02.2027')
     await save()
 
     expect(props.onSubmit).toHaveBeenCalledWith({
@@ -117,7 +117,7 @@ describe('Yeni Abonelik', () => {
     const props = open()
     await chooseMember()
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Abonelik türü' }), 'PAKET')
-    await fillDates('2027-01-04', '2027-02-03')
+    await fillDates('04.01.2027', '03.02.2027')
 
     await save()
     expect(await screen.findByText('Paket abonelikte aylık saat hakkı zorunludur.')).toBeVisible()
@@ -141,7 +141,7 @@ describe('Yeni Abonelik', () => {
 
     await save()
     expect(await screen.findByText('Üye seçin.')).toBeVisible()
-    await fillDates('2027-02-03', '2027-01-04')
+    await fillDates('03.02.2027', '04.01.2027')
     await save()
     expect(await screen.findByText('Bitiş tarihi başlangıç tarihinden önce olamaz.')).toBeVisible()
     expect(props.onSubmit).not.toHaveBeenCalled()
@@ -162,7 +162,7 @@ describe('Yeni Abonelik', () => {
       )
     const props = open({ onSubmit })
     await chooseMember()
-    await fillDates('2027-01-04', '2027-02-03')
+    await fillDates('04.01.2027', '03.02.2027')
 
     await save()
     expect(await screen.findByText('Pasif üye hesabına abonelik tanımlanamaz.')).toBeVisible()
@@ -234,7 +234,7 @@ describe('Yeni Abonelik', () => {
       screen.getByRole('combobox', { name: 'Abonelik türü' }),
       'SABIT_SAAT',
     )
-    await fillDates('2027-01-05', '2027-01-26')
+    await fillDates('05.01.2027', '26.01.2027')
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Alan' }), '3')
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Gün' }), '1')
     await userEvent.type(screen.getByLabelText('Başlangıç saati'), '21:30')

@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { App } from '../../app/App'
+import { formatDate } from '../../shared/format'
 import {
   apiError,
   jsonResponse,
@@ -282,7 +283,7 @@ describe('Randevular (personel)', () => {
     open('TEKNIK_PERSONEL', '/randevular/yeni')
 
     expect(await screen.findByLabelText('Alan')).toHaveValue('3')
-    expect(screen.getByLabelText('Başlangıç günü')).toHaveValue(TOMORROW)
+    expect(screen.getByLabelText('Başlangıç günü')).toHaveValue(formatDate(TOMORROW))
     await userEvent.selectOptions(screen.getByLabelText('Alan'), '2')
     expect(window.sessionStorage.getItem('stets.v1.lastBooking')).toContain('"areaId":"2"')
   })
@@ -294,7 +295,7 @@ describe('Randevular (personel)', () => {
     )
     open('TEKNIK_PERSONEL', '/randevular/yeni')
 
-    expect(await screen.findByLabelText('Başlangıç günü')).toHaveValue(TODAY)
+    expect(await screen.findByLabelText('Başlangıç günü')).toHaveValue(formatDate(TODAY))
   })
 
   it('lists today first and filters by area', async () => {

@@ -177,8 +177,8 @@ describe('Denetim Kayıtları (UI-2)', () => {
     await user.selectOptions(userSelect, 'Ahmet Demir')
     await waitFor(() => expect(lastListQuery(api)?.get('user_id')).toBe('2'))
 
-    await user.type(screen.getByLabelText('Başlangıç tarihi'), '2026-12-01')
-    await user.type(screen.getByLabelText('Bitiş tarihi'), '2026-12-14')
+    await user.type(screen.getByLabelText('Başlangıç tarihi'), '01.12.2026')
+    await user.type(screen.getByLabelText('Bitiş tarihi'), '14.12.2026')
     await waitFor(() => {
       expect(lastListQuery(api)?.get('date_from')).toBe('2026-12-01T00:00:00+03:00')
       expect(lastListQuery(api)?.get('date_to')).toBe('2026-12-14T23:59:59+03:00')

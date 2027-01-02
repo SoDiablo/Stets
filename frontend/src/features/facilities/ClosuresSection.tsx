@@ -10,7 +10,7 @@ import { useForm } from 'react-hook-form'
 import { ApiError } from '../../shared/api/client'
 import { formatDateTime } from '../../shared/format'
 import { Button } from '../../shared/ui/Button'
-import { Field, Input, Textarea } from '../../shared/ui/Field'
+import { DateTimeInput, Field, Textarea } from '../../shared/ui/Field'
 import { ClockIcon, PlusIcon } from '../../shared/ui/icons'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
@@ -189,10 +189,10 @@ function ClosureFormModal({ facilityId, onSaved, onClose }: ClosureFormModalProp
           bildirim gider. Saatler İstanbul saatidir.
         </p>
         <Field label="Başlangıç tarihi ve saati" error={errors.starts_at?.message}>
-          <Input type="datetime-local" {...register('starts_at')} />
+          <DateTimeInput {...register('starts_at')} />
         </Field>
         <Field label="Bitiş tarihi ve saati" error={errors.ends_at?.message}>
-          <Input type="datetime-local" {...register('ends_at')} />
+          <DateTimeInput {...register('ends_at')} />
         </Field>
         <Field
           label="Kapanış gerekçesi"

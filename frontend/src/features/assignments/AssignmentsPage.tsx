@@ -21,7 +21,7 @@ import { formatDate } from '../../shared/format'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
-import { Field, Input, Select } from '../../shared/ui/Field'
+import { DateInput, Field, Input, Select } from '../../shared/ui/Field'
 import { NumberField } from '../../shared/ui/NumberField'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
@@ -677,9 +677,8 @@ export function AssignmentsPage() {
                 hint={isSerial ? 'Seri numaralı ürün tek tek zimmetlenir.' : undefined}
               />
               <Field label="Teslim tarihi">
-                <Input
+                <DateInput
                   aria-label="Teslim tarihi"
-                  type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
                 />

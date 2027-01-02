@@ -181,8 +181,8 @@ describe('SubscriptionsPage (container)', () => {
     expect(screen.queryByRole('option', { name: /Elif Pasif/ })).toBeNull()
     await userEvent.click(option)
     await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'Abonelik türü' }), 'PAKET')
-    await userEvent.type(dialog.getByLabelText('Başlangıç tarihi'), '2027-01-04')
-    await userEvent.type(dialog.getByLabelText('Bitiş tarihi'), '2027-02-03')
+    await userEvent.type(dialog.getByLabelText('Başlangıç tarihi'), '04.01.2027')
+    await userEvent.type(dialog.getByLabelText('Bitiş tarihi'), '03.02.2027')
     await userEvent.type(dialog.getByLabelText('Saat hakkı'), '8')
     await userEvent.click(screen.getByRole('button', { name: 'Aboneliği Oluştur' }))
 
@@ -219,8 +219,8 @@ describe('SubscriptionsPage (container)', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'Yeni Abonelik' }))
     await userEvent.type(dialog.getByRole('combobox', { name: 'Üye' }), 'Elif')
     await userEvent.click(await screen.findByRole('option', { name: /Elif Şahin/ }))
-    await userEvent.type(dialog.getByLabelText('Başlangıç tarihi'), '2027-01-04')
-    await userEvent.type(dialog.getByLabelText('Bitiş tarihi'), '2027-02-03')
+    await userEvent.type(dialog.getByLabelText('Başlangıç tarihi'), '04.01.2027')
+    await userEvent.type(dialog.getByLabelText('Bitiş tarihi'), '03.02.2027')
     await userEvent.click(screen.getByRole('button', { name: 'Aboneliği Oluştur' }))
 
     expect(await dialog.findByText('Pasif üye hesabına abonelik tanımlanamaz.')).toBeVisible()

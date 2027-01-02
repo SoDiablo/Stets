@@ -30,6 +30,11 @@ export default defineConfig([
           selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
           message: 'dangerouslySetInnerHTML kullanılmaz (NFR-06).',
         },
+        {
+          // Native date fields follow the browser's language (mm/dd/yyyy, AM/PM).
+          selector: "JSXAttribute[name.name='type'] Literal[value=/^(date|datetime-local|time)$/]",
+          message: 'shared/ui/Field içindeki DateInput, DateTimeInput veya TimeInput kullanın.',
+        },
       ],
     },
   },
