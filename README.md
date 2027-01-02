@@ -530,7 +530,7 @@ Stets/
 │   └── vite.config.ts           Vite ayarı ve /api proxy'si
 ├── docker/mysql/init/           MySQL ilk açılışta test veritabanını oluşturan betik
 ├── docs/images/                 README ekran görüntüleri ve diyagramları
-├── scripts/windows/             Windows yardımcı betikleri (setup/start/reset-demo)
+├── scripts/windows/             Windows yardımcı betikleri (setup/start/update/reset-demo)
 ├── docker-compose.yml           MySQL 8.4 ve Mailpit servisleri
 ├── .env.example                 Ortam değişkenleri şablonu
 └── README.md                    Bu belge
@@ -555,6 +555,7 @@ Komutlar aksi belirtilmedikçe deponun kök klasöründe (`Stets`) çalıştır�
 | -------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `scripts\windows\setup.bat`      | İlk kurulum (yeni klon)       | Gereksinimleri kontrol eder, `.env` yoksa oluşturur ve doldurmanız için durur, backend/frontend bağımlılıklarını kurar, Docker/MySQL'i başlatır, şemayı ve demo verisini yükler, sonra uygulamayı başlatır.                                                      |
 | `scripts\windows\start.bat`      | Her gün                       | Önce temiz `main` dalını GitHub'dan güvenle günceller ve değişen bağımlılıkları kurar (başka dalda veya yerel değişiklik varsa atlar; `--no-pull` ile kapatılır). Sonra Docker/MySQL'i hazırlar, migration uygular, backend ve frontend'i açar, tarayıcıyı açar. |
+| `scripts\windows\update.bat`     | En son `main` koduna geçmek   | Yerel değişiklikleri sorup güvenle saklar (`git stash`), `main` dalına geçip günceller, değişen bağımlılıkları kurar ve isterseniz demo verisini sıfırlar (`--yes-stash`, `--reset-demo` ile sormaz).                                                            |
 | `scripts\windows\reset-demo.bat` | Demo verisini temizlemek için | **Tüm yerel veriyi siler** (Docker volume'ları). Onaydan sonra veritabanını sıfırlar ve demo verisini yeniden yükler.                                                                                                                                            |
 
 > Not: `.env` dosyasındaki gerçek değerleri (parola, gizli anahtar vb.) betiklere yazmayın ve paylaşmayın.
