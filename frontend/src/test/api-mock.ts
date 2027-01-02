@@ -14,7 +14,8 @@
  *   `apiError(...)` builds the backend's uniform error envelope (api-contracts §2).
  * - Paths ignore the query string (it is available as `query`); `:name` matches one segment.
  * - A request without a matching route fails the fetch with an error naming the request, and is
- *   listed in `api.unhandled`. Exception: the bell's list (GET /notifications) is empty by default.
+ *   listed in `api.unhandled`. Exceptions: the bell's list (GET /notifications) is empty by default,
+ *   and no record can be deleted (GET /records/…/deletable).
  */
 import { vi } from 'vitest'
 
@@ -136,6 +137,7 @@ export function mockApi(routes: Record<string, Answer | RouteHandler>): MockedAp
     if (description === 'GET /api/v1/notifications') {
       return jsonResponse({ items: [], unread_count: 0 })
     }
+    if (/^GET \/api\/v1\/records\/[^/]+\/deletable$/.test(description)) return jsonResponse([])
     api.unhandled.push(description)
     throw new Error(`Beklenmeyen API çağrısı (mockApi içinde tanımlı değil): ${description}`)
   }

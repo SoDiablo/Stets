@@ -3,8 +3,8 @@
  * Owner: Hilana (hilananassar) — [F1] #17, M2-HIL-01.
  *
  * Every role reads the list; only the Yönetici adds and edits facilities (BR-17); Yönetici and
- * Teknik Personel change the status with a reason (FR-25). No delete (P-04): a facility is
- * closed with the status "Kullanıma Kapalı".
+ * Teknik Personel change the status with a reason (FR-25). A used facility is closed with the
+ * status "Kullanıma Kapalı" (P-04); one that was never used can be deleted (#178).
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -22,6 +22,8 @@ import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, NoResults, Skeleton } from '../../shared/ui/States'
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
 import { SearchInput, Toolbar } from '../../shared/ui/Toolbar'
+import { useDeletable } from '../records/deletable'
+import { DeleteRecord } from '../records/DeleteRecord'
 import {
   FACILITY_STATUSES,
   PAGE_SIZE,
@@ -62,6 +64,11 @@ export function FacilitiesPage() {
     queryFn: ({ signal }) => facilitiesApi.list(filters, signal),
     placeholderData: keepPreviousData,
   })
+
+  const deletable = useDeletable(
+    'facilities',
+    facilities.data?.items.map((facility) => facility.facility_id),
+  )
 
   const filtersActive =
     filters.q !== '' || filters.status !== '' || filters.availableOnly || !!filters.areaType
@@ -135,6 +142,14 @@ export function FacilitiesPage() {
               <EditIcon />
             </IconButton>
           ) : null}
+          <DeleteRecord
+            kind="facilities"
+            id={facility.facility_id}
+            name={facility.name}
+            listKey={facilityKeys.all}
+            deletable={deletable}
+            onPassive={() => setStatusTarget(facility)}
+          />
         </span>
       ),
     })

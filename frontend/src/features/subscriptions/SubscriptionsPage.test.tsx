@@ -179,7 +179,7 @@ describe('SubscriptionsPage (container)', () => {
     let listed = [listItem()]
     const api = open({
       'GET /api/v1/subscriptions': () => page(listed),
-      'GET /api/v1/members': page([member(9, 'Elif Şahin'), member(10, 'Elif Pasif', false)]),
+      'GET /api/v1/members': page([member(9, 'Elif Şahin')]),
       'GET /api/v1/reservations/areas': [],
       'GET /api/v1/reservations/members/:id': memberInfo,
       'POST /api/v1/subscriptions': ({ body }) => {
@@ -194,8 +194,9 @@ describe('SubscriptionsPage (container)', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'Yeni Abonelik' }))
     await userEvent.type(dialog.getByRole('combobox', { name: 'Üye' }), 'Elif')
     const option = await screen.findByRole('option', { name: /Elif Şahin/ })
-    // A passive account is not offered.
-    expect(screen.queryByRole('option', { name: /Elif Pasif/ })).toBeNull()
+    // Passive accounts are not offered: only the active ones are asked for.
+    const searched = api.calls.find((call) => call.path === '/api/v1/members')
+    expect(searched?.query.get('is_active')).toBe('true')
     await userEvent.click(option)
     await userEvent.click(await dialog.findByRole('radio', { name: /Paket 8 Saat/ }))
     await userEvent.clear(dialog.getByLabelText('Başlangıç tarihi'))

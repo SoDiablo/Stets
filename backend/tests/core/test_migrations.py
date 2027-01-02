@@ -44,10 +44,18 @@ EXPECTED_TABLES = {
     "subscription_plans",
     "subscription_payments",
     "subscription_notes",
+    # KVKK (0007, #178)
+    "privacy_settings",
+    "privacy_erasure_requests",
 }
-TABLES_OF_0006 = {"subscription_plans", "subscription_payments", "subscription_notes"}
+TABLES_OF_0006 = {
+    "subscription_plans",
+    "subscription_payments",
+    "subscription_notes",
+}
+TABLES_OF_0007 = {"privacy_settings", "privacy_erasure_requests"}
 EXPECTED_ROLES = {"YONETICI", "DEPO_SORUMLUSU", "TEKNIK_PERSONEL", "UYE"}
-HEAD = "0006"
+HEAD = "0007"
 
 
 def table_names(connection: Connection) -> set[str]:
@@ -131,7 +139,9 @@ def test_0004_downgrade_refuses_to_run_while_members_exist(migrated_engine: Engi
             migrated_engine.begin() as connection,
         ):
             command.downgrade(alembic_config(connection), "0003")
-        assert set(inspect(migrated_engine).get_table_names()) >= (EXPECTED_TABLES - TABLES_OF_0006)
+        assert set(inspect(migrated_engine).get_table_names()) >= (
+            EXPECTED_TABLES - TABLES_OF_0006 - TABLES_OF_0007
+        )
     finally:
         with migrated_engine.begin() as connection:
             connection.execute(text("DELETE FROM persons WHERE full_name = 'Üye M4'"))
@@ -282,12 +292,36 @@ def test_0006_downgrade_refuses_while_a_payment_would_be_lost(migrated_engine: E
                     " FROM subscriptions"
                 )
             )
+            # Later migrations first (their DDL cannot be rolled back with the refused step).
+            command.downgrade(alembic_config(connection), "0006")
         with (
             pytest.raises(RuntimeError, match="payments, notes, priced subscriptions"),
             migrated_engine.begin() as connection,
         ):
             command.downgrade(alembic_config(connection), "0005")
-        assert set(inspect(migrated_engine).get_table_names()) >= EXPECTED_TABLES
+        assert set(inspect(migrated_engine).get_table_names()) >= TABLES_OF_0006
+    finally:
+        with migrated_engine.begin() as connection:
+            for statement in REMOVE_M6:
+                connection.execute(text(statement))
+            command.upgrade(alembic_config(connection), "head")
+
+
+def test_0007_downgrade_refuses_while_a_kvkk_confirmation_would_be_lost(migrated_engine: Engine):
+    try:
+        with migrated_engine.begin() as connection:
+            connection.execute(text(ADD_M6[0]))
+            connection.execute(
+                text(
+                    "UPDATE users SET privacy_notice_version = '1.0',"
+                    " privacy_notice_at = '2027-01-02' WHERE email = 'm6@stets.test'"
+                )
+            )
+        with (
+            pytest.raises(RuntimeError, match="KVKK settings, requests, confirmations"),
+            migrated_engine.begin() as connection,
+        ):
+            command.downgrade(alembic_config(connection), "0006")
     finally:
         with migrated_engine.begin() as connection:
             for statement in REMOVE_M6:

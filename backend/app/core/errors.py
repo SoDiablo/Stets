@@ -10,6 +10,7 @@ Services raise the exception classes below; routers never build error responses 
 
 import logging
 import re
+import secrets
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -22,6 +23,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 logger = logging.getLogger(__name__)
 
 MYSQL_DUPLICATE_KEY = 1062
+MYSQL_ROW_REFERENCED = 1451
+MYSQL_REFERENCE_MISSING = 1452
 _RULE_ID = re.compile(r"(BR|FR)-\d{2}")
 
 
@@ -231,7 +234,8 @@ _HTTP_ERRORS: dict[int, tuple[str, str]] = {
     401: ("UNAUTHENTICATED", "Oturumunuz sona erdi. Lütfen tekrar giriş yapın."),
     403: ("FORBIDDEN", "Bu işlem için yetkiniz yok."),
     404: ("NOT_FOUND", "İstenen kaynak bulunamadı."),
-    # BR-15/BR-16: there is no DELETE endpoint; any attempt gets 405 (team policy P-09).
+    # BR-15/BR-16: only never-used records can be deleted (core/deletion.py, #178); DELETE on any
+    # other path gets 405 (team policy P-09).
     405: ("METHOD_NOT_ALLOWED", "Bu işlem desteklenmiyor."),
 }
 
@@ -244,17 +248,37 @@ async def _http_exception_handler(_request: Request, exc: StarletteHTTPException
     return response
 
 
+_INTEGRITY_MESSAGES = {
+    MYSQL_DUPLICATE_KEY: "Bu kayıt zaten mevcut.",
+    MYSQL_ROW_REFERENCED: "Bu kayıt kullanıldığı için silinemez. Pasif yapabilirsiniz.",
+    MYSQL_REFERENCE_MISSING: "İlgili kayıt artık yok. Sayfayı yenileyip tekrar deneyin.",
+}
+
+
 async def _integrity_error_handler(_request: Request, exc: IntegrityError) -> JSONResponse:
-    """Safety net for races: a duplicate key that slipped past the service check → 409."""
-    if exc.orig is not None and exc.orig.args and exc.orig.args[0] == MYSQL_DUPLICATE_KEY:
-        return _response(409, error_body("CONFLICT", "Bu kayıt zaten mevcut."))
-    logger.exception("Unhandled database integrity error")
-    return _response(500, error_body("INTERNAL_ERROR", "Beklenmeyen bir hata oluştu."))
+    """Safety net for races: what slipped past the service check → 409."""
+    code = exc.orig.args[0] if exc.orig is not None and exc.orig.args else None
+    if code in _INTEGRITY_MESSAGES:
+        return _response(409, error_body("CONFLICT", _INTEGRITY_MESSAGES[code]))
+    return _unexpected(exc)
+
+
+def _unexpected(exc: Exception) -> JSONResponse:
+    """500 with a number that is also in the log, so a user can report it (#178)."""
+    request_id = secrets.token_hex(4)
+    logger.error("Unhandled error, request_id=%s", request_id, exc_info=exc)
+    return _response(
+        500,
+        error_body(
+            "INTERNAL_ERROR",
+            f"Beklenmeyen bir hata oluştu. Hata numarası: {request_id}",
+            details={"request_id": request_id},
+        ),
+    )
 
 
 async def _unhandled_error_handler(_request: Request, exc: Exception) -> JSONResponse:
-    logger.exception("Unhandled error", exc_info=exc)
-    return _response(500, error_body("INTERNAL_ERROR", "Beklenmeyen bir hata oluştu."))
+    return _unexpected(exc)
 
 
 def register_exception_handlers(app: FastAPI) -> None:

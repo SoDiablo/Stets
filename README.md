@@ -260,7 +260,7 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 
 ### Stok Yönetimi
 
-- Ürünler adetli veya seri numaralı olarak tanımlanır: ad, kategori, birim, minimum stok. Ürünler silinmez, pasife alınır.
+- Ürünler adetli veya seri numaralı olarak tanımlanır: ad, kategori, birim, minimum stok. Kullanılmış ürünler silinmez, pasife alınır; hiç kullanılmamış ürünü Yönetici silebilir.
 - Stok girişi, çıkışı ve düzeltmesi tarih, miktar, kullanıcı ve açıklamayla hareket kaydı olarak saklanır.
 - Stok miktarı hiçbir durumda eksiye düşemez; stoktan fazla çıkış reddedilir (BR-01).
 - Minimum stok 0 veya pozitif bir tam sayıdır. Stok minimuma eşit ya da altında olduğunda "Düşük Stok" uyarısı açılır (BR-02). Bir ürün için aynı anda yalnızca bir açık uyarı olur (BR-03); stok minimumun üstüne çıkınca uyarı kendiliğinden kapanır.
@@ -376,9 +376,9 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 ### Kullanıcı Yönetimi
 
 - Yönetici kullanıcı oluşturur, rol atar ve bilgileri düzenler. Bu işlemleri yalnızca Yönetici yapar (BR-17).
-- Kullanıcılar silinmez, yalnızca pasife alınır; pasif kullanıcı giriş yapamaz ve açık oturumu bir sonraki istekte sona erer (BR-16).
+- Kullanılmış hesaplar silinmez, pasife alınır; hiç kullanılmamış hesabı Yönetici silebilir. Pasif kullanıcı giriş yapamaz ve açık oturumu bir sonraki istekte sona erer (BR-16).
 - Yönetici kendi hesabını pasife alamaz.
-- Liste ada, role ve duruma göre aranır.
+- Liste ada ve role göre aranır. Pasif hesaplar varsayılan olarak gizlidir; "Pasifleri göster" ile görünür.
 
 ![Kullanıcı yönetimi](docs/images/screenshots/27-kullanici-yonetimi.png)
 
@@ -388,8 +388,21 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - Her kullanıcı mevcut parolasını girerek kendi parolasını değiştirir (FR-05, 1. kısım).
 - "Sistem Kuralları" kartı oturum süresini, kilitleme kuralını ve bildirim kapsamını gösterir.
 - "Hakkında" kartı uygulama sürümünü gösterir.
+- "KVKK Bilgileri" kartında Yönetici, aydınlatma metninde görünen veri sorumlusunu düzenler.
 
 ![Ayarlar](docs/images/screenshots/28-ayarlar.png)
+
+### KVKK
+
+- `/kvkk` (Aydınlatma Metni) ve `/gizlilik` (Gizlilik Politikası) sayfaları oturum gerektirmez. Metinler örnektir; tesis tarafından gözden geçirilmelidir.
+- Kayıt olan ziyaretçi metni okuduğunu işaretler; personelin açtığı hesapta metin ilk girişte gösterilir. Tarih ve metin sürümü saklanır. Metin değişince `backend/app/core/privacy.py` içindeki `NOTICE_VERSION` artırılır ve üyelere yeniden gösterilir.
+- Üye, **Verilerim** ekranından verilerini PDF veya JSON olarak indirir ve silinmesini talep eder.
+- Yönetici, **KVKK Talepleri** ekranında talebi onaylar veya gerekçeyle reddeder. Onaylanan üye silinmez, anonimleştirilir: ad "Silinmiş Üye #no" olur, telefon ve e-posta silinir, hesap ve abonelikler kapanır, gelecek randevular serbest kalır; geçmiş kayıtlar kalır. Açık zimmet varken onaylanamaz.
+- Depo Sorumlusu, üye telefonlarını maskeli görür (0532 \*\*\* \*\* 12); açık numara yalnızca açık zimmetin ayrıntısındadır.
+
+### Güvenli silme
+
+Yalnızca Yönetici ve yalnızca **hiç kullanılmamış** kayıt silinebilir: abonelik planı, kullanıcı / üye hesabı, saha, kategori, ürün, QR kapısı, başlamamış ve randevu ertelememiş kapanış, bakım planı. Başka bir tabloda, denetim günlüğünde veya bildirimlerde izi olan kayıt kullanılmış sayılır; sunucu 409 döner ve kayıt pasife alınır. Silinen kaydın kopyası denetim günlüğünde kalır. Ödeme, not, denetim, randevu, geçiş, zimmet ve geçmiş kayıtları silinemez.
 
 ---
 
@@ -530,7 +543,8 @@ Stets/
 │   └── vite.config.ts           Vite ayarı ve /api proxy'si
 ├── docker/mysql/init/           MySQL ilk açılışta test veritabanını oluşturan betik
 ├── docs/images/                 README ekran görüntüleri ve diyagramları
-├── scripts/windows/             Windows yardımcı betikleri (setup/start/update/reset-demo)
+├── scripts/                     Yedekleme ve geri yükleme betikleri (backup-db.sh, restore-db.sh)
+├── scripts/windows/             Windows yardımcı betikleri (setup/start/update/reset-demo/backup-db/restore-db)
 ├── docker-compose.yml           MySQL 8.4 ve Mailpit servisleri
 ├── .env.example                 Ortam değişkenleri şablonu
 └── README.md                    Bu belge
@@ -710,6 +724,21 @@ python -m app.demo
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
+### Yedekleme ve geri yükleme
+
+Docker Compose ile çalışan MySQL içindir; `mysql` servisi açık olmalıdır. Kullanıcı ve parola `.env` dosyasından gelir, ekrana yazılmaz.
+
+|            | Windows                                                             | Linux, macOS, Git Bash                                          |
+| ---------- | ------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Yedek al   | `scripts\windows\backup-db.bat`                                     | `bash scripts/backup-db.sh`                                     |
+| Geri yükle | `scripts\windows\restore-db.bat backups\stets-20270108-0900.sql.gz` | `bash scripts/restore-db.sh backups/stets-20270108-0900.sql.gz` |
+
+- Yedek `backups/stets-YYYYAAGG-SSDD.sql.gz` adıyla yazılır; son 14 yedek kalır, eskiler silinir. `backups/` klasörü Git'e girmez ve kişisel veri içerir; güvenli bir yerde saklayın.
+- Geri yükleme veritabanındaki **tüm veriyi değiştirir**. Önce sunucuyu durdurun. Betik `RESTORE` yazmanızı ister ve mevcut veriyi `backups/before-restore-*.sql.gz` olarak saklar.
+- Geri yüklemeden sonra `backend` klasöründe `python -m alembic upgrade head` çalıştırın.
+- Otomatik yedek için `backup-db.bat` dosyasını Windows Görev Zamanlayıcı'ya ekleyebilirsiniz.
+- Onaylanmış bir KVKK talebinden **önceki** yedek geri yüklenirse silinen kişisel veriler geri gelir; talebi yeniden uygulayın.
+
 ---
 
 <a id="demo"></a>
@@ -823,7 +852,7 @@ Adımlar, sağ sütundaki rolle giriş yapıldığını varsayar.
 - Swagger arayüzü: http://localhost:8000/api/docs (OpenAPI JSON: http://localhost:8000/api/openapi.json)
 - Temel yol: `/api/v1`
 - Kimlik doğrulama: `POST /api/v1/auth/login` başarılı olunca `stets_session` httpOnly çerezi gelir; sonraki istekler bu çerezle yapılır. Swagger'dan denemek için önce aynı tarayıcıda giriş yapın.
-- Silme (`DELETE`) uç noktası yoktur; kayıtlar pasife alınır.
+- Tek silme uç noktası `DELETE /records/{tür}/{no}`: yalnızca Yönetici, yalnızca hiç kullanılmamış kayıt ([Güvenli silme](#güvenli-silme)). Diğer kayıtlar pasife alınır.
 - Toplam 45 yol (path) vardır.
 
 | Grup             | Yol                                                                          | Başlıca işlemler                                                                 |
@@ -842,7 +871,9 @@ Adımlar, sağ sütundaki rolle giriş yapıldığını varsayar.
 | Dashboard        | `/dashboard/summary`                                                         | Altı gösterge ve açık uyarılar                                                   |
 | Raporlar         | `/reports/{stock-status,stock-movements,equipment-usage,maintenance}/export` | PDF veya Excel dosyası                                                           |
 | Denetim          | `/audit-logs`                                                                | Denetim kayıtları (yalnızca Yönetici)                                            |
-| Sağlık           | `/health`                                                                    | Sunucunun çalıştığını gösterir (oturum gerekmez)                                 |
+| Sağlık           | `/health`                                                                    | Sürüm, veritabanı ve zamanlayıcı durumu (oturum gerekmez; `/api/health` de olur) |
+| KVKK             | `/privacy`, `/me/data`, `/me/erasure-requests`                               | Metin sürümü, verilerim, silme talebi, onay / ret                                |
+| Güvenli silme    | `/records`                                                                   | Silinebilecek kayıtlar, kullanılmamış kaydı silme (yalnızca Yönetici)            |
 
 ---
 
@@ -870,7 +901,7 @@ Sunucu testleri gerçek bir MySQL test veritabanında (`DB_TEST_NAME`, varsayıl
 | Sunucu (pytest) | 965 test, 965 başarılı            |
 | Arayüz (Vitest) | 29 dosyada 308 test, 308 başarılı |
 
-Her test çalıştırmasıyla iki yapı denetimi de çalışır: `backend/tests/core/test_import_graph.py` (modül sınırları) ve `backend/tests/core/test_no_delete.py` (silme uç noktası veya silme kodu olmaması).
+Her test çalıştırmasıyla iki yapı denetimi de çalışır: `backend/tests/core/test_import_graph.py` (modül sınırları) ve `backend/tests/core/test_no_delete.py` (izin verilen tek silme yolu dışında silme uç noktası veya silme kodu olmaması).
 
 ### Uçtan uca akış testleri
 
@@ -1030,7 +1061,8 @@ _Şekil 13 - Git akışı_
 - **Hesap kilitleme:** 3 ardışık hatalı girişten sonra hesap 15 dakika kilitlenir.
 - **Rol denetimi** her uç noktada sunucu tarafında yapılır; arayüzdeki gizleme yalnızca kolaylık içindir.
 - **Parametrik sorgular:** tüm sorgular SQLAlchemy ORM ile yapılır; girdiler Pydantic ile doğrulanır.
-- **Silme yok:** kullanıcı, ürün ve kişi kayıtları silinmez, pasife alınır; stok hareketi, zimmet ve bakım kayıtları silinemez.
+- **Güvenli silme:** yalnızca hiç kullanılmamış tanım kayıtlarını, yalnızca Yönetici silebilir; kullanılmış kayıtlar pasife alınır. Ödeme, stok hareketi, zimmet, bakım ve denetim kayıtları silinemez.
+- **Hata numarası:** beklenmeyen hatada kullanıcı Türkçe bir mesaj ve hata numarası görür; ayrıntı aynı numarayla yalnızca sunucu günlüğündedir.
 - **Gizli bilgiler** depoda tutulmaz: `.env` dosyası `.gitignore` içindedir ve `.env.example` yalnızca yer tutucu değerler içerir.
 
 ---
@@ -1044,7 +1076,7 @@ _Şekil 13 - Git akışı_
 - **Üst çubuktaki zil simgesi ve genel arama kutusu henüz çalışmaz;** tıklandığında "henüz kullanılamıyor" mesajı gösterilir. Açık uyarılar dashboard'da görülür.
 - **Dashboard grafikleri** MVP dışında bırakıldı; dashboard altı gösterge ve uyarı listesinden oluşur.
 - **Tek tesis kompleksi** desteklenir; birden çok kompleks yoktur.
-- **Yerel kurulum:** sistem geliştirme ortamında yerel olarak çalışır; HTTPS ve otomatik yedek yapılandırılmamıştır. Çevrimiçi demo, HTTPS sağlayan Railway üzerinde çalışır; orada da otomatik yedek yoktur.
+- **Yerel kurulum:** sistem geliştirme ortamında yerel olarak çalışır; HTTPS yapılandırılmamıştır, yedek elle alınır ([Yedekleme ve geri yükleme](#yedekleme-ve-geri-yükleme)). Çevrimiçi demo, HTTPS sağlayan Railway üzerinde çalışır; orada da otomatik yedek yoktur.
 - **Tek API süreci:** zamanlayıcı API süreci içinde çalıştığı için API birden çok worker ile çalıştırılmamalıdır.
 
 ---
@@ -1064,7 +1096,7 @@ _Şekil 13 - Git akışı_
 | `docker` komutları "Cannot connect to the Docker daemon" / "pipe ... not found" hatası veriyor | Docker Desktop çalışmıyor                                                 | Docker Desktop'ı başlatın, açılmasını bekleyin, komutu tekrarlayın                                                                  |
 | `DB_PASSWORD` değiştirildikten sonra `Access denied for user 'stets_app'`                      | MySQL ilk açılıştaki parolayı saklar                                      | [Demo verisini temiz sıfırlama](#kurulum) adımlarını uygulayın (`docker compose down -v` tüm veriyi siler)                          |
 | `python -m app.demo` reddediyor                                                                | Veritabanında demo dışı ürünler var veya `APP_ENV=production`             | Temiz sıfırlama yapın; `APP_ENV` değerini `development` yapın                                                                       |
-| Arayüzde `/api` istekleri hata veriyor                                                         | Sunucu çalışmıyor                                                         | 4. adımdaki sunucuyu başlatın; http://localhost:8000/api/v1/health adresini kontrol edin                                            |
+| Arayüzde `/api` istekleri hata veriyor                                                         | Sunucu çalışmıyor                                                         | 4. adımdaki sunucuyu başlatın; http://localhost:8000/api/health adresini kontrol edin                                               |
 | Sunucu testleri veritabanına bağlanamıyor                                                      | MySQL kapalı                                                              | `docker compose up -d`                                                                                                              |
 
 ---

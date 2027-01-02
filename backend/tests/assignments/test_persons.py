@@ -91,7 +91,10 @@ def test_editing_a_person_updates_the_phone_of_the_account(client_as, db_session
 
     assert response.status_code == 200, response.text
     db_session.refresh(member)
-    assert response.json()["phone"] == member.phone == "0533 444 55 66"
+    assert member.phone == "0533 444 55 66"
+    # Depo Sorumlusu gets a member's number masked (#178).
+    shown = "0533 *** ** 66" if role == RoleName.DEPO_SORUMLUSU else member.phone
+    assert response.json()["phone"] == shown
     rows = db_session.scalars(select(AuditLog).where(AuditLog.action == "USER_UPDATED")).all()
     assert [row.entity_id for row in rows] == [member.user_id]
 

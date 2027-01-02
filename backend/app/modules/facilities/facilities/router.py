@@ -5,7 +5,8 @@ Owner: Hilana (hilananassar). Filled by: M2-HIL-01.
 Paths: /facilities (api-contracts §6).
 Registered in app/main.py — do not edit main.py; add endpoints only in this file.
 Every endpoint declares require_roles(...) or staff_user (system-architecture §5).
-No DELETE: facilities are closed with the status KAPALI (team policy P-04).
+Only a never-used facility can be deleted (modules/deletion, #178); others are
+closed with the status KAPALI (team policy P-04).
 """
 
 from typing import Any, Literal

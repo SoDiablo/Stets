@@ -11,9 +11,9 @@ Plans (FR-27, FR-28, BR-11):
   date; a different `next_date` next to a `last_date` breaks BR-11 and is refused.
 - A new period recalculates `next_date` from `last_date`. A plan without a last date keeps its
   first planned date until the first maintenance is recorded.
-- Plans are never deleted; `is_active=false` deactivates them. Deactivating a plan or moving its
-  next date resolves the plan's open maintenance alerts (integration-map §4); the daily job raises
-  a new one if the plan is still due (FR-30).
+- Only a plan without records can be deleted (#178); `is_active=false` deactivates one.
+  Deactivating a plan or moving its next date resolves the plan's open maintenance alerts
+  (integration-map §4); the daily job raises a new one if the plan is still due (FR-30).
 
 Records (FR-29, FR-31, FR-32, BR-13, BR-15) — SRS §8.3, integration-map F4:
 - Exactly one target: a facility (fields and other facilities, FR-32) or an equipment unit
@@ -28,9 +28,10 @@ Records (FR-29, FR-31, FR-32, BR-13, BR-15) — SRS §8.3, integration-map F4:
 from datetime import date, timedelta
 from typing import Any
 
+import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from app.core import alerts, audit
+from app.core import alerts, audit, deletion
 from app.core.audit import AuditAction
 from app.core.errors import NotFoundError, ValidationFailedError
 from app.core.models import AlertType, User
@@ -51,6 +52,18 @@ from app.modules.facilities.maintenance.schemas import (
 
 PLAN_ENTITY = "maintenance_plan"
 RECORD_ENTITY = "maintenance_record"
+
+deletion.register(
+    deletion.Kind.MAINTENANCE_PLAN,
+    deletion.Rule(
+        MaintenancePlan,
+        PLAN_ENTITY,
+        name="maintenance_type",
+        creation=frozenset({AuditAction.MAINTENANCE_PLAN_CREATED}),
+        # Raised and resolved by the daily job from the plan's date.
+        created_with={"alerts": lambda _table: sa.true()},
+    ),
+)
 
 # FR-30: "upcoming" means due within the next 3 days (today … today+3).
 UPCOMING_WINDOW_DAYS = 3

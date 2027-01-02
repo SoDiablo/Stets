@@ -238,6 +238,10 @@
   outline: none;
 }
 
+.footer {
+  margin-top: auto;
+}
+
 .skip {
   position: absolute;
   left: var(--s-2);

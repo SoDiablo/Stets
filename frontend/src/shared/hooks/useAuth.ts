@@ -14,6 +14,8 @@ export interface AuthState {
   loggedOut: boolean
   login: (email: string, password: string) => Promise<User>
   logout: () => Promise<void>
+  /** The member has confirmed the Aydınlatma Metni: open the app. */
+  noticeConfirmed: () => void
 }
 
 export const AuthContext = createContext<AuthState | null>(null)

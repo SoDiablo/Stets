@@ -1,14 +1,17 @@
 """Database access for roles and users. Owner: Kusai — M2-KUS-01.
 
-No delete function exists for users (BR-16): they are made passive through `is_active`.
+Users are made passive through `is_active` (BR-16); only a never-used account can be deleted
+(core/deletion.py, #178).
 """
 
+from collections.abc import Collection
 from typing import Any
 
 from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.models import Role, RoleName, User
+from app.core.audit import AuditAction
+from app.core.models import AuditLog, Role, RoleName, User
 from app.core.phone import phone_contains
 from app.core.security import normalize_email
 
@@ -63,6 +66,38 @@ def users_query(
     if is_active is not None:
         statement = statement.where(User.is_active.is_(is_active))
     return statement
+
+
+def active_yonetici_ids(session: Session) -> list[int]:
+    statement = select(User.user_id).join(User.role)
+    return list(
+        session.scalars(statement.where(Role.role_name == RoleName.YONETICI, User.is_active))
+    )
+
+
+def users_by_id(session: Session, user_ids: Collection[int]) -> dict[int, User]:
+    rows = session.scalars(select(User).where(User.user_id.in_(user_ids)))
+    return {user.user_id: user for user in rows}
+
+
+def person_ids(session: Session, user_ids: Collection[int]) -> dict[int, int]:
+    """Person record -> member account."""
+    statement = select(User.person_id, User.user_id).where(
+        User.user_id.in_(user_ids), User.person_id.is_not(None)
+    )
+    return dict(session.execute(statement).tuples().all())
+
+
+def created_own_person(session: Session, user_id: int) -> bool:
+    """True when the person record was opened together with this member account."""
+    details = session.scalar(
+        select(AuditLog.details).where(
+            AuditLog.entity_type == "user",
+            AuditLog.entity_id == user_id,
+            AuditLog.action == AuditAction.USER_CREATED,
+        )
+    )
+    return bool(details) and details.get("existing_person") is False
 
 
 def add_user(session: Session, user: User) -> User:

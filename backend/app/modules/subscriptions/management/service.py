@@ -119,3 +119,12 @@ def close_subscription(session: Session, actor: User, subscription_id: int, reas
         raise ConflictError(CLOSED)
     jobs.close(session, item, early_reason=reason, actor_user_id=actor.user_id)
     session.commit()
+
+
+def close_all(session: Session, actor: User, member_user_id: int, reason: str) -> int:
+    """#178: end every active subscription of a member. In the caller's transaction, which locked
+    the member (no commit)."""
+    items = repository.active_subscriptions(session, member_user_id, locking=True)
+    for item in sorted(items, key=lambda row: row.subscription_id):
+        jobs.close(session, item, early_reason=reason, actor_user_id=actor.user_id)
+    return len(items)

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { CalendarIcon, PackageIcon, WrenchIcon } from '../../shared/ui/icons'
 import { StetsMark } from '../../shared/ui/Logo'
+import { PrivacyLinks } from '../privacy/PrivacyLinks'
 import { PitchPlan } from './PitchPlan'
 import styles from './AuthLayout.module.css'
 
@@ -41,7 +42,12 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           </ul>
         </div>
       </section>
-      <main className={styles.panel}>{children}</main>
+      <div className={styles.panel}>
+        <main>{children}</main>
+        <footer>
+          <PrivacyLinks />
+        </footer>
+      </div>
     </div>
   )
 }

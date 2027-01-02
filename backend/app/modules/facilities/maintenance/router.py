@@ -6,7 +6,8 @@ Paths: /maintenance-plans, /maintenance-records (api-contracts §6). This module
 resources, so the router has no common prefix: write the full path on each endpoint.
 Registered in app/main.py — do not edit main.py; add endpoints only in this file.
 Every endpoint declares require_roles(...) or staff_user (system-architecture §5).
-No DELETE: plans are deactivated, maintenance records are never deleted (BR-15).
+No DELETE here (unused plans: modules/deletion, #178); plans are deactivated,
+maintenance records are never deleted (BR-15).
 """
 
 from datetime import date
@@ -102,7 +103,7 @@ def create_plan(
     summary="Bakım planını güncelle",
     description=(
         "Periyot değişirse sonraki bakım tarihi son bakım tarihinden yeniden hesaplanır (FR-28). "
-        "`is_active=false` planı pasife alır; planlar silinmez. Yalnız Teknik Personel."
+        "`is_active=false` planı pasife alır; kullanılmış plan silinmez. Yalnız Teknik Personel."
     ),
     responses={400: {}, 401: {}, 403: {}, 404: {}},
 )

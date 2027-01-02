@@ -68,12 +68,14 @@ describe('Abonelik Planları', () => {
     'POST /api/v1/subscription-plans': plans[0],
   }
 
-  it('shows every card with its state; nothing can be deleted', async () => {
+  it('shows every card with its state; passive plans on request; a used plan has no Sil', async () => {
     show(<PlansPage />, routes)
 
     const campaign = within(await screen.findByRole('article', { name: 'Yaz Kampanyası' }))
     expect(campaign.getByText('Süresi doldu')).toBeVisible()
     expect(campaign.getByText('01.06.2026 – 30.06.2026')).toBeVisible()
+    expect(screen.queryByRole('article', { name: 'Eski Plan' })).toBeNull()
+    await userEvent.click(screen.getByLabelText('Pasifleri göster'))
     const old = within(screen.getByRole('article', { name: 'Eski Plan' }))
     expect(old.getByText('Pasif')).toBeVisible()
     expect(old.getByRole('button', { name: 'Aktif Et' })).toBeVisible()

@@ -75,6 +75,11 @@ export const ACTION_LABELS: Record<string, string> = {
   SUBSCRIPTION_PAYMENT_CORRECTED: 'Ödeme düzeltildi',
   SUBSCRIPTION_PAYMENT_LATE: 'Ödeme gecikti',
   SUBSCRIPTION_NOTE_ADDED: 'Abonelik notu eklendi',
+  RECORD_DELETED: 'Kullanılmamış kayıt silindi',
+  PRIVACY_SETTINGS_CHANGED: 'KVKK bilgileri değişti',
+  ERASURE_REQUESTED: 'KVKK silme talebi',
+  ERASURE_REJECTED: 'KVKK talebi reddedildi',
+  USER_ANONYMIZED: 'Üye anonimleştirildi',
 }
 
 export function actionLabel(action: string): string {
@@ -90,6 +95,7 @@ export type ActionKind = 'neutral' | 'danger' | 'stock' | 'assignment' | 'scrap'
 export function actionKind(log: Pick<AuditLog, 'action' | 'details'>): ActionKind {
   const { action, details } = log
   if (action === 'LOGIN_FAILED' || action === 'ACCOUNT_LOCKED') return 'danger'
+  if (action === 'RECORD_DELETED' || action === 'USER_ANONYMIZED') return 'danger'
   if (action.startsWith('FAULT_SCRAP') || details?.movement_type === 'HURDA') return 'scrap'
   if (action === 'EQUIPMENT_STATUS_CHANGED' && details?.new === 'HURDA') return 'scrap'
   if (action.endsWith('_STATUS_CHANGED') || action === 'USER_ROLE_CHANGED') return 'status'
@@ -118,6 +124,10 @@ const ENTITY_NOUN: Record<string, string> = {
   area_equipment_limit: 'Azami ekipman adedi',
   subscription: 'Abonelik',
   subscription_plan: 'Abonelik planı',
+  category: 'Kategori',
+  facility_closure: 'Kapanış',
+  erasure_request: 'KVKK talebi',
+  privacy_settings: 'KVKK bilgileri',
 }
 
 /** Page of a record, where the app has one. */
@@ -151,6 +161,10 @@ const DETAIL_BOOK: Record<string, keyof NameBook> = {
 export function entityText(log: AuditLog, names: NameBook = EMPTY_NAMES): EntityText {
   const noun = ENTITY_NOUN[log.entity_type] ?? 'Kayıt'
   if (log.entity_id === null) return { text: noun }
+  // A deleted record has no page any more; its name is in the details.
+  if (log.action === 'RECORD_DELETED') {
+    return { text: `${noun}: ${String(log.details?.name ?? `#${log.entity_id}`)}` }
+  }
   const book = ENTITY_BOOK[log.entity_type]
   const name = log.entity_label || (book ? names[book][log.entity_id] : undefined)
   const text = name || `${noun} #${log.entity_id}`
@@ -247,6 +261,12 @@ const KEY_LABELS: Record<string, string> = {
   remaining: 'Kalan',
   payment_status: 'Ödeme durumu',
   note_id: 'Not no',
+  // Safe delete and KVKK (#178)
+  record: 'Silinen kayıt',
+  anonymized_audit_rows: 'Anonimleştirilen günlük satırı',
+  controller_name: 'Kurum adı',
+  controller_address: 'Adres',
+  controller_email: 'E-posta',
 }
 
 const MONEY_KEYS = new Set([
@@ -378,7 +398,13 @@ function plain(key: string, value: unknown, labels: Record<string, string>): str
     if ('old' in object || 'new' in object) {
       return `${plain(key, object.old, {})} → ${plain(key, object.new, {})}`
     }
-    return Object.entries(object)
+    const entries = Object.entries(object)
+    // The snapshot of a deleted record holds every column; show the filled ones with a name.
+    const shown =
+      key === 'record'
+        ? entries.filter(([k, v]) => KEY_LABELS[k] && k !== 'plan_id' && v !== null)
+        : entries
+    return shown
       .map(
         ([inner, innerValue]) => `${KEY_LABELS[inner] ?? inner}: ${plain(inner, innerValue, {})}`,
       )
@@ -434,7 +460,10 @@ export function detailParts(log: AuditLog, names: NameBook = EMPTY_NAMES): Detai
       parts.push({ key, label, value: shown })
       continue
     }
-    parts.push({ key, label: KEY_LABELS[key] ?? key, value: plain(key, value, labels) })
+    // Elsewhere request_id is a scrap request.
+    const label =
+      log.action === 'USER_ANONYMIZED' && key === 'request_id' ? 'KVKK talebi' : KEY_LABELS[key]
+    parts.push({ key, label: label ?? key, value: plain(key, value, labels) })
   }
   return parts
 }

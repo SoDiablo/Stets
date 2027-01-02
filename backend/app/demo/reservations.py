@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.models import RoleName, User
+from app.core.privacy import NOTICE_VERSION
 from app.core.time import frozen_time, to_local, today_local, utc_now
 from app.demo import subscriptions as subscriptions_part
 from app.modules.access import jobs as access_jobs
@@ -128,6 +129,9 @@ def _members_and_equipment(session: Session, demo_password: str) -> None:
                 teknik,
                 MemberCreate(full_name=full_name, email=email, phone=phone, password=demo_password),
             )
+            # Derya and Emre have not read the Aydınlatma Metni, to show the first login (#178).
+            if email in (BURAK, SELIN, ONUR):
+                users_service.confirm_privacy_notice(session, _user(session, email), NOTICE_VERSION)
     if not session.scalars(select(Equipment).where(Equipment.name == RACKET)).first():
         category_id = session.scalars(
             select(Category.category_id).where(Category.category_name == "Antrenman Malzemesi")

@@ -52,6 +52,7 @@ class UserOut(BaseModel):
     is_active: bool
     locked_until: UtcDateTime | None
     created_at: UtcDateTime
+    privacy_notice_required: bool  # as in MeOut
 
 
 class MeOut(BaseModel):
@@ -63,3 +64,4 @@ class MeOut(BaseModel):
     full_name: str
     email: str
     role: RoleOut
+    privacy_notice_required: bool  # the member must confirm the Aydınlatma Metni (#178)

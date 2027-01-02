@@ -98,7 +98,7 @@ function LimitModal({ limit, onClose }: { limit: EquipmentLimit | null; onClose:
   const [equipmentId, setEquipmentId] = useState(limit ? String(limit.equipment_id) : '')
   const [maxQty, setMaxQty] = useState(String(limit?.max_qty ?? 1))
   const [missing, setMissing] = useState(false)
-  const filters = { page: 1, q: search, category_id: '', stock_state: '' } as const
+  const filters = { page: 1, q: search, category_id: '', stock_state: '', passive: false } as const
   const products = useQuery({
     queryKey: inventoryKeys.equipmentList(filters),
     queryFn: ({ signal }) => equipmentApi.list(filters, signal),

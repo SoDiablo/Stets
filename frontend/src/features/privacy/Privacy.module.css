@@ -1,0 +1,139 @@
+/* KVKK (#178): public texts, first-login confirmation, Verilerim, KVKK Talepleri. */
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-2) var(--s-5);
+  padding: var(--s-4) 0;
+  font-size: var(--fs-sm);
+}
+
+.links a,
+.text a {
+  color: var(--c-info);
+}
+
+.public {
+  min-height: 100dvh;
+  background: var(--c-canvas);
+  padding: var(--s-5);
+}
+
+.publicHead,
+.publicMain {
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+.home {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--c-navy-900);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.publicMain {
+  margin-top: var(--s-4);
+  padding: var(--s-6);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-md);
+}
+
+.publicMain > p {
+  margin: 0 0 var(--s-4);
+}
+
+.publicMain h1 {
+  margin: 0 0 var(--s-4);
+  font-size: var(--fs-2xl);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  line-height: 1.6;
+}
+
+.text h2 {
+  margin: var(--s-4) 0 0;
+  font-size: var(--fs-lg);
+}
+
+.text p {
+  margin: 0;
+}
+
+.text ul,
+.list {
+  margin: 0;
+  padding-left: var(--s-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.controller {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--s-3);
+  margin: 0;
+}
+
+.controller dt {
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}
+
+.controller dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.confirm,
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.confirm {
+  margin-top: var(--s-6);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--c-border);
+}
+
+.form p {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+.hint {
+  margin: 0 0 var(--s-4);
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}
+
+* + .hint {
+  margin-top: var(--s-4);
+}
+
+@media (max-width: 640px) {
+  .public {
+    padding: var(--s-3);
+  }
+
+  .publicMain {
+    padding: var(--s-4);
+  }
+}

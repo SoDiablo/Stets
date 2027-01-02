@@ -8,6 +8,7 @@ import {
   ClipboardIcon,
   FieldIcon,
   HomeIcon,
+  LockIcon,
   QrIcon,
   SettingsIcon,
   UsersIcon,
@@ -49,12 +50,14 @@ export const MAIN_NAV: readonly NavItem[] = [
   { page: 'kapilar', label: 'QR Kapıları', path: '/kapilar', icon: QrIcon },
   { page: 'kullanicilar', label: 'Kullanıcı Yönetimi', path: '/kullanicilar', icon: UsersIcon },
   { page: 'denetim', label: 'Denetim Kayıtları', path: '/denetim', icon: ClipboardIcon },
+  { page: 'kvkkTalepleri', label: 'KVKK Talepleri', path: '/kvkk-talepleri', icon: LockIcon },
   // Member menu (P3-K1); the screens arrive with P3-K2.
   { page: 'randevularim', label: 'Randevularım', path: '/randevularim', icon: CalendarIcon },
   { page: 'aboneligim', label: 'Aboneliğim', path: '/aboneligim', icon: ClipboardIcon },
   { page: 'qrOkut', label: 'QR Okut', path: '/qr-okut', icon: QrIcon },
   { page: 'qrOlustur', label: 'QR Oluştur', path: '/qr-olustur', icon: QrIcon },
   { page: 'bildirimlerim', label: 'Bildirimlerim', path: '/bildirimlerim', icon: BellIcon },
+  { page: 'verilerim', label: 'Verilerim', path: '/verilerim', icon: LockIcon },
 ]
 
 export const SETTINGS_NAV: NavItem = {

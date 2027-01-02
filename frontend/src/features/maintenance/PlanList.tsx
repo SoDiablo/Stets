@@ -4,7 +4,8 @@
  * Owner: Hilana (hilananassar) — [F2] #18.
  *
  * Teknik Personel records the maintenance of a plan ("Kaydet", [F3] #19), changes the period and
- * (de)activates plans; the Yönetici only reads (D-18). Plans are never deleted.
+ * (de)activates plans; the Yönetici only reads (D-18) and may delete a plan that was
+ * never used (#178).
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
@@ -19,6 +20,8 @@ import { EmptyState, ErrorState, NoResults, Skeleton } from '../../shared/ui/Sta
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
 import { useToast } from '../../shared/ui/toast-context'
 import { facilityKeys } from '../facilities/api'
+import { useDeletable } from '../records/deletable'
+import { DeleteRecord } from '../records/DeleteRecord'
 import {
   PAGE_SIZE,
   maintenanceApi,
@@ -61,6 +64,11 @@ export function PlanList({
     queryFn: ({ signal }) => maintenanceApi.listPlans(filters, signal),
     placeholderData: keepPreviousData,
   })
+
+  const deletable = useDeletable(
+    'maintenance-plans',
+    plans.data?.items.map((plan) => plan.plan_id),
+  )
 
   const toggle = useMutation({
     mutationFn: (plan: MaintenancePlan) =>
@@ -168,6 +176,23 @@ export function PlanList({
           </span>
         )
       },
+    })
+  }
+
+  if (deletable.size > 0) {
+    columns.push({
+      key: 'delete',
+      header: 'İşlemler',
+      align: 'actions',
+      render: (plan) => (
+        <DeleteRecord
+          kind="maintenance-plans"
+          id={plan.plan_id}
+          name={`${plan.facility_name} ${maintenanceTypeLabel[plan.maintenance_type]}`}
+          listKey={maintenanceKeys.all}
+          deletable={deletable}
+        />
+      ),
     })
   }
 

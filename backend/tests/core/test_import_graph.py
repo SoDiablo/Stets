@@ -18,6 +18,9 @@ Rules checked for every file under `backend/app/core/` and `backend/app/modules/
 | | notifications |
 | access (Kusai, P3) | core, facilities, reservations, subscriptions, notifications |
 | member_panel (Kusai, P3) | core, facilities, reservations, subscriptions; nobody imports it |
+| privacy (Kusai, P3) | core, users, assignments, facilities, reservations, subscriptions, |
+| | access, notifications; nobody imports it |
+| deletion (Kusai, P3) | core (each module registers its own rules) |
 
 facilities may also call notifications (P3-Hi3/Hi4).
 
@@ -72,6 +75,19 @@ ALLOWED: dict[str, frozenset[str]] = {
         {"core", "inventory", "facilities", "assignments", "subscriptions", "notifications"}
     ),
     "access": frozenset({"core", "facilities", "reservations", "subscriptions", "notifications"}),
+    "privacy": frozenset(
+        {
+            "core",
+            "users",
+            "assignments",
+            "facilities",
+            "reservations",
+            "subscriptions",
+            "access",
+            "notifications",
+        }
+    ),
+    "deletion": frozenset({"core"}),
     "member_panel": frozenset({"core", "facilities", "reservations", "subscriptions"}),
 }
 # Narrower than the package rule: assignments may call exactly this facilities file.

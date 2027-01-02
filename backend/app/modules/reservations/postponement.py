@@ -16,18 +16,20 @@ second right. The alternative areas in the notification are areas of the same ty
 not closed and free at that time.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.core import deletion
 from app.core.models import User
-from app.core.time import format_datetime
+from app.core.time import format_datetime, utc_now
 from app.modules.facilities.facilities import service as facilities
 from app.modules.notifications import service as notifications
 from app.modules.reservations import service as reservations
-from app.modules.reservations.models import Reservation
+from app.modules.reservations.models import Reservation, ReservationStatus
 from app.modules.reservations.slots import is_working_slot
 from app.modules.subscriptions import service as subscriptions
 
@@ -36,6 +38,40 @@ TITLE = "Randevunuz ertelendi"
 MESSAGE_MAX = notifications.MESSAGE_MAX_LENGTH
 REASON_MAX = 500
 NAME_MAX = 60  # area names are cut in the message so it stays within 500 characters
+
+
+def _used_closures(session: Session, closure_ids: Collection[int]) -> set[int]:
+    """Closures that started, belong to a fault or a maintenance plan, or postponed something."""
+    closure = facilities.FacilityClosure
+    postponed = (
+        select(Reservation.reservation_id)
+        .where(
+            Reservation.facility_id == closure.facility_id,
+            Reservation.status == ReservationStatus.ERTELENDI,
+            Reservation.starts_at < closure.ends_at,
+            Reservation.ends_at > closure.starts_at,
+        )
+        .exists()
+    )
+    statement = select(closure.closure_id).where(
+        closure.closure_id.in_(closure_ids),
+        or_(
+            closure.starts_at <= utc_now(),
+            closure.fault_id.is_not(None),
+            closure.plan_id.is_not(None),
+            postponed,
+        ),
+    )
+    return set(session.scalars(statement))
+
+
+# Registered here because only this module knows the postponed reservations (#178).
+deletion.register(
+    deletion.Kind.CLOSURE,
+    deletion.Rule(
+        facilities.FacilityClosure, "facility_closure", name="reason", used=_used_closures
+    ),
+)
 
 
 @dataclass(frozen=True)

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import ConflictError, TooManyRequestsError
 from app.core.models import AuditLog, RoleName, User
 from app.core.phone import normalize_phone
+from app.core.privacy import NOTICE_VERSION
 from app.core.time import utc_now
 from app.modules.assignments.models import Person, PersonType
 from app.modules.users import service
@@ -31,6 +32,10 @@ def body(**overrides) -> dict:
     }
 
 
+def registration(**overrides) -> dict:
+    return body(privacy_notice_version=NOTICE_VERSION, **overrides)
+
+
 def count(session: Session, model) -> int:
     return session.scalar(select(func.count()).select_from(model))
 
@@ -43,7 +48,9 @@ def login(client: ApiClient, user: User):
 
 
 def test_registration_creates_a_member_with_a_new_person(client: ApiClient, db_session: Session):
-    response = client.post(REGISTER, json=body(email=" Elif@TEST.local ", phone="+905321112233"))
+    response = client.post(
+        REGISTER, json=registration(email=" Elif@TEST.local ", phone="+905321112233")
+    )
 
     assert response.status_code == 201, response.text
     created = response.json()
@@ -62,7 +69,7 @@ def test_registration_creates_a_member_with_a_new_person(client: ApiClient, db_s
 
 
 def test_registration_is_audited(client: ApiClient, db_session: Session):
-    created = client.post(REGISTER, json=body()).json()
+    created = client.post(REGISTER, json=registration()).json()
 
     rows = db_session.scalars(
         select(AuditLog).where(AuditLog.user_id == created["user_id"]).order_by(AuditLog.audit_id)
@@ -79,14 +86,14 @@ def test_registration_accepts_no_role_and_no_person(
 ):
     before = count(db_session, User)
 
-    assert client.post(REGISTER, json=body(**extra)).status_code == 400
+    assert client.post(REGISTER, json=registration(**extra)).status_code == 400
     assert count(db_session, User) == before
 
 
 def test_registration_never_links_an_existing_person(client: ApiClient, db_session: Session):
     existing = make_person(db_session, full_name="Elif Şahin", phone="0532 111 22 33")
 
-    created = client.post(REGISTER, json=body()).json()
+    created = client.post(REGISTER, json=registration()).json()
 
     assert created["person_id"] != existing.person_id
 
@@ -95,7 +102,7 @@ def test_taken_email_is_409_and_leaves_no_person_behind(client: ApiClient, db_se
     make_user(db_session, email="elif@test.local")
     persons = count(db_session, Person)
 
-    response = client.post(REGISTER, json=body())
+    response = client.post(REGISTER, json=registration())
 
     assert response.status_code == 409
     assert "email" in response.json()["error"]["details"]["fields"]
@@ -122,14 +129,26 @@ def test_taken_email_is_409_and_leaves_no_person_behind(client: ApiClient, db_se
     ],
 )
 def test_invalid_fields_are_reported(client: ApiClient, field: str, value):
-    response = client.post(REGISTER, json=body(**{field: value}))
+    response = client.post(REGISTER, json=registration(**{field: value}))
 
     assert response.status_code == 400
     assert field in response.json()["error"]["details"]["fields"]
 
 
+def test_registration_needs_the_current_privacy_notice(client: ApiClient, db_session: Session):
+    """#178: the version and the time of the confirmation are stored."""
+    assert client.post(REGISTER, json=body()).status_code == 400
+    assert client.post(REGISTER, json=body(privacy_notice_version="0.1")).status_code == 400
+
+    user_id = client.post(REGISTER, json=registration()).json()["user_id"]
+
+    user = db_session.get(User, user_id)
+    assert user.privacy_notice_version == NOTICE_VERSION
+    assert user.privacy_notice_at is not None
+
+
 def test_phone_is_required(client: ApiClient):
-    without = body()
+    without = registration()
     del without["phone"]
 
     assert client.post(REGISTER, json=without).status_code == 400
@@ -151,7 +170,7 @@ def test_phone_forms_are_stored_the_same_way(value: str):
     ],
 )
 def test_international_phones_are_accepted(client: ApiClient, value: str, stored: str):
-    response = client.post(REGISTER, json=body(phone=value))
+    response = client.post(REGISTER, json=registration(phone=value))
 
     assert response.status_code == 201, response.text
     assert response.json()["phone"] == stored
@@ -163,10 +182,10 @@ def test_sixth_registration_in_an_hour_is_429(
     now = utc_now()
     monkeypatch.setattr(service, "utc_now", lambda: now)
     for n in range(5):
-        assert client.post(REGISTER, json=body(email=f"u{n}@test.local")).status_code == 201
+        assert client.post(REGISTER, json=registration(email=f"u{n}@test.local")).status_code == 201
     before = count(db_session, User)
 
-    refused = client.post(REGISTER, json=body(email="u5@test.local"))
+    refused = client.post(REGISTER, json=registration(email="u5@test.local"))
 
     assert refused.status_code == 429
     assert refused.json()["error"] == {
@@ -177,7 +196,7 @@ def test_sixth_registration_in_an_hour_is_429(
     assert count(db_session, User) == before
 
     monkeypatch.setattr(service, "utc_now", lambda: now + timedelta(hours=1))
-    assert client.post(REGISTER, json=body(email="u5@test.local")).status_code == 201
+    assert client.post(REGISTER, json=registration(email="u5@test.local")).status_code == 201
 
 
 def test_the_registration_limit_is_per_ip_and_forgets_old_addresses(
@@ -201,11 +220,11 @@ def test_malformed_requests_and_staff_do_not_use_the_registration_limit(
     client: ApiClient, teknik_client: ApiClient
 ):
     for n in range(6):
-        assert client.post(REGISTER, json=body(phone="1")).status_code == 400
+        assert client.post(REGISTER, json=registration(phone="1")).status_code == 400
         created = teknik_client.post(MEMBERS, json=body(email=f"s{n}@test.local"))
         assert created.status_code == 201
 
-    assert client.post(REGISTER, json=body()).status_code == 201
+    assert client.post(REGISTER, json=registration()).status_code == 201
 
 
 # --- Staff create members -------------------------------------------------------------------------
@@ -248,6 +267,20 @@ def test_member_list_holds_no_staff(yonetici_client: ApiClient, db_session: Sess
     items = yonetici_client.get(MEMBERS).json()["items"]
 
     assert [item["user_id"] for item in items] == [member.user_id]
+
+
+def test_passive_members_can_be_left_out(yonetici_client: ApiClient, db_session: Session):
+    active = make_member(db_session)
+    passive = make_member(db_session)
+    passive.is_active = False
+    db_session.commit()
+
+    def ids(**params) -> set[int]:
+        items = yonetici_client.get(MEMBERS, params=params).json()["items"]
+        return {item["user_id"] for item in items}
+
+    assert ids(is_active=True) == {active.user_id}
+    assert ids() == {active.user_id, passive.user_id}
 
 
 # --- Linking an existing person -------------------------------------------------------------------

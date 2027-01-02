@@ -7,7 +7,7 @@ Paths: /categories, /equipment, /stock-movements (api-contracts §4). This modul
 resources, so the router has no common prefix: write the full path on each endpoint.
 Registered in app/main.py - do not edit main.py; add endpoints only in this file.
 Every endpoint declares require_roles(...) or current_user (system-architecture §5).
-No DELETE endpoints (FR-06, BR-15, team policy P-04).
+No DELETE endpoints here; unused records: modules/deletion, #178 (FR-06, BR-15, team policy P-04).
 """
 
 from datetime import date
@@ -88,7 +88,7 @@ def create_category(
     description=(
         "Kategori adını veya açıklamasını değiştirir; yalnız gönderilen alanlar güncellenir "
         "(FR-07). Yalnız Depo Sorumlusu. Aynı ad başka kategoride varsa 409 CONFLICT. "
-        "Kategoriler silinmez."
+        "Kullanılmış kategori silinmez."
     ),
     responses={400: {}, 401: {}, 403: {}, 404: {}, 409: {}},
 )
@@ -200,8 +200,9 @@ def update_equipment(
     response_model=EquipmentOut,
     summary="Ürünü pasife al veya aktifleştir",
     description=(
-        "Ürünü Pasif veya Aktif yapar (FR-06); ürünler silinmez. Pasif ürün zimmetlenemez. "
-        "Hurdaya ayrılmış ürünün durumu değiştirilemez (409, BR-14). Yalnız Depo Sorumlusu."
+        "Ürünü Pasif veya Aktif yapar (FR-06); kullanılmış ürün silinmez. "
+        "Pasif ürün zimmetlenemez. Hurdaya ayrılmış ürünün durumu değiştirilemez "
+        "(409, BR-14). Yalnız Depo Sorumlusu."
     ),
     responses={400: {}, 401: {}, 403: {}, 404: {}, 409: {}},
 )

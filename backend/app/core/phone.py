@@ -27,6 +27,11 @@ def normalize_phone(value: str) -> str:
     return f"0{digits[:3]} {digits[3:6]} {digits[6:8]} {digits[8:]}"
 
 
+def mask_phone(phone: str | None) -> str | None:
+    """`0532 000 00 12` → `0532 *** ** 12`; enough to recognise a number, not to call it (#178)."""
+    return phone and f"{phone[:4]} *** ** {phone[-2:]}"
+
+
 def phone_contains(column: Any, text: str) -> ColumnElement[bool] | None:
     """Search condition for a stored phone; None when `text` is not part of a number.
 

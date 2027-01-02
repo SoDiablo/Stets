@@ -1,21 +1,24 @@
 """User management (FR-04, BR-16, BR-17, FR-42) and member accounts (P3-K1). Owner: Kusai.
 
-- Users are never deleted, only made passive (BR-16). A passive user cannot log in, and an open
-  session ends on the next request (`core.security.current_user`).
+- A used account is never deleted, only made passive (BR-16); a never-used one can be (#178).
+  A passive user cannot log in, and an open session ends on the next request
+  (`core.security.current_user`).
 - A Yönetici cannot make their own account passive or change their own role, so the system always
   keeps an active Yönetici (team policy D-29, approved by Kusai 2026-12-09).
 - Each change writes one audit row per action in the same transaction (integration-map §5).
 """
 
 import math
+import secrets
 from collections import defaultdict
+from collections.abc import Collection
 from datetime import datetime, timedelta
 from threading import Lock
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.core import audit
+from app.core import audit, deletion
 from app.core.audit import AuditAction, current_client_ip
 from app.core.errors import (
     BusinessRuleError,
@@ -26,12 +29,14 @@ from app.core.errors import (
 )
 from app.core.models import Role, RoleName, User
 from app.core.pagination import Page, PageParams, apply_sort, paginate
+from app.core.privacy import NOTICE_VERSION
 from app.core.security import hash_password
 from app.core.time import utc_now
 from app.modules.assignments import service as assignments
 from app.modules.users import repository
 from app.modules.users.schemas import (
     MemberCreate,
+    MemberFields,
     MemberRegister,
     MemberUpdate,
     UserCreate,
@@ -48,6 +53,97 @@ MEMBER_ROLE_NOT_HERE = "Üye hesapları bu ekrandan açılamaz."
 MEMBER_PHONE_NOT_HERE = "Üyenin telefonu Üyeler ekranından düzenlenir."
 MEMBER_NOT_FOUND = "Üye bulunamadı."
 MEMBER_ROLE_FIXED = "Üye hesabının rolü değiştirilemez."
+
+
+ANONYMIZED = "KVKK talebiyle anonimleştirilen hesap değiştirilemez."
+USED_MEMBER = "Bu kayıt kullanıldığı için silinemez. KVKK talebi ile anonimleştirilebilir."
+NOTICE_VERSION_CHANGED = "Aydınlatma Metni güncellendi. Sayfayı yenileyip yeni metni okuyun."
+
+
+# --- Safe delete (#178) ------------------------------------------------------------------------
+
+
+def _used_through_person(session: Session, user_ids: Collection[int]) -> set[int]:
+    """Accounts whose person record has a zimmet."""
+    account_of = repository.person_ids(session, user_ids)
+    return {account_of[person_id] for person_id in assignments.persons_in_use(session, account_of)}
+
+
+def _remove_own_person(session: Session, actor: User, user: User) -> None:
+    """The person record opened with the account goes with it; a linked older one stays."""
+    if user.person_id is not None and repository.created_own_person(session, user.user_id):
+        assignments.remove_account_person(session, actor, user.person_id)
+
+
+deletion.register(
+    deletion.Kind.USER,
+    deletion.Rule(
+        User,
+        ENTITY,
+        name="full_name",
+        creation=frozenset({AuditAction.USER_CREATED}),
+        used=_used_through_person,
+        used_message=lambda user: (
+            USED_MEMBER if user.role.role_name == RoleName.UYE else deletion.USED
+        ),
+        hidden=frozenset({"password_hash"}),
+        after=_remove_own_person,
+    ),
+)
+
+
+# --- KVKK (#178) -------------------------------------------------------------------------------
+
+
+def lock_member(session: Session, user_id: int) -> User:
+    user = repository.get_user(session, user_id, for_update=True)
+    if user is None or user.role.role_name != RoleName.UYE:
+        raise NotFoundError(MEMBER_NOT_FOUND)
+    return user
+
+
+def active_yonetici_ids(session: Session) -> list[int]:
+    return repository.active_yonetici_ids(session)
+
+
+def users_by_id(session: Session, user_ids: Collection[int]) -> dict[int, User]:
+    return repository.users_by_id(session, user_ids)
+
+
+def confirm_privacy_notice(session: Session, member: User, version: str) -> None:
+    _check_notice_version(version)
+    member.privacy_notice_version, member.privacy_notice_at = version, utc_now()
+    session.commit()
+
+
+def _check_notice_version(version: str) -> None:
+    if version != NOTICE_VERSION:
+        raise ValidationFailedError(
+            {"privacy_notice_version": NOTICE_VERSION_CHANGED}, NOTICE_VERSION_CHANGED
+        )
+
+
+def anonymize_member(session: Session, member: User) -> tuple[str, list[int]]:
+    """No personal data left on the locked account and its person record, and no way to log in.
+
+    Returns the new name and the person's zimmet numbers. No commit: `privacy.service` does the
+    rest of the KVKK request in the same transaction.
+    """
+    name = f"Silinmiş Üye #{member.user_id}"
+    member.full_name = name
+    member.phone = None
+    member.email = f"silinmis-{member.user_id}@anonim.invalid"  # the column is NOT NULL, unique
+    member.password_hash = hash_password(secrets.token_urlsafe(32))
+    member.is_active = False
+    member.session_version += 1
+    member.anonymized_at = utc_now()
+    assignment_ids = (
+        []
+        if member.person_id is None
+        else assignments.anonymize_person(session, member.person_id, name)
+    )
+    session.flush()
+    return name, assignment_ids
 
 
 def list_roles(session: Session) -> list[Role]:
@@ -87,6 +183,8 @@ def _user_or_404(session: Session, user_id: int) -> User:
     user = repository.get_user(session, user_id, for_update=True)
     if user is None:
         raise NotFoundError(USER_NOT_FOUND)
+    if user.anonymized_at is not None:
+        raise ConflictError(ANONYMIZED)
     return user
 
 
@@ -220,6 +318,7 @@ def limit_registrations(ip: str) -> None:
 def register_member(session: Session, data: MemberRegister) -> User:
     """Self-registration: always a new person; an existing record is never matched or linked."""
     limit_registrations(current_client_ip() or "")
+    _check_notice_version(data.privacy_notice_version)
     return _add_member(session, None, data, person_id=None)
 
 
@@ -229,9 +328,9 @@ def create_member(session: Session, actor: User, data: MemberCreate) -> User:
 
 def update_member(session: Session, actor: User, user_id: int, data: MemberUpdate) -> User:
     """Name and phone of the account and its person record, in one transaction."""
-    member = repository.get_user(session, user_id, for_update=True)
-    if member is None or member.role.role_name != RoleName.UYE:
-        raise NotFoundError(MEMBER_NOT_FOUND)
+    member = lock_member(session, user_id)
+    if member.anonymized_at is not None:
+        raise ConflictError(ANONYMIZED)
     changes = {
         field: {"old": getattr(member, field), "new": value}
         for field, value in data.model_dump().items()
@@ -254,7 +353,7 @@ def update_member(session: Session, actor: User, user_id: int, data: MemberUpdat
 
 
 def _add_member(
-    session: Session, actor: User | None, data: MemberRegister, *, person_id: int | None
+    session: Session, actor: User | None, data: MemberFields, *, person_id: int | None
 ) -> User:
     """Account, person record and audit rows in one transaction."""
     _ensure_email_free(session, data.email)
@@ -268,6 +367,10 @@ def _add_member(
             role_id=role.role_id,
             password_hash=hash_password(data.password),
             is_active=True,
+            # Registration confirms the notice; staff cannot do it for the member, who is asked at
+            # the first login.
+            privacy_notice_version=NOTICE_VERSION if actor is None else None,
+            privacy_notice_at=utc_now() if actor is None else None,
         ),
     )
     actor_id = actor.user_id if actor else user.user_id

@@ -13,9 +13,11 @@ export interface MemberRegisterBody {
   email: string
   phone: string
   password: string
+  /** The Aydınlatma Metni version the visitor has read (#178). */
+  privacy_notice_version: string
 }
 
-export interface MemberCreateBody extends MemberRegisterBody {
+export interface MemberCreateBody extends Omit<MemberRegisterBody, 'privacy_notice_version'> {
   /** Link an existing person; without it a new person record is created. */
   person_id?: number
 }
@@ -34,7 +36,8 @@ export const PAGE_SIZE = 20
 
 export const memberKeys = {
   all: ['members'] as const,
-  list: (q: string, page: number) => ['members', 'list', q, page] as const,
+  list: (q: string, page: number, passive: boolean) =>
+    ['members', 'list', q, page, passive] as const,
   search: ['members', 'search'] as const,
   linkable: (q: string) => ['members', 'linkable', q] as const,
 }
@@ -42,8 +45,13 @@ export const memberKeys = {
 export const membersApi = {
   register: (body: MemberRegisterBody) =>
     api.post<Member>('/members/register', body, { allowUnauthenticated: true }),
-  list: (q: string, page: number, signal?: AbortSignal) =>
-    api.get<Page<Member>>('/members', { q, page, page_size: PAGE_SIZE }, { signal }),
+  /** `passive`: the passive accounts too. */
+  list: (q: string, page: number, passive: boolean, signal?: AbortSignal) =>
+    api.get<Page<Member>>(
+      '/members',
+      { q, page, page_size: PAGE_SIZE, is_active: passive ? undefined : true },
+      { signal },
+    ),
   create: (body: MemberCreateBody) => api.post<Member>('/members', body),
   update: (userId: number, body: MemberUpdateBody) => api.patch<Member>(`/members/${userId}`, body),
   linkablePersons: (q: string, signal?: AbortSignal) =>

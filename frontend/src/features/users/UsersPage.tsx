@@ -2,7 +2,8 @@
  * Kullanıcı Yönetimi — screen 9.8, route /kullanicilar (FR-04, BR-16, BR-17).
  * Owner: Kusai (SoDiablo). M2-KUS-01; the Denetim Kayıtları tab follows in M2-KUS-03.
  *
- * No delete (BR-16, D-14): the switch makes a user passive or active again. A Yönetici cannot
+ * The switch makes a user passive or active again (BR-16, D-14); "Sil" is only for an account that
+ * was never used (#178). A Yönetici cannot
  * make their own account passive or change their own role (team policy D-29).
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -13,7 +14,7 @@ import { roleLabel, userActiveLabel, userActiveTone, type RoleName } from '../..
 import { Badge } from '../../shared/ui/Badge'
 import { Button, IconButton } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
-import { Select, Switch } from '../../shared/ui/Field'
+import { Checkbox, Select, Switch } from '../../shared/ui/Field'
 import { EditIcon, PlusIcon, UsersIcon } from '../../shared/ui/icons'
 import { ConfirmDialog } from '../../shared/ui/Modal'
 import { Page } from '../../shared/ui/Page'
@@ -21,18 +22,13 @@ import { EmptyState, ErrorState, NoResults, Skeleton } from '../../shared/ui/Sta
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
 import { useToast } from '../../shared/ui/toast-context'
 import { SearchInput, Toolbar } from '../../shared/ui/Toolbar'
-import {
-  PAGE_SIZE,
-  userKeys,
-  usersApi,
-  type User,
-  type UserFilters,
-  type UserStatusFilter,
-} from './api'
+import { PAGE_SIZE, userKeys, usersApi, type User, type UserFilters } from './api'
+import { useDeletable } from '../records/deletable'
+import { DeleteRecord } from '../records/DeleteRecord'
 import { UserFormModal } from './UserFormModal'
 import styles from './UsersPage.module.css'
 
-const NO_FILTERS: UserFilters = { q: '', role: '', status: '', page: 1 }
+const NO_FILTERS: UserFilters = { q: '', role: '', passive: false, page: 1 }
 const ROLE_ORDER: readonly RoleName[] = ['YONETICI', 'DEPO_SORUMLUSU', 'TEKNIK_PERSONEL', 'UYE']
 
 type FormTarget = { mode: 'create' } | { mode: 'edit'; user: User }
@@ -59,6 +55,11 @@ export function UsersPage() {
     placeholderData: keepPreviousData,
   })
 
+  const deletable = useDeletable(
+    'users',
+    users.data?.items.map((user) => user.user_id),
+  )
+
   const setStatus = useMutation({
     mutationFn: ({ user, active }: { user: User; active: boolean }) =>
       usersApi.setStatus(user.user_id, active),
@@ -80,7 +81,7 @@ export function UsersPage() {
     },
   })
 
-  const filtersActive = filters.q !== '' || filters.role !== '' || filters.status !== ''
+  const filtersActive = filters.q !== '' || filters.role !== ''
   const update = (change: Partial<UserFilters>) =>
     setFilters((current) => ({ ...current, page: 1, ...change }))
   const clearFilters = () => {
@@ -99,7 +100,7 @@ export function UsersPage() {
         />
       ),
     },
-    { key: 'email', header: 'E-posta', render: (user) => user.email },
+    { key: 'email', header: 'E-posta', render: (user) => (user.anonymized_at ? '—' : user.email) },
     {
       key: 'role',
       header: 'Rol',
@@ -118,7 +119,7 @@ export function UsersPage() {
               <Switch
                 checked={user.is_active}
                 label={`${user.full_name}: hesap durumu`}
-                disabled={self || setStatus.isPending}
+                disabled={self || !!user.anonymized_at || setStatus.isPending}
                 onChange={(active) => {
                   if (active) setStatus.mutate({ user, active: true })
                   else setToDeactivate(user)
@@ -134,12 +135,24 @@ export function UsersPage() {
       header: 'İşlemler',
       align: 'actions',
       render: (user) => (
-        <IconButton
-          label={`${user.full_name}: düzenle`}
-          onClick={() => setFormTarget({ mode: 'edit', user })}
-        >
-          <EditIcon />
-        </IconButton>
+        <>
+          <DeleteRecord
+            kind="users"
+            id={user.user_id}
+            name={user.full_name}
+            listKey={userKeys.all}
+            deletable={deletable}
+            onPassive={user.is_active ? () => setToDeactivate(user) : undefined}
+          />
+          {user.anonymized_at ? null : (
+            <IconButton
+              label={`${user.full_name}: düzenle`}
+              onClick={() => setFormTarget({ mode: 'edit', user })}
+            >
+              <EditIcon />
+            </IconButton>
+          )}
+        </>
       ),
     },
   ]
@@ -219,16 +232,11 @@ export function UsersPage() {
               </option>
             ))}
           </Select>
-          <Select
-            aria-label="Durum"
-            name="status"
-            value={filters.status}
-            onChange={(event) => update({ status: event.target.value as UserStatusFilter })}
-          >
-            <option value="">Tüm Durumlar</option>
-            <option value="aktif">Aktif</option>
-            <option value="pasif">Pasif</option>
-          </Select>
+          <Checkbox
+            label="Pasifleri göster"
+            checked={filters.passive}
+            onChange={(event) => update({ passive: event.target.checked })}
+          />
         </Toolbar>
         {body}
       </Card>

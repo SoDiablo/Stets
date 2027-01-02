@@ -6,6 +6,8 @@ The bell shows two things in one list:
   the alert, because `alerts.status` is one value per alert (approved decision, ACIK → OKUNDU).
 """
 
+from collections.abc import Collection
+
 from sqlalchemy.orm import Session
 
 from app.core.alerts import IDENTIFYING_TARGET, VISIBLE_ALERT_TYPES
@@ -59,6 +61,16 @@ def notify_user(
             created_at=utc_now(),
         ),
     )
+
+
+def list_for_export(session: Session, user_id: int) -> list[Notification]:
+    """#178: every notification of one member, for the download of his own data."""
+    return repository.newest_for_user(session, user_id, None)
+
+
+def replace_name(session: Session, reservation_ids: Collection[int], old: str, new: str) -> None:
+    """#178: the notifications to staff about these reservations name the member. No commit."""
+    repository.replace_in_messages(session, "reservation", reservation_ids, old, new)
 
 
 def _alert_types(user: User) -> frozenset[AlertType]:

@@ -102,11 +102,11 @@ describe('api client', () => {
     })
   })
 
-  it('returns nothing for 204 and has no delete method (BR-15)', async () => {
+  it('returns nothing for 204 and knows only these methods', async () => {
     mockApi({ 'POST /api/v1/auth/logout': jsonResponse(null, 204) })
 
     await expect(api.post('/auth/logout')).resolves.toBeUndefined()
-    expect(Object.keys(api)).toEqual(['get', 'post', 'patch', 'download'])
+    expect(Object.keys(api)).toEqual(['get', 'post', 'patch', 'delete', 'download'])
   })
 
   it('download returns the file and its name from Content-Disposition (FR-41)', async () => {

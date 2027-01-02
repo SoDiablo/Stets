@@ -1,6 +1,6 @@
 """Notifications — database access. Owner: Kusai (P3-K3). Only this module's service imports it."""
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
@@ -16,7 +16,7 @@ def add(session: Session, notification: Notification) -> None:
     session.flush()
 
 
-def newest_for_user(session: Session, user_id: int, limit: int) -> list[Notification]:
+def newest_for_user(session: Session, user_id: int, limit: int | None) -> list[Notification]:
     statement = (
         select(Notification)
         .where(Notification.user_id == user_id)
@@ -24,6 +24,17 @@ def newest_for_user(session: Session, user_id: int, limit: int) -> list[Notifica
         .limit(limit)
     )
     return list(session.scalars(statement))
+
+
+def replace_in_messages(
+    session: Session, entity_type: str, entity_ids: Collection[int], old: str, new: str
+) -> None:
+    session.execute(
+        update(Notification)
+        .where(Notification.entity_type == entity_type, Notification.entity_id.in_(entity_ids))
+        .values(message=func.replace(Notification.message, old, new))
+        .execution_options(synchronize_session="fetch")
+    )
 
 
 def newest_alerts(session: Session, types: Iterable[AlertType], limit: int) -> list[Alert]:

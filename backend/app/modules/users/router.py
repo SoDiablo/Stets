@@ -1,7 +1,7 @@
 """/roles, /users and /members endpoints. Owner: Kusai — M2-KUS-01, P3-K1.
 
 /roles and /users: Yönetici only (FR-04, BR-17). /members: Yönetici and Teknik Personel;
-/members/register is public (self-registration). No DELETE: users are made passive (BR-16).
+/members/register is public (self-registration). Used accounts are made passive (BR-16).
 """
 
 from typing import Any
@@ -108,8 +108,9 @@ def update_user(
     response_model=UserOut,
     summary="Kullanıcıyı aktifleştir veya pasife al",
     description=(
-        "Kullanıcılar silinmez, pasife alınır (BR-16). Pasif kullanıcı giriş yapamaz; açık oturumu "
-        "bir sonraki istekte sona erer. Yönetici kendi hesabını pasife alamaz (409, BR-16)."
+        "Kullanılmış hesap silinmez, pasife alınır (BR-16). Pasif kullanıcı giriş yapamaz; "
+        "açık oturumu bir sonraki istekte sona erer. "
+        "Yönetici kendi hesabını pasife alamaz (409, BR-16)."
     ),
     responses={400: {}, 401: {}, 403: {}, 404: {}, 409: {}},
 )
@@ -150,11 +151,12 @@ def register_member(body: MemberRegister, session: Session = Depends(get_db)) ->
 )
 def list_members(
     q: str | None = Query(None, max_length=100, description="Ad, e-posta veya telefonda ara."),
+    is_active: bool | None = Query(None, description="true: aktif, false: pasif."),
     page: PageParams = Depends(page_params),
     _user: User = Depends(member_staff),
     session: Session = Depends(get_db),
 ) -> Page[Any]:
-    return service.list_users(session, page, q=q, role=RoleName.UYE)
+    return service.list_users(session, page, q=q, role=RoleName.UYE, is_active=is_active)
 
 
 @router.post(

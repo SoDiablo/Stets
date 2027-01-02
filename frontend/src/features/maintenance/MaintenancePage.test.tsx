@@ -120,16 +120,18 @@ describe('Bakım & Onarım → Bakım Planları (FR-27, FR-28)', () => {
   it('filters by facility, type and active/passive', async () => {
     const api = openMaintenance()
     await plansTable()
+    const first = api.calls.find((call) => call.path === '/api/v1/maintenance-plans')
+    expect(first?.query.get('is_active')).toBe('true')
 
     await userEvent.selectOptions(screen.getByLabelText('Saha'), '2')
     await userEvent.selectOptions(screen.getByLabelText('Bakım türü'), 'SULAMA')
-    await userEvent.selectOptions(screen.getByLabelText('Plan durumu'), 'false')
+    await userEvent.click(screen.getByLabelText('Pasifleri göster'))
 
     await waitFor(() => {
       const last = api.calls.filter((call) => call.path === '/api/v1/maintenance-plans').at(-1)
       expect(last?.query.get('facility_id')).toBe('2')
       expect(last?.query.get('maintenance_type')).toBe('SULAMA')
-      expect(last?.query.get('is_active')).toBe('false')
+      expect(last?.query.has('is_active')).toBe(false)
     })
   })
 

@@ -7,6 +7,7 @@ import { userActiveLabel, userActiveTone } from '../../shared/labels/tr'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
+import { Checkbox } from '../../shared/ui/Field'
 import { PlusIcon, UsersIcon } from '../../shared/ui/icons'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
@@ -17,6 +18,8 @@ import { useToast } from '../../shared/ui/toast-context'
 import { SearchInput, Toolbar } from '../../shared/ui/Toolbar'
 import { AccessPassModal } from '../access/AccessPassModal'
 import { accessApi, accessKeys, type InsideMember } from '../access/api'
+import { useDeletable } from '../records/deletable'
+import { DeleteRecord } from '../records/DeleteRecord'
 import { HistoryTimeline } from '../subscriptions/HistoryTimeline'
 import { NewSubscription } from '../subscriptions/NewSubscription'
 import styles from '../users/UsersPage.module.css'
@@ -25,7 +28,7 @@ import { MemberEditModal } from './MemberEditModal'
 import { MemberFormModal } from './MemberFormModal'
 
 export function MembersPage() {
-  const [filter, setFilter] = useState({ q: '', page: 1 })
+  const [filter, setFilter] = useState({ q: '', page: 1, passive: false })
   // Changing the key clears the search box when "Filtreleri Temizle" is used.
   const [searchKey, setSearchKey] = useState(0)
   const [adding, setAdding] = useState(false)
@@ -39,6 +42,15 @@ export function MembersPage() {
     queryKey: accessKeys.inside,
     queryFn: ({ signal }) => accessApi.inside(signal),
   })
+  const members = useQuery({
+    queryKey: memberKeys.list(filter.q, filter.page, filter.passive),
+    queryFn: ({ signal }) => membersApi.list(filter.q, filter.page, filter.passive, signal),
+    placeholderData: keepPreviousData,
+  })
+  const deletable = useDeletable(
+    'users',
+    members.data?.items.map((member) => member.user_id),
+  )
   const entryOf = (member: Member) => inside.data?.find((entry) => entry.user_id === member.user_id)
   const columns: Column<Member>[] = [
     {
@@ -53,8 +65,16 @@ export function MembersPage() {
         )
       },
     },
-    { key: 'email', header: 'E-posta', render: (member) => member.email },
-    { key: 'phone', header: 'Telefon', render: (member) => member.phone ?? 'Telefon eksik' },
+    {
+      key: 'email',
+      header: 'E-posta',
+      render: (member) => (member.anonymized_at ? '—' : member.email),
+    },
+    {
+      key: 'phone',
+      header: 'Telefon',
+      render: (member) => (member.anonymized_at ? '—' : (member.phone ?? 'Telefon eksik')),
+    },
     {
       key: 'created',
       header: 'Kayıt Tarihi',
@@ -74,13 +94,15 @@ export function MembersPage() {
       align: 'actions',
       render: (member) => (
         <>
-          <Button
-            variant="ghost"
-            aria-label={`${member.full_name}: düzenle`}
-            onClick={() => setEditing(member)}
-          >
-            Düzenle
-          </Button>
+          {member.anonymized_at ? null : (
+            <Button
+              variant="ghost"
+              aria-label={`${member.full_name}: düzenle`}
+              onClick={() => setEditing(member)}
+            >
+              Düzenle
+            </Button>
+          )}
           <Button
             variant="ghost"
             aria-label={`${member.full_name}: geçmiş`}
@@ -106,15 +128,17 @@ export function MembersPage() {
               Erişim QR'ı
             </Button>
           ) : null}
+          <DeleteRecord
+            kind="users"
+            id={member.user_id}
+            name={member.full_name}
+            listKey={memberKeys.all}
+            deletable={deletable}
+          />
         </>
       ),
     },
   ]
-  const members = useQuery({
-    queryKey: memberKeys.list(filter.q, filter.page),
-    queryFn: ({ signal }) => membersApi.list(filter.q, filter.page, signal),
-    placeholderData: keepPreviousData,
-  })
 
   let body
   if (members.isPending) {
@@ -131,7 +155,7 @@ export function MembersPage() {
         query={filter.q}
         noun="üye"
         onClear={() => {
-          setFilter({ q: '', page: 1 })
+          setFilter({ q: '', page: 1, passive: false })
           setSearchKey((key) => key + 1)
         }}
       />
@@ -178,7 +202,14 @@ export function MembersPage() {
             key={searchKey}
             label="Üye ara"
             placeholder="Ad soyad, telefon veya e-posta ara"
-            onSearch={(q) => setFilter({ q, page: 1 })}
+            onSearch={(q) => setFilter((current) => ({ ...current, q, page: 1 }))}
+          />
+          <Checkbox
+            label="Pasifleri göster"
+            checked={filter.passive}
+            onChange={(event) =>
+              setFilter((current) => ({ ...current, page: 1, passive: event.target.checked }))
+            }
           />
         </Toolbar>
         {inside.isError ? (

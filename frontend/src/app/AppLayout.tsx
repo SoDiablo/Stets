@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
+import { PrivacyLinks } from '../features/privacy/PrivacyLinks'
 import { Skeleton } from '../shared/ui/States'
 import { Header } from './Header'
 import { Sidebar } from './Sidebar'
@@ -80,6 +81,9 @@ export function AppLayout() {
             <Outlet />
           </Suspense>
         </main>
+        <footer className={styles.footer}>
+          <PrivacyLinks />
+        </footer>
       </div>
     </div>
   )

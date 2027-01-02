@@ -18,6 +18,7 @@ PUBLIC_ENDPOINTS = {
     ("GET", "/api/v1/health"),
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/members/register"),
+    ("GET", "/api/v1/privacy/notice"),  # text version and who is responsible (#178)
 }
 MEMBER_ENDPOINTS = {
     ("GET", "/api/v1/auth/me"),
@@ -31,6 +32,11 @@ MEMBER_ENDPOINTS = {
     ("POST", "/api/v1/me/reservations/{reservation_id}/cancel"),
     ("GET", "/api/v1/me/subscriptions"),
     ("GET", "/api/v1/me/subscription-history"),  # own events, no notes or staff names (#175)
+    # KVKK (#178): own data, own request, own confirmation.
+    ("POST", "/api/v1/me/privacy-notice"),
+    ("GET", "/api/v1/me/data"),
+    ("GET", "/api/v1/me/data/export"),
+    ("POST", "/api/v1/me/erasure-requests"),
     # Booking (P3-H1): free/taken hours without names; a member books only for themself.
     ("GET", "/api/v1/reservations/areas"),
     ("GET", "/api/v1/reservations/areas/{facility_id}/slots"),

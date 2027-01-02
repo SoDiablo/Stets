@@ -14,6 +14,11 @@ import {
   myReservationsRoutes,
   mySubscriptionRoutes,
 } from '../features/members/routes'
+import {
+  erasureRequestsRoutes,
+  myDataRoutes,
+  publicPrivacyRoutes,
+} from '../features/privacy/routes'
 import { reportsRoutes } from '../features/reports/routes'
 import { equipmentRequestsRoutes, reservationsRoutes } from '../features/reservations/routes'
 import { settingsRoutes } from '../features/settings/routes'
@@ -24,6 +29,7 @@ import { lazyPage } from '../shared/routing'
 import { RouteFallback } from '../shared/ui/RouteFallback'
 import { AppLayout } from './AppLayout'
 import { RequireAuth, RequireRole } from './guards'
+import { ErrorPage } from './pages/ErrorPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
 interface Area {
@@ -55,12 +61,14 @@ const AREAS: readonly Area[] = [
   { path: 'kapilar', page: 'kapilar', routes: gatesRoutes }, // Kusai
   { path: 'kullanicilar', page: 'kullanicilar', routes: usersRoutes }, // Kusai
   { path: 'denetim', page: 'denetim', routes: auditRoutes }, // Hussam
+  { path: 'kvkk-talepleri', page: 'kvkkTalepleri', routes: erasureRequestsRoutes }, // Kusai (#178)
   { path: 'ayarlar', page: 'ayarlar', routes: settingsRoutes }, // Kusai
   { path: 'randevularim', page: 'randevularim', routes: myReservationsRoutes }, // Kusai
   { path: 'aboneligim', page: 'aboneligim', routes: mySubscriptionRoutes }, // Kusai
   { path: 'qr-okut', page: 'qrOkut', routes: qrScanRoutes }, // Kusai
   { path: 'qr-olustur', page: 'qrOlustur', routes: qrShowRoutes }, // Kusai
   { path: 'bildirimlerim', page: 'bildirimlerim', routes: myNotificationsRoutes }, // Kusai
+  { path: 'verilerim', page: 'verilerim', routes: myDataRoutes }, // Kusai (#178)
 ]
 
 const areaRoutes: RouteObject[] = AREAS.map(({ path, page, routes }) => ({
@@ -83,7 +91,8 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
     ]
   : []
 
-export const routes: RouteObject[] = [
+const appRoutes: RouteObject[] = [
+  ...publicPrivacyRoutes,
   { path: '/giris', element: <LoginPage /> },
   {
     path: '/kayit',
@@ -101,11 +110,20 @@ export const routes: RouteObject[] = [
     children: [
       {
         element: <AppLayout />,
-        children: [...areaRoutes, ...devRoutes, { path: '*', element: <NotFoundPage /> }],
+        children: [
+          {
+            // A broken page keeps the menu.
+            errorElement: <ErrorPage />,
+            children: [...areaRoutes, ...devRoutes, { path: '*', element: <NotFoundPage /> }],
+          },
+        ],
       },
     ],
   },
 ]
+
+/** An unexpected error shows a message instead of a blank screen (#178). */
+export const routes: RouteObject[] = [{ errorElement: <ErrorPage />, children: appRoutes }]
 
 export function createAppRouter() {
   return createBrowserRouter(routes)

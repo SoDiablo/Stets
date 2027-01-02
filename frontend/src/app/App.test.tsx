@@ -140,6 +140,7 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
         'QR Kapıları',
         'Kullanıcı Yönetimi',
         'Denetim Kayıtları',
+        'KVKK Talepleri',
         'Ayarlar',
       ],
     ],
@@ -198,6 +199,7 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
       'QR Okut',
       'QR Oluştur',
       'Bildirimlerim',
+      'Verilerim',
       'Ayarlar',
     ])
     expect(screen.queryByRole('search')).not.toBeInTheDocument()
@@ -276,6 +278,7 @@ describe('module pages (M1-KUS-07)', () => {
     ['/kapilar', 'QR Kapıları'],
     ['/kullanicilar', 'Kullanıcı Yönetimi'],
     ['/denetim', 'Denetim Kayıtları'],
+    ['/kvkk-talepleri', 'KVKK Talepleri'],
     ['/ayarlar', 'Ayarlar'],
   ]
 
@@ -285,6 +288,7 @@ describe('module pages (M1-KUS-07)', () => {
     ['/qr-okut', 'QR Okut'],
     ['/qr-olustur', 'QR Oluştur'],
     ['/bildirimlerim', 'Bildirimlerim'],
+    ['/verilerim', 'Verilerim'],
   ]
 
   it.each(MEMBER_PAGES)('%s loads for a member', async (path, title) => {

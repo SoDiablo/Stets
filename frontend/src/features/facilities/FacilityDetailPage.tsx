@@ -15,6 +15,7 @@ import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { ClockIcon, EditIcon, PlusIcon } from '../../shared/ui/icons'
+import { Checkbox } from '../../shared/ui/Field'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
 import { Pagination, Table, type Column } from '../../shared/ui/Table'
@@ -318,15 +319,16 @@ function MaintenanceHistory({ facility }: { facility: FacilityDetail }) {
   )
 }
 
-/** Planlanan Bakımlar (FR-27, FR-28): this facility's plans, active and passive. */
+/** Planlanan Bakımlar (FR-27, FR-28): this facility's plans; the passive ones on request. */
 function PlannedMaintenance({ facility }: { facility: FacilityDetail }) {
   const { hasRole } = usePermission()
   const [page, setPage] = useState(1)
+  const [passive, setPassive] = useState(false)
   const [adding, setAdding] = useState(false)
   const filters: PlanFilters = {
     facilityId: facility.facility_id,
     maintenanceType: '',
-    active: '',
+    active: passive ? '' : 'true',
     page,
   }
   const addButton = hasRole('TEKNIK_PERSONEL') ? (
@@ -338,6 +340,16 @@ function PlannedMaintenance({ facility }: { facility: FacilityDetail }) {
   return (
     <>
       {addButton ? <div className={styles.panelHead}>{addButton}</div> : null}
+      <Toolbar>
+        <Checkbox
+          label="Pasifleri göster"
+          checked={passive}
+          onChange={(event) => {
+            setPassive(event.target.checked)
+            setPage(1)
+          }}
+        />
+      </Toolbar>
       <PlanList filters={filters} onPageChange={setPage} hideFacility />
       {adding ? (
         <MaintenancePlanModal

@@ -3,23 +3,46 @@
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from sqlalchemy.exc import OperationalError
 
 from app.core.config import Settings
+from app.core.database import get_db
 from app.main import app
+from tests.clients import ApiClient
 
-client = TestClient(app)
+anonymous = TestClient(app)
 
 
-def test_health_returns_ok():
-    response = client.get("/api/v1/health")
+@pytest.mark.parametrize("path", ["/api/health", "/api/v1/health"])
+def test_health_reports_every_part_without_a_login(client: ApiClient, path: str):
+    response = client.get(path)
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    # The scheduler does not run during tests.
+    assert response.json() == {
+        "status": "degraded",
+        "version": "0.1.0",
+        "database": True,
+        "scheduler": False,
+    }
+
+
+def test_health_answers_when_the_database_is_down(client: ApiClient):
+    class Down:
+        def execute(self, _statement):
+            raise OperationalError("SELECT 1", {}, Exception("secret-host refused"))
+
+    app.dependency_overrides[get_db] = Down
+    response = client.get("/api/health")
+
+    assert response.status_code == 200
+    assert response.json()["database"] is False
+    assert "secret-host" not in response.text
 
 
 def test_openapi_and_docs_are_served_under_api():
-    openapi = client.get("/api/openapi.json")
-    docs = client.get("/api/docs")
+    openapi = anonymous.get("/api/openapi.json")
+    docs = anonymous.get("/api/docs")
 
     assert openapi.status_code == 200
     assert docs.status_code == 200

@@ -81,6 +81,7 @@ class UserOut(BaseModel):
     is_active: bool
     locked_until: UtcDateTime | None
     created_at: UtcDateTime
+    anonymized_at: UtcDateTime | None
 
 
 class UserCreate(BaseModel):
@@ -113,8 +114,8 @@ class UserStatusUpdate(BaseModel):
 # --- Members (P3-K1) ---------------------------------------------------------------------------
 
 
-class MemberRegister(BaseModel):
-    """`POST /members/register`. No role field: the account is always UYE (extra → 400)."""
+class MemberFields(BaseModel):
+    """No role field: the account is always UYE (extra → 400)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -124,7 +125,13 @@ class MemberRegister(BaseModel):
     password: MemberPassword
 
 
-class MemberCreate(MemberRegister):
+class MemberRegister(MemberFields):
+    """`POST /members/register`. The member confirms having read the Aydınlatma Metni (#178)."""
+
+    privacy_notice_version: str = Field(min_length=1, max_length=20)
+
+
+class MemberCreate(MemberFields):
     """`POST /members` (staff). Without `person_id` a new person record is created."""
 
     person_id: int | None = Field(default=None, ge=1)
