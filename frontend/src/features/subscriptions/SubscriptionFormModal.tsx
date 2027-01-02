@@ -14,7 +14,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { ApiError } from '../../shared/api/client'
 import { subscriptionTypeLabel, type SubscriptionType } from '../../shared/labels/tr'
 import { Button } from '../../shared/ui/Button'
-import { DateInput, Field, Input, Select } from '../../shared/ui/Field'
+import { TimeInput, DateInput, Field, Input, Select } from '../../shared/ui/Field'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
@@ -256,7 +256,7 @@ export function SubscriptionFormModal({
                   error={errors.fixed_start_time?.message}
                   hint="Tam saat; her randevu 1 saattir."
                 >
-                  <Input type="time" step={3600} {...register('fixed_start_time')} />
+                  <TimeInput step={3600} {...register('fixed_start_time')} />
                 </Field>
               </div>
               {period ? (

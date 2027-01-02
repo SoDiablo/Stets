@@ -327,7 +327,7 @@ describe("Erişim QR'ı (Üyeler)", () => {
     const until = dialog.getByLabelText('Bitiş')
 
     await userEvent.clear(until)
-    await userEvent.type(until, '2020-01-01T10:00')
+    await userEvent.type(until, '01.01.2020 10:00')
     await userEvent.click(dialog.getByRole('button', { name: 'QR Oluştur' }))
 
     expect(await dialog.findByText('Bitiş, başlangıçtan sonra olmalıdır.')).toBeInTheDocument()

@@ -4,11 +4,9 @@
  */
 import { z } from 'zod'
 import { MAINTENANCE_TYPES } from './api'
+import { todayIso } from '../../shared/format'
 
-/** Today's calendar date in Europe/Istanbul as "YYYY-MM-DD" (the server's "today"). */
-export function todayIso(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(now)
-}
+export { todayIso }
 
 /** "Diğer" in the type select: the user writes the type (e.g. "Onarım", FR-32). */
 export const OTHER_TYPE = 'DIGER'

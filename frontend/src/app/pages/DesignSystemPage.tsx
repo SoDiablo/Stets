@@ -33,7 +33,17 @@ import { Badge } from '../../shared/ui/Badge'
 import { StetsMark } from '../../shared/ui/Logo'
 import { Button, IconButton } from '../../shared/ui/Button'
 import { Card, StatCard } from '../../shared/ui/Card'
-import { DateInput, Field, Input, Select, Stepper, Switch, Textarea } from '../../shared/ui/Field'
+import {
+  DateInput,
+  DateTimeInput,
+  TimeInput,
+  Field,
+  Input,
+  Select,
+  Stepper,
+  Switch,
+  Textarea,
+} from '../../shared/ui/Field'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { ConfirmDialog, Modal } from '../../shared/ui/Modal'
 import { Page } from '../../shared/ui/Page'
@@ -336,6 +346,12 @@ export function DesignSystemPage() {
             </Field>
             <Field label="Teslim tarihi">
               <DateInput defaultValue="2027-01-07" />
+            </Field>
+            <Field label="Kapanış başlangıcı">
+              <DateTimeInput defaultValue="2027-01-07T21:00" />
+            </Field>
+            <Field label="Açılış saati">
+              <TimeInput defaultValue="08:00" />
             </Field>
             <Field
               label="Arıza açıklaması"

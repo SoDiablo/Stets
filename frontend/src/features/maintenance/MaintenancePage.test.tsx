@@ -152,7 +152,7 @@ describe('Bakım & Onarım → Bakım Planları (FR-27, FR-28)', () => {
     await userEvent.selectOptions(within(dialog).getByLabelText('Saha'), '1')
     await userEvent.selectOptions(within(dialog).getByLabelText('Bakım türü'), 'GUBRELEME')
     await userEvent.type(within(dialog).getByLabelText('Periyot (gün)'), '21')
-    await userEvent.type(within(dialog).getByLabelText('Son bakım tarihi'), '2026-10-25')
+    await userEvent.type(within(dialog).getByLabelText('Son bakım tarihi'), '25.10.2026')
 
     expect(within(dialog).getByText('15.11.2026')).toBeInTheDocument()
     expect(within(dialog).queryByLabelText('İlk planlı bakım tarihi')).not.toBeInTheDocument()
@@ -215,7 +215,7 @@ describe('Bakım & Onarım → Bakım Planları (FR-27, FR-28)', () => {
     await userEvent.selectOptions(within(dialog).getByLabelText('Saha'), '1')
     await userEvent.selectOptions(within(dialog).getByLabelText('Bakım türü'), 'BICME')
     await userEvent.type(within(dialog).getByLabelText('Periyot (gün)'), '7')
-    await userEvent.type(within(dialog).getByLabelText('İlk planlı bakım tarihi'), '2026-12-20')
+    await userEvent.type(within(dialog).getByLabelText('İlk planlı bakım tarihi'), '20.12.2026')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Planı Ekle' }))
 
     expect(await within(dialog).findByText('Sunucu: periyot geçersiz.')).toBeInTheDocument()

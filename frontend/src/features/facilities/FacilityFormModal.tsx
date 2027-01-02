@@ -12,7 +12,7 @@ import { useId, useState } from 'react'
 import { useForm, useWatch, Controller } from 'react-hook-form'
 import { ApiError } from '../../shared/api/client'
 import { Button } from '../../shared/ui/Button'
-import { Checkbox, Field, Input, Select } from '../../shared/ui/Field'
+import { TimeInput, Checkbox, Field, Input, Select } from '../../shared/ui/Field'
 import { NumberField } from '../../shared/ui/NumberField'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
@@ -255,14 +255,14 @@ export function FacilityFormModal({ facility, onClose }: FacilityFormModalProps)
         />
 
         <Field label="Açılış saati" error={errors.opens_at?.message}>
-          <Input type="time" {...register('opens_at')} />
+          <TimeInput {...register('opens_at')} />
         </Field>
         <Field
           label="Kapanış saati"
           error={errors.closes_at?.message}
           hint="İsteğe bağlı; boş bırakılırsa 08:00–23:00 kullanılır."
         >
-          <Input type="time" {...register('closes_at')} />
+          <TimeInput {...register('closes_at')} />
         </Field>
         {support ? null : <Checkbox label="QR/turnike etkin" {...register('qr_enabled')} />}
       </form>

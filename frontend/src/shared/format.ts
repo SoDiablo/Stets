@@ -40,3 +40,14 @@ export function initials(fullName: string): string {
     .map((part) => part[0].toLocaleUpperCase('tr-TR'))
     .join('')
 }
+
+/** Today's calendar date in Europe/Istanbul as "YYYY-MM-DD" (the server's "today"). */
+export function todayIso(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(now)
+}
+
+/** BR-11 / FR-28: next date = last date + period, as a calendar date ("YYYY-MM-DD"). */
+export function addDays(isoDate: string, days: number): string {
+  const [year, month, day] = isoDate.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day) + days * 86_400_000).toISOString().slice(0, 10)
+}

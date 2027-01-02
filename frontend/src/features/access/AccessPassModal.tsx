@@ -4,7 +4,7 @@ import { useId, useState, type FormEvent } from 'react'
 import { ApiError } from '../../shared/api/client'
 import { formatDateTime } from '../../shared/format'
 import { Button } from '../../shared/ui/Button'
-import { Field, Input, Select } from '../../shared/ui/Field'
+import { DateTimeInput, Field, Select } from '../../shared/ui/Field'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
 import { saveFile } from '../reports/api'
@@ -136,18 +136,10 @@ export function AccessPassModal({ member, onClose }: AccessPassModalProps) {
         ) : (
           <>
             <Field label="Başlangıç">
-              <Input
-                type="datetime-local"
-                value={from}
-                onChange={(event) => setFrom(event.target.value)}
-              />
+              <DateTimeInput value={from} onChange={(event) => setFrom(event.target.value)} />
             </Field>
             <Field label="Bitiş" error={invalid ?? undefined} hint="En fazla 24 saat.">
-              <Input
-                type="datetime-local"
-                value={until}
-                onChange={(event) => setUntil(event.target.value)}
-              />
+              <DateTimeInput value={until} onChange={(event) => setUntil(event.target.value)} />
             </Field>
           </>
         )}
