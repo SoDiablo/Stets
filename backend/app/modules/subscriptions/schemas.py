@@ -265,4 +265,4 @@ class MemberSubscriptionMoney(SubscriptionMoney):
     """What the member sees about the money of one subscription: no notes, no staff names."""
 
     payments: list[MemberPayment]  # newest first
-    renewal_amount: Decimal | None  # what the next period would cost today
+    next_period: NextPeriodOut

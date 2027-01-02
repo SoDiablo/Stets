@@ -51,6 +51,7 @@ NOT_FOUND = "Abonelik bulunamadı."
 ALREADY_REQUESTED = "Bu abonelik için yenileme talebiniz zaten alındı."
 CLOSED = "Kapanmış abonelik yenilenemez; yeniden kullanmak için yeni abonelik kaydı gerekir."
 TOO_EARLY = "Yenileme {day} tarihinde açılır (bitişe {days} gün kala)."
+ASK_STAFF = "Danışmadaki personel size yardımcı olabilir."
 TOO_LATE = "Ek süre {day} tarihinde bitti; yeniden kullanmak için yeni abonelik kaydı gerekir."
 
 
@@ -105,12 +106,17 @@ def add_renewal(session: Session, member: User, subscription_id: int) -> Subscri
         return _open_next_period(session, member, subscription_id)
     if _book_fixed_period is None:
         raise RuntimeError("no fixed-period booking registered (app/main.py)")
-    new, _reservation_ids = _book_fixed_period(
-        session,
-        member,
-        old.facility_id,
-        lambda: _open_next_period(session, member, subscription_id),
-    )
+    try:
+        new, _reservation_ids = _book_fixed_period(
+            session,
+            member,
+            old.facility_id,
+            lambda: _open_next_period(session, member, subscription_id),
+        )
+    except ConflictError as error:
+        if error.details and "taken_slots" in error.details:
+            raise ConflictError(f"{error.message} {ASK_STAFF}", details=error.details) from error
+        raise
     return new
 
 

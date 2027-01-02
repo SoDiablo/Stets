@@ -238,6 +238,7 @@ def test_a_taken_week_refuses_the_whole_fixed_hour_renewal(client_as, db_session
 
     assert response.status_code == 409
     assert format_date(taken_day) in error(response)
+    assert error(response).endswith("Danışmadaki personel size yardımcı olabilir.")
     # That nothing is saved: test_renewal_request_concurrency.py (real transactions).
 
 

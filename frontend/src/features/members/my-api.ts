@@ -47,6 +47,10 @@ export interface MySubscription {
   fixed_start_time: string | null
   payment_status: PaymentStatus
   renewal_requested: boolean
+  /** False: a period still ahead (renewed or sold in advance). */
+  has_started: boolean
+  /** What a renewal would open. */
+  next_period: { starts_on: string; ends_on: string }
 }
 
 export interface MySubscriptions {

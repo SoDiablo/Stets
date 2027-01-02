@@ -64,8 +64,10 @@ def list_subscriptions(session: Session, member: User) -> MySubscriptions:
                 grace_ends_on=item.ends_on + timedelta(days=item.grace_days),
                 payment_status=subscriptions.get_payment_status(session, item.subscription_id),
                 renewal_requested=item.renewal_requested_at is not None,
+                has_started=item.starts_on <= today,
             )
-            for item in items
+            # What the member has now comes first, then the periods ahead.
+            for item in sorted(items, key=lambda item: item.starts_on > today)
         ],
         makeup_hours=subscriptions.get_makeup_hours(session, member.user_id),
     )

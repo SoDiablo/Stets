@@ -231,6 +231,9 @@ def test_it_closes_the_day_after_the_grace_period(db_session: Session):
         "grace_ends_on": "2027-03-09",
         "reason": "Ek süre içinde yenilenmedi.",
     }
+    [notice] = notices(db_session, item)
+    assert notice.title == "Aboneliğiniz kapandı"
+    assert notice.user_id == item.member_user_id
 
 
 @pytest.mark.parametrize(
@@ -363,21 +366,35 @@ def test_when_the_release_fails_the_subscription_stays_open(db_session: Session,
     assert closing_audits(db_session, fixed) == []
 
 
-def test_provisional_a_renewed_period_closes_after_its_own_grace_period(db_session: Session):
-    """PROVISIONAL: the old period of a renewal is not left AKTIF for ever; it closes like any
-    other after its grace period (whether it should close at its end instead is open)."""
+def test_a_renewed_period_closes_after_its_own_grace_period(db_session: Session):
+    """The old period of a renewal closes like any other after its grace period. Its audit entry
+    names the new period, and the member gets no "kapandı" notification."""
     member = make_member(db_session)
     requested = datetime(2027, 2, 20, 8, 0)
     in_grace = subscription(
         db_session, TODAY - DAY * 2, member=member, renewal_requested_at=requested
     )
-    over = subscription(db_session, TODAY - DAY * 6, member=member, renewal_requested_at=requested)
+    over = fixed_subscription(
+        db_session, TODAY - DAY * 6, member=member, renewal_requested_at=requested
+    )
+    new = subscription(
+        db_session,
+        TODAY + DAY * 24,
+        member=member,
+        renews_subscription_id=over.subscription_id,
+    )
 
     assert close(db_session) == 1
 
     db_session.refresh(in_grace)
     db_session.refresh(over)
     assert (in_grace.status, over.status) == (SubscriptionStatus.AKTIF, SubscriptionStatus.KAPANDI)
+    [entry] = closing_audits(db_session, over)
+    assert entry.details["reason"] == (
+        f"Dönem sona erdi; yenilendi (Abonelik #{new.subscription_id})."
+    )
+    assert "released_reservations" not in entry.details
+    assert notices(db_session, over) == []
 
 
 def test_closing_follows_istanbul_midnight(db_session: Session):

@@ -238,3 +238,42 @@ def test_subscriptions_with_area_payment_and_dates(client_as, db_session, member
     assert (fixed["facility_name"], fixed["fixed_weekday"]) == ("Tenis Kortu 1", 1)
     assert (fixed["fixed_start_time"], fixed["days_left"]) == ("21:00:00", 26)
     assert (fixed["payment_status"], fixed["renewal_requested"]) == ("ODENDI", False)
+
+
+def test_the_current_subscription_comes_before_the_next_period(
+    client_as, db_session, member, monkeypatch
+):
+    own = make_subscription(
+        db_session, member, starts_on=date(2026, 12, 16), ends_on=date(2027, 1, 14)
+    )
+
+    def unlimited(number: int, starts_on: date, ends_on: date) -> SubscriptionSummary:
+        return SubscriptionSummary(
+            subscription_id=number,
+            subscription_type=SubscriptionType.SINIRSIZ,
+            facility_id=None,
+            starts_on=starts_on,
+            ends_on=ends_on,
+            grace_days=5,
+        )
+
+    fake_subscriptions(
+        monkeypatch,
+        member,
+        unlimited(2, date(2027, 1, 7), date(2027, 1, 10)),  # ends first, but has not started
+        unlimited(1, date(2026, 12, 16), date(2027, 1, 14)),
+    )
+    monkeypatch.setattr(
+        subscriptions, "get_payment_status", lambda _s, _id: PaymentStatus.ODEME_BEKLENIYOR
+    )
+
+    real = subscriptions.get_member_money(db_session, [own.subscription_id])[own.subscription_id]
+    monkeypatch.setattr(subscriptions, "get_member_money", lambda _s, ids: dict.fromkeys(ids, real))
+
+    with frozen_time(NOW):
+        current, ahead = client_as(user=member).get(f"{URL}/subscriptions").json()["subscriptions"]
+
+    assert (current["subscription_id"], current["has_started"]) == (1, True)
+    assert (ahead["subscription_id"], ahead["has_started"]) == (2, False)
+    period = current["next_period"]
+    assert (period["starts_on"], period["ends_on"]) == ("2027-01-15", "2027-02-13")

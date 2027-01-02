@@ -56,6 +56,7 @@ class MySubscription(MemberSubscriptionMoney):
     fixed_start_time: time | None
     payment_status: PaymentStatus
     renewal_requested: bool
+    has_started: bool  # False: the next period of a renewal, or one sold in advance
 
 
 class MySubscriptions(BaseModel):

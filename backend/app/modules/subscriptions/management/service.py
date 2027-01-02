@@ -117,5 +117,5 @@ def close_subscription(session: Session, actor: User, subscription_id: int, reas
     item = payments.lock_subscription(session, subscription_id)
     if item.status == SubscriptionStatus.KAPANDI:
         raise ConflictError(CLOSED)
-    jobs.close(session, item, reason=reason, actor_user_id=actor.user_id)
+    jobs.close(session, item, early_reason=reason, actor_user_id=actor.user_id)
     session.commit()

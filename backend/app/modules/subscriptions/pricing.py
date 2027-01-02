@@ -14,7 +14,7 @@ from app.modules.subscriptions.models import (
     Subscription,
     SubscriptionPlan,
 )
-from app.modules.subscriptions.periods import MIN_MONTH_DAYS, month_end
+from app.modules.subscriptions.periods import MIN_MONTH_DAYS, month_end, next_period_dates
 
 CENT = Decimal("0.01")
 # A payment is late when it is not complete this many days after the subscription started.
@@ -71,11 +71,9 @@ def next_period(old: Subscription, plan: SubscriptionPlan | None) -> NextPeriod:
     """The period that renews `old`: from the day after its end, one month for a monthly plan,
     otherwise as long as the old one. It costs the plan's price of today, with the discount or the
     price staff set for the next period, if any."""
-    starts_on = old.ends_on + timedelta(days=1)
+    starts_on, ends_on = next_period_dates(old.starts_on, old.ends_on)
     if plan is not None and plan.duration_kind == DurationKind.AYLIK:
         ends_on = month_end(starts_on)
-    else:
-        ends_on = starts_on + (old.ends_on - old.starts_on)
     list_price = period_price(plan, starts_on, ends_on) if plan is not None else None
     if list_price is not None:
         price = final_price(list_price, old.renewal_discount_percent, old.renewal_price)

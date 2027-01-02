@@ -398,6 +398,12 @@ def test_yonetici_closes_early_and_only_future_hours_are_released(teknik, yoneti
 
     db_session.expire_all()
     assert [row.status for row in rows] == [ReservationStatus.AKTIF, ReservationStatus.IPTAL]
+    told = db_session.scalars(
+        select(Notification).where(Notification.user_id == item.member_user_id)
+    ).all()
+    assert [(row.title, "Üye taşındı" in row.message) for row in told] == [
+        ("Aboneliğiniz kapandı", False)  # the reason is for staff only
+    ]
     assert "zaten kapanmış" in message(yonetici.post(url, json={"reason": "x"}), 409)
     assert texts(yonetici, f"subscription_id={item.subscription_id}")[0] == (
         "Abonelik sonlandırıldı (Üye taşındı)"
@@ -423,7 +429,7 @@ def test_the_renewal_price_is_used_once(client_as, teknik, db_session):
     edited = edit(teknik, item, renewal_discount_percent="25").json()
     assert (edited["price"], edited["next_period"]["price"]) == ("500.00", "750.00")
     mine = own.get("/api/v1/me/subscriptions").json()["subscriptions"][0]
-    assert mine["renewal_amount"] == "750.00"
+    assert mine["next_period"]["price"] == "750.00"
 
     renewed = teknik.get(f"{URL}/{renew(own, item)}").json()
 
@@ -554,7 +560,7 @@ def test_the_member_sees_only_their_own_money(client_as, teknik, db_session):
         "900.00",
     )
     assert (mine["paid_total"], mine["remaining_amount"]) == ("400.00", "500.00")
-    assert (mine["payment_state"], mine["renewal_amount"]) == ("KISMI", "1000.00")
+    assert (mine["payment_state"], mine["next_period"]["price"]) == ("KISMI", "1000.00")
     assert [row["amount"] for row in mine["payments"]] == ["400.00"]
     assert "Gizli" not in response.text
     history = client_as(user=other).get("/api/v1/me/subscription-history").json()["items"]

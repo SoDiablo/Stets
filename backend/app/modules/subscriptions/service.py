@@ -682,7 +682,7 @@ def get_member_money(
                 MemberPayment(paid_at=row.paid_at, amount=row.amount, method=row.method)
                 for row in reversed(own)
             ],
-            renewal_amount=next_period(item, plan).price,
+            next_period=_next_period_out(session, item),
         )
     return result
 
