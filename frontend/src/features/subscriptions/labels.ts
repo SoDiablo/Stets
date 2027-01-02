@@ -81,6 +81,13 @@ export function paymentSummary(
   return `${subscriptionTypeLabel[item.subscription_type]}, ${formatDate(item.starts_on)} – ${formatDate(item.ends_on)}`
 }
 
+/** The plan's name; an old subscription without a plan shows its type. */
+export function planTitle(
+  item: Pick<SubscriptionListItem, 'plan_name' | 'subscription_type'>,
+): string {
+  return item.plan_name ?? subscriptionTypeLabel[item.subscription_type]
+}
+
 /** +8 / −1 (real minus sign). */
 export function signedHours(hours: number): string {
   return hours > 0 ? `+${hours}` : `−${Math.abs(hours)}`

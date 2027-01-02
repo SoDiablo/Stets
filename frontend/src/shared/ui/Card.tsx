@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react'
+import { Link } from 'react-router'
 import type { Tone } from './tone'
 import styles from './Card.module.css'
 
@@ -33,16 +34,26 @@ export interface StatCardProps {
   icon: ReactNode
   /** Semantic color of the icon tile. */
   tone: Tone
+  /** The page that lists what is counted; the whole card becomes a link. */
+  to?: string
 }
 
 /** Dashboard indicator: icon tile, label, value (30/700), subtitle. */
-export function StatCard({ label, value, subtitle, icon, tone }: StatCardProps) {
-  return (
-    <div className={`${styles.card} ${styles.stat}`}>
+export function StatCard({ label, value, subtitle, icon, tone, to }: StatCardProps) {
+  const content = (
+    <>
       <span className={`${styles.ico} ${styles[tone]}`}>{icon}</span>
       <span className={styles.lbl}>{label}</span>
       <span className={styles.val}>{value}</span>
       {subtitle !== undefined ? <span className={styles.sub}>{subtitle}</span> : null}
-    </div>
+    </>
+  )
+  const className = `${styles.card} ${styles.stat}`
+  return to ? (
+    <Link to={to} className={`${className} ${styles.linked}`}>
+      {content}
+    </Link>
+  ) : (
+    <div className={className}>{content}</div>
   )
 }

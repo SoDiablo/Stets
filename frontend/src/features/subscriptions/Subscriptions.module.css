@@ -113,3 +113,115 @@
     transition: none;
   }
 }
+
+/* Price of one member and money lists (#175) */
+.price {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--s-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-md);
+  background: var(--c-canvas);
+}
+
+.price legend {
+  padding: 0 var(--s-2);
+  font-weight: 700;
+}
+
+.price p {
+  margin: 0;
+}
+
+.total {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.total strong {
+  color: var(--c-navy-900);
+  font-size: var(--fs-lg);
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-info);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-4);
+  padding: var(--s-3) var(--s-5);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.rows li:last-child {
+  border-bottom: 0;
+}
+
+.rows li > span:first-child {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.negative {
+  color: var(--c-danger);
+}
+
+.empty {
+  margin: 0;
+  padding: var(--s-5);
+  color: var(--c-muted);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--s-4);
+}
+
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.noteForm {
+  padding: var(--s-5);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.note {
+  display: block;
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}

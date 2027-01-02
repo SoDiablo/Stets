@@ -1,12 +1,11 @@
 /** The subscription table of "Abonelikler" (P3-L1); payment status and action (P3-L2). */
-import { formatDate } from '../../shared/format'
-import { subscriptionTypeLabel } from '../../shared/labels/tr'
+import { formatDate, formatMoney } from '../../shared/format'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { CellText, Table, type Column } from '../../shared/ui/Table'
-import { fixedSlotText, paymentSummary, stateBadge } from './labels'
-import { MarkPaidAction } from './MarkPaidAction'
-import { PaymentStatusBadge } from './PaymentStatusBadge'
+import { fixedSlotText, planTitle, stateBadge } from './labels'
+import { PayAction } from './PayAction'
+import { PaymentStateBadge } from './PaymentStateBadge'
 import type { SubscriptionListItem } from './types'
 
 function scope(item: SubscriptionListItem): string {
@@ -37,10 +36,8 @@ export function SubscriptionList({ items, onOpen }: SubscriptionListProps) {
     },
     {
       key: 'type',
-      header: 'Tür',
-      render: (item) => (
-        <CellText main={subscriptionTypeLabel[item.subscription_type]} sub={scope(item)} />
-      ),
+      header: 'Plan',
+      render: (item) => <CellText main={planTitle(item)} sub={scope(item)} />,
     },
     {
       key: 'period',
@@ -50,7 +47,16 @@ export function SubscriptionList({ items, onOpen }: SubscriptionListProps) {
     {
       key: 'payment',
       header: 'Ödeme',
-      render: (item) => <PaymentStatusBadge status={item.payment_status} />,
+      render: (item) => (
+        <CellText
+          main={<PaymentStateBadge state={item.payment_state} />}
+          sub={
+            item.price === null || item.payment_state === 'ODENDI'
+              ? undefined
+              : `${formatMoney(item.remaining_amount ?? '0')} kaldı`
+          }
+        />
+      ),
     },
     {
       key: 'status',
@@ -66,12 +72,7 @@ export function SubscriptionList({ items, onOpen }: SubscriptionListProps) {
       align: 'actions',
       render: (item) => (
         <>
-          <MarkPaidAction
-            subscriptionId={item.subscription_id}
-            paymentStatus={item.payment_status}
-            memberName={item.member_name}
-            summary={paymentSummary(item)}
-          />
+          <PayAction item={item} />
           <Button
             variant="ghost"
             aria-label={`${item.member_name}: abonelik ayrıntısı`}

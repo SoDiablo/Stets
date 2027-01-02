@@ -255,6 +255,27 @@ export const paymentStatusLabel: Record<PaymentStatus, string> = {
   ODEME_BEKLENIYOR: 'Ödeme bekleniyor',
   ODENDI: 'Ödendi',
 }
+/** Where the payment of a subscription stands today (#175): from its price, payments and dates. */
+export type PaymentState = 'ODENDI' | 'KISMI' | 'ODEME_BEKLENIYOR' | 'GECIKTI'
+export const paymentStateLabel: Record<PaymentState, string> = {
+  ODENDI: 'Ödendi',
+  KISMI: 'Kısmi ödendi',
+  ODEME_BEKLENIYOR: 'Ödeme bekleniyor',
+  GECIKTI: 'Gecikti',
+}
+export const paymentStateTone: Record<PaymentState, Tone> = {
+  ODENDI: 'success',
+  KISMI: 'info',
+  ODEME_BEKLENIYOR: 'warning',
+  GECIKTI: 'danger',
+}
+export type PaymentMethod = 'NAKIT' | 'KART' | 'HAVALE'
+export const paymentMethodLabel: Record<PaymentMethod, string> = {
+  NAKIT: 'Nakit',
+  KART: 'Kart',
+  HAVALE: 'Havale',
+}
+
 export const paymentStatusTone: Record<PaymentStatus, Tone> = {
   ODEME_BEKLENIYOR: 'warning',
   ODENDI: 'success',
