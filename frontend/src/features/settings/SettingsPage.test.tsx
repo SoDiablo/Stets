@@ -44,7 +44,7 @@ describe('Ayarlar', () => {
     expect(
       screen.getByText('Oturumunuz 30 dakika hareketsizlikten sonra kapanır.'),
     ).toBeInTheDocument()
-    expect(screen.getByText('MATRİS SRS v1.0')).toBeInTheDocument()
+    expect(screen.getByText('MATRİS SRS v2.0')).toBeInTheDocument()
     expect(api.unhandled).toEqual([])
   })
 
