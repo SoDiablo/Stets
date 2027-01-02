@@ -49,6 +49,7 @@ def test_me_returns_identity_and_role(client: TestClient, db_session: Session):
         "full_name": "Zeynep Arslan",
         "email": user.email,
         "role": {"role_id": user.role_id, "role_name": "TEKNIK_PERSONEL"},
+        "privacy_notice_required": False,  # only members (#178)
     }
 
 

@@ -32,12 +32,14 @@ they run.
 Other modules import only this file - never repository.py or models.py.
 """
 
+from collections.abc import Collection
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal
 
+import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from app.core import alerts, audit
+from app.core import alerts, audit, deletion
 from app.core.audit import AuditAction
 from app.core.errors import BusinessRuleError, ConflictError, NotFoundError, ValidationFailedError
 from app.core.models import AlertType, User
@@ -102,8 +104,42 @@ MORE_THAN_FAULTY = "Miktar arızalı stoktan fazla olamaz."
 LOW_STOCK_MESSAGE = "{name} stok seviyesi kritik ({stock}/{minimum})."
 
 
+# --- Safe delete (#178) ---------------------------------------------------------------------------
+
+
+def _moved_again(session: Session, equipment_ids: Collection[int]) -> set[int]:
+    """Products with more than the opening movement, whatever its note says."""
+    column = StockMovement.equipment_id
+    statement = (
+        sa.select(column)
+        .where(column.in_(equipment_ids))
+        .group_by(column)
+        .having(sa.func.count() > 1)
+    )
+    return set(session.scalars(statement))
+
+
+deletion.register(deletion.Kind.CATEGORY, deletion.Rule(Category, "category", name="category_name"))
+deletion.register(
+    deletion.Kind.EQUIPMENT,
+    deletion.Rule(
+        Equipment,
+        EQUIPMENT_ENTITY,
+        creation=frozenset({AuditAction.EQUIPMENT_CREATED}),
+        used=_moved_again,
+        created_with={
+            "stock_movements": lambda table: sa.and_(
+                table.c.movement_type == MovementType.GIRIS, table.c.note == INITIAL_QTY_NOTE
+            ),
+            # Raised and resolved by the system from the stock.
+            "alerts": lambda table: table.c.alert_type == AlertType.DUSUK_STOK,
+        },
+    ),
+)
+
+
 # --- Categories (FR-07) --------------------------------------------------------------------------
-# Every product has exactly one category. Categories are never deleted (team policy P-04).
+# Every product has exactly one category. Only a category without products can be deleted (#178).
 # Names are unique ignoring case with Turkish rules (team policy P-07, D-27); the check runs in
 # SQL on the collated column and the UNIQUE index is the second guard (409 CONFLICT either way).
 
@@ -153,7 +189,7 @@ def update_category(session: Session, category_id: int, data: CategoryUpdate) ->
 
 # --- Equipment (FR-06, BR-02, BR-05, D-12) -------------------------------------------------------
 # A product is counted (SAYIMLI: no serial number) or one serial-numbered unit (SERINO: unique
-# serial number, unit "adet", 0 or 1 in stock). Products are never deleted: they are made PASIF
+# serial number, unit "adet", 0 or 1 in stock). A used product is never deleted: it is made PASIF
 # and can be activated again. Editing never changes stock (FR-06); stock changes only through
 # movements, each with its audit row.
 

@@ -63,3 +63,4 @@ class MeOut(BaseModel):
     full_name: str
     email: str
     role: RoleOut
+    privacy_notice_required: bool  # the member must confirm the Aydınlatma Metni (#178)

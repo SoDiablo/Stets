@@ -9,7 +9,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.core import audit
+from app.core import audit, deletion
 from app.core.audit import AuditAction
 from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.core.models import User
@@ -37,6 +37,14 @@ CHOOSE_END = "Bu planda bitiş tarihini seçin."
 OFFER_DATES = "Kartın gösterileceği ilk ve son günü seçin."
 OFFER_ORDER = "Son gün ilk günden önce olamaz."
 ORDER_MISMATCH = "Plan listesi değişti. Sayfayı yenileyip tekrar deneyin."
+
+
+deletion.register(
+    deletion.Kind.PLAN,
+    deletion.Rule(
+        SubscriptionPlan, ENTITY, creation=frozenset({AuditAction.SUBSCRIPTION_PLAN_CREATED})
+    ),
+)
 
 
 def is_offered(plan: SubscriptionPlan, today: date) -> bool:

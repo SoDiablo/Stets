@@ -6,6 +6,7 @@ M2-HUS-03 (returns), M2-HUS-04 (overdue), M2-HUS-05 (exceptions), M2-HUS-06 (his
 Queries only, no business rules. Only this module's service.py imports it.
 """
 
+from collections.abc import Collection
 from datetime import date
 from types import SimpleNamespace
 
@@ -53,6 +54,31 @@ def get_person(session: Session, person_id: int, *, for_update: bool = False) ->
 
 def person_has_account(session: Session, person_id: int) -> bool:
     return session.scalar(select(User.user_id).where(User.person_id == person_id)) is not None
+
+
+def member_person_ids(session: Session, person_ids: Collection[int]) -> set[int]:
+    """Which of these persons are members: type Üye or with a member account."""
+    account = select(User.user_id).where(User.person_id == Person.person_id).exists()
+    return set(
+        session.scalars(
+            select(Person.person_id).where(
+                Person.person_id.in_(person_ids),
+                or_(Person.person_type == PersonType.UYE, account),
+            )
+        )
+    )
+
+
+def open_assignment_count(session: Session, person_id: int) -> int:
+    statement = (
+        select(func.count())
+        .select_from(Assignment)
+        .where(
+            Assignment.person_id == person_id,
+            Assignment.status.in_([AssignmentStatus.ACIK, AssignmentStatus.GECIKMIS]),
+        )
+    )
+    return session.scalar(statement) or 0
 
 
 def linked_user(session: Session, person_id: int) -> User | None:

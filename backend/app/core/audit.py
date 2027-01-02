@@ -8,10 +8,12 @@ current request automatically (see `ClientIpMiddleware`).
 """
 
 import enum
+from collections.abc import Collection, Mapping
 from contextvars import ContextVar
 from typing import Any
 
 from pydantic_core import to_jsonable_python
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -82,6 +84,12 @@ class AuditAction(enum.StrEnum):
     SUBSCRIPTION_PAYMENT_CORRECTED = "SUBSCRIPTION_PAYMENT_CORRECTED"
     SUBSCRIPTION_PAYMENT_LATE = "SUBSCRIPTION_PAYMENT_LATE"  # by the system, once
     SUBSCRIPTION_NOTE_ADDED = "SUBSCRIPTION_NOTE_ADDED"
+    # Kusai - safe delete and KVKK (#178)
+    RECORD_DELETED = "RECORD_DELETED"
+    PRIVACY_SETTINGS_CHANGED = "PRIVACY_SETTINGS_CHANGED"
+    ERASURE_REQUESTED = "ERASURE_REQUESTED"  # by the member
+    ERASURE_REJECTED = "ERASURE_REJECTED"
+    USER_ANONYMIZED = "USER_ANONYMIZED"
 
 
 _client_ip: ContextVar[str | None] = ContextVar("audit_client_ip", default=None)
@@ -123,6 +131,54 @@ def log(
     session.add(entry)
     session.flush()
     return entry
+
+
+PERSON_ENTITIES = ("user", "person")
+
+
+def _without_person(details: dict[str, Any], entity_type: str, name: str) -> dict[str, Any]:
+    empty = {"member": name}
+    if entity_type in PERSON_ENTITIES:
+        empty = {"full_name": name, "email": "", "phone": ""}
+
+    def replaced(value: Any, new: str) -> Any:
+        if isinstance(value, dict):  # a change: {"old": ..., "new": ...}
+            return {key: replaced(item, new) for key, item in value.items()}
+        return new if value else value
+
+    return {
+        key: replaced(value, empty[key]) if key in empty else value
+        for key, value in details.items()
+    }
+
+
+def anonymize(
+    session: Session, entities: Mapping[str, Collection[int]], *, email: str, name: str
+) -> int:
+    """KVKK (#178): replace a member's name, e-mail and phone in the old entries of these records.
+
+    The one exception to "insert-only"; nothing else in the rows changes. Returns how many rows
+    changed. `email` also finds the failed logins from before the account existed. No commit.
+    """
+    of_records = [
+        and_(AuditLog.entity_type == entity_type, AuditLog.entity_id.in_(ids))
+        for entity_type, ids in entities.items()
+    ]
+    unknown_login = and_(
+        AuditLog.action == AuditAction.LOGIN_FAILED,
+        AuditLog.entity_id.is_(None),
+        AuditLog.details["email"].as_string() == email,
+    )
+    changed = 0
+    for row in session.scalars(select(AuditLog).where(or_(*of_records, unknown_login))):
+        if not row.details:
+            continue
+        details = _without_person(row.details, row.entity_type, name)
+        if details != row.details:
+            row.details = details
+            changed += 1
+    session.flush()
+    return changed
 
 
 class ClientIpMiddleware:

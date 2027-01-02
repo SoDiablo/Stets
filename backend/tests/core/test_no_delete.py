@@ -1,6 +1,9 @@
-"""No deletes anywhere (BR-15, BR-16, FR-06, team policy P-04) — AT-BR-15 (M1-KUS-05).
+"""Deletes only through core/deletion.py (BR-15, BR-16, FR-06, P-04, #178) — AT-BR-15 (M1-KUS-05).
 
-1. Route scan: no route accepts DELETE, and a DELETE request to every existing path answers
+The one exception (#178): the Yönetici may delete a record that was never used, through
+`DELETE /records/{kind}/{id}`; its rules are tested in tests/deletion/test_safe_delete.py.
+
+1. Route scan: no other route accepts DELETE, and a DELETE request to every other path answers
    405 METHOD_NOT_ALLOWED in the uniform error envelope (P-09).
 2. Source scan: no code under `backend/app/` deletes rows — no `session.delete(...)`,
    `sqlalchemy.delete(...)`, `query.delete()`, raw `DELETE FROM`, and no function named
@@ -24,8 +27,12 @@ from tests.clients import ApiClient
 
 APP_DIR = Path(__file__).resolve().parents[2] / "app"
 
-# "path/relative/to/backend.py:function_or_line" → reason. Empty: nothing may delete.
-ALLOWED_DELETES: dict[str, str] = {}
+# "path/relative/to/backend.py:function_or_line" → reason.
+ALLOWED_DELETES: dict[str, str] = {
+    "app/modules/deletion/router.py:remove_record": "#178: the route itself",
+    "app/core/deletion.py:remove_row": "#178: a record that was never used, Yönetici only",
+}
+ALLOWED_DELETE_ROUTE = "/records/{kind}/{record_id}"  # #178; the rules are in core/deletion.py
 
 _DELETE_SQL = re.compile(r"\bDELETE\s+FROM\b", re.IGNORECASE)
 _PATH_PARAM = re.compile(r"\{[^}]+\}")
@@ -65,17 +72,18 @@ def test_the_route_walk_sees_every_documented_endpoint():
     assert walked >= documented
 
 
-def test_no_route_accepts_delete():
+def test_only_the_safe_delete_route_accepts_delete():
     offending = [
         f"{sorted(route.methods)} {route.path}"
         for route in all_routes(app.routes)
         if "DELETE" in (getattr(route, "methods", None) or set())
+        and route.path != ALLOWED_DELETE_ROUTE
     ]
 
     assert offending == []
 
 
-@pytest.mark.parametrize("path", api_paths())
+@pytest.mark.parametrize("path", [p for p in api_paths() if "/records/" not in p])
 def test_delete_on_every_path_is_405(client: ApiClient, path: str):
     response = client.delete(_PATH_PARAM.sub("1", path))
 

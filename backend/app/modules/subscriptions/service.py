@@ -704,6 +704,11 @@ class SubscriptionSummary:
     renewal_requested_at: datetime | None = None  # UTC
 
 
+def list_for_user(session: Session, member_user_id: int) -> list[Subscription]:
+    """#178: every subscription of one member, closed ones too, oldest first."""
+    return repository.subscriptions_of(session, member_user_id)
+
+
 def get_active_for_user(session: Session, member_user_id: int) -> list[SubscriptionSummary]:
     """The member's AKTIF subscriptions (the grace period included), earliest `ends_on` first.
 

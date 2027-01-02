@@ -128,3 +128,13 @@ def open_entries(session: Session, before: datetime | None = None) -> list[Acces
     if before is not None:
         statement = statement.where(AccessLog.created_at < before)
     return list(session.scalars(statement))
+
+
+def logs_of(session: Session, member_user_id: int) -> list[AccessLog]:
+    statement = select(AccessLog).where(AccessLog.member_user_id == member_user_id)
+    return list(session.scalars(statement.order_by(AccessLog.log_id.desc())))
+
+
+def pass_ids_of(session: Session, member_user_id: int) -> list[int]:
+    statement = select(AccessPass.pass_id).where(AccessPass.member_user_id == member_user_id)
+    return list(session.scalars(statement))

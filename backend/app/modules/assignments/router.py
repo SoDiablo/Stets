@@ -55,11 +55,17 @@ def list_persons(
     team_unit: str | None = Query(None, max_length=120),
     is_active: bool | None = Query(None),
     page: PageParams = Depends(page_params),
-    _user: User = Depends(read_persons),
+    user: User = Depends(read_persons),
     session: Session = Depends(get_db),
 ):
     return service.list_persons(
-        session, page, q=q, person_type=person_type, team_unit=team_unit, is_active=is_active
+        session,
+        page,
+        viewer=user,
+        q=q,
+        person_type=person_type,
+        team_unit=team_unit,
+        is_active=is_active,
     )
 
 
@@ -91,7 +97,7 @@ def update_person(
     user: User = Depends(edit_persons),
     session: Session = Depends(get_db),
 ):
-    return service.update_person(session, user, person_id, body)
+    return service.person_view(session, user, service.update_person(session, user, person_id, body))
 
 
 @router.patch(
@@ -106,7 +112,8 @@ def set_person_status(
     user: User = Depends(write_persons),
     session: Session = Depends(get_db),
 ):
-    return service.set_person_status(session, user, person_id, body.is_active)
+    person = service.set_person_status(session, user, person_id, body.is_active)
+    return service.person_view(session, user, person)
 
 
 @router.get(
@@ -119,10 +126,10 @@ def set_person_status(
 )
 def get_person_assignments(
     person_id: int,
-    _user: User = Depends(read_assignments),
+    user: User = Depends(read_assignments),
     session: Session = Depends(get_db),
 ):
-    return service.get_person_assignments(session, person_id)
+    return service.get_person_assignments(session, person_id, user)
 
 
 @router.get(
@@ -139,12 +146,13 @@ def list_assignments(
     date_from: date | None = Query(None),
     date_to: date | None = Query(None),
     page: PageParams = Depends(page_params),
-    _user: User = Depends(read_assignments),
+    user: User = Depends(read_assignments),
     session: Session = Depends(get_db),
 ):
     return service.list_assignments(
         session,
         page,
+        viewer=user,
         status=status_filter,
         person_id=person_id,
         equipment_id=equipment_id,
@@ -162,10 +170,10 @@ def list_assignments(
 )
 def get_assignment(
     assignment_id: int,
-    _user: User = Depends(read_assignments),
+    user: User = Depends(read_assignments),
     session: Session = Depends(get_db),
 ):
-    return service.get_assignment(session, assignment_id)
+    return service.get_assignment(session, assignment_id, user)
 
 
 @router.post(
@@ -215,6 +223,6 @@ def create_return(
     session: Session = Depends(get_db),
 ):
     assignment, item, fault_id = service.create_return(session, user, assignment_id, body)
-    assignment_view = service.get_assignment(session, assignment.assignment_id)
+    assignment_view = service.get_assignment(session, assignment.assignment_id, user)
     assignment_view.pop("returns", None)
     return {"assignment": assignment_view, "return": item, "fault_id": fault_id}

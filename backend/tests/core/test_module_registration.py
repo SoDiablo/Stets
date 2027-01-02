@@ -22,6 +22,8 @@ EXPECTED_ROUTER_MODULES = {
     "app.modules.notifications.router",
     "app.modules.access.router",
     "app.modules.member_panel.router",
+    "app.modules.privacy.router",
+    "app.modules.deletion.router",
     "app.modules.assignments.router",
     "app.modules.facilities.facilities.router",
     "app.modules.facilities.maintenance.router",

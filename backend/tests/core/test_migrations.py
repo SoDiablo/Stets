@@ -318,7 +318,7 @@ def test_0007_downgrade_refuses_while_a_kvkk_confirmation_would_be_lost(migrated
                 )
             )
         with (
-            pytest.raises(RuntimeError, match="KVKK settings, requests or confirmations"),
+            pytest.raises(RuntimeError, match="KVKK settings, requests, confirmations"),
             migrated_engine.begin() as connection,
         ):
             command.downgrade(alembic_config(connection), "0006")

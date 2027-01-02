@@ -88,6 +88,10 @@ def build_app() -> FastAPI:
     def missing_parent() -> None:
         raise IntegrityError("INSERT", {}, pymysql.err.IntegrityError(1452, "FK fails"))
 
+    @app.get("/null-column")
+    def null_column() -> None:
+        raise IntegrityError("INSERT", {}, pymysql.err.IntegrityError(1048, "cannot be null"))
+
     @app.get("/boom")
     def boom() -> None:
         raise RuntimeError("secret internal detail")
@@ -217,21 +221,31 @@ def test_duplicate_key_from_database_becomes_conflict():
     assert response.json()["error"] == {"code": "CONFLICT", "message": "Bu kayıt zaten mevcut."}
 
 
-def test_other_integrity_errors_are_internal_errors():
+def test_a_parent_deleted_in_the_meantime_becomes_conflict():
+    """#178: a record can be deleted while another request starts to use it."""
     response = client.get("/missing-parent")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["message"].startswith("İlgili kayıt artık yok.")
+
+
+def test_other_integrity_errors_are_internal_errors():
+    response = client.get("/null-column")
 
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "INTERNAL_ERROR"
 
 
-def test_unexpected_error_hides_internal_details():
+def test_unexpected_error_hides_internal_details(caplog):
     response = client.get("/boom")
 
     assert response.status_code == 500
-    assert response.json() == {
-        "error": {"code": "INTERNAL_ERROR", "message": "Beklenmeyen bir hata oluştu."}
-    }
+    error = response.json()["error"]
+    request_id = error["details"]["request_id"]
+    assert error["code"] == "INTERNAL_ERROR"
+    assert error["message"] == f"Beklenmeyen bir hata oluştu. Hata numarası: {request_id}"
     assert "secret" not in response.text
+    assert request_id in caplog.text  # the same number is in the log (#178)
 
 
 def test_unknown_route_uses_the_envelope():

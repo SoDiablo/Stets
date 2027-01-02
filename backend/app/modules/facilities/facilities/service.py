@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import audit
+from app.core import audit, deletion
 from app.core.audit import AuditAction
 from app.core.errors import BusinessRuleError, ConflictError, NotFoundError, ValidationFailedError
 from app.core.models import User
@@ -49,6 +49,11 @@ from app.modules.facilities.facilities.schemas import (
 )
 
 ENTITY = "facility"
+
+deletion.register(
+    deletion.Kind.FACILITY,
+    deletion.Rule(Facility, ENTITY, creation=frozenset({AuditAction.FACILITY_CREATED})),
+)
 
 FACILITY_NOT_FOUND = "Saha bulunamadı."
 NAME_TAKEN = "Bu adla kayıtlı bir saha zaten var."

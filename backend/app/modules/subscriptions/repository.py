@@ -156,6 +156,11 @@ def add_movement(session: Session, movement: CreditMovement) -> CreditMovement:
     return movement
 
 
+def subscriptions_of(session: Session, member_user_id: int) -> list[Subscription]:
+    statement = select(Subscription).where(Subscription.member_user_id == member_user_id)
+    return list(session.scalars(statement.order_by(Subscription.subscription_id)))
+
+
 def active_subscriptions(
     session: Session, member_user_id: int, *, locking: bool = False
 ) -> list[Subscription]:

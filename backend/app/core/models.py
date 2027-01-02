@@ -13,6 +13,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import MYSQL_TABLE_OPTIONS, Base, IdType, enum_type, restrict_fk
+from app.core.privacy import NOTICE_VERSION
 
 
 class RoleName(enum.StrEnum):
@@ -81,6 +82,11 @@ class User(Base):
 
     # ORM-only (no schema change): the role is loaded together with the user.
     role: Mapped[Role] = relationship(lazy="joined", innerjoin=True)
+
+    @property
+    def privacy_notice_required(self) -> bool:
+        """A member must read and confirm the current Aydınlatma Metni (#178)."""
+        return self.role.role_name == RoleName.UYE and self.privacy_notice_version != NOTICE_VERSION
 
 
 class Alert(Base):

@@ -18,7 +18,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from app.core import audit
+from app.core import audit, deletion
 from app.core.audit import AuditAction
 from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.core.models import RoleName, User
@@ -71,6 +71,18 @@ STAFF_QR_OTHER_RESERVATION = "Erişim QR'ının randevusu bu alan için geçerli
 MEMBER_NOT_FOUND = "Üye bulunamadı."
 NOT_INSIDE = "Üye şu an içeride görünmüyor."
 RESERVATION_NOT_FOUND = "Üyenin bu randevusu bulunamadı veya artık geçerli değil."
+
+
+deletion.register(
+    deletion.Kind.GATE,
+    deletion.Rule(
+        AccessPoint,
+        POINT_ENTITY,
+        name="direction",
+        creation=frozenset({AuditAction.ACCESS_POINT_CREATED}),
+        hidden=frozenset({"code"}),
+    ),
+)
 
 
 # --- The shared entry/exit functions ------------------------------------------------------------
@@ -157,6 +169,15 @@ def _log(
 
 
 # --- Exits without a scan (P3-H4) ---------------------------------------------------------------
+
+
+def list_for_user(session: Session, member_user_id: int) -> list[AccessLog]:
+    """#178: every entry and exit attempt of one member, newest first."""
+    return repository.logs_of(session, member_user_id)
+
+
+def pass_ids_of(session: Session, member_user_id: int) -> list[int]:
+    return repository.pass_ids_of(session, member_user_id)
 
 
 def list_inside(session: Session) -> list[InsideOut]:

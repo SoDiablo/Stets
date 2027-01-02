@@ -4,14 +4,20 @@ Creates the single FastAPI application. Module routers and scheduled jobs are re
 (M1-KUS-07); modules never edit this file.
 """
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 # Loads every table model. Without it a row whose foreign key points to a table of a module that
 # nothing else imports cannot be saved (bug #42: assignments -> equipment).
@@ -19,6 +25,7 @@ from app import models  # noqa: F401
 from app.core import scheduler
 from app.core.audit import ClientIpMiddleware
 from app.core.config import get_settings
+from app.core.database import get_db
 from app.core.errors import register_exception_handlers
 from app.core.logging_config import configure_logging
 from app.core.security import SessionRefreshMiddleware
@@ -29,6 +36,7 @@ from app.modules.assignments.router import router as assignments_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.dashboard.router import router as dashboard_router
+from app.modules.deletion.router import router as deletion_router
 from app.modules.facilities import jobs as facility_jobs
 from app.modules.facilities.facilities.router import router as facilities_router
 from app.modules.facilities.faults import service as faults_service
@@ -37,6 +45,7 @@ from app.modules.facilities.maintenance.router import router as maintenance_rout
 from app.modules.inventory.router import router as inventory_router
 from app.modules.member_panel.router import router as member_panel_router
 from app.modules.notifications.router import router as notifications_router
+from app.modules.privacy.router import router as privacy_router
 from app.modules.reports.router import router as reports_router
 from app.modules.reservations import fixed_slots, room_faults
 from app.modules.reservations import service as reservations_service
@@ -52,6 +61,7 @@ from app.modules.subscriptions.router import router as subscriptions_router
 from app.modules.users.router import router as users_router
 
 API_PREFIX = "/api/v1"
+APP_VERSION = "0.1.0"
 
 # Every module router, mounted under /api/v1 (M1-KUS-07). Members add endpoints in their own
 # router.py; this list never changes for that. A test checks that no module router is missing.
@@ -75,6 +85,8 @@ MODULE_ROUTERS = (
     subscription_renewals_router,  # Lina - P3-L3
     subscription_plans_router,  # Kusai - #175
     subscription_management_router,  # Kusai - #175
+    privacy_router,  # Kusai - #178
+    deletion_router,  # Kusai - #178
 )
 
 # Every module with scheduled jobs (architecture §4.7). Their register_jobs() adds the jobs.
@@ -108,6 +120,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if running is not None:
             running.shutdown(wait=False)
 
+
+logger = logging.getLogger(__name__)
 
 # The browser asks for these again every time, so a new deploy is seen at once (P3-K6). The files
 # under /assets have a hash in their name and need no rule.
@@ -156,6 +170,13 @@ def mount_frontend(app: FastAPI, dist_path: Path) -> None:
         return FileResponse(index_file, headers=NO_CACHE)
 
 
+class Health(BaseModel):
+    status: Literal["ok", "degraded"]
+    version: str
+    database: bool
+    scheduler: bool
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging()
@@ -163,7 +184,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="STETS API",
         description="Spor Tesisi ve Ekipman Takip Sistemi — REST API",
-        version="0.1.0",
+        version=APP_VERSION,
         docs_url="/api/docs",
         redoc_url=None,
         openapi_url="/api/openapi.json",
@@ -177,18 +198,35 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Content-Type"],
     )
 
+    @app.get("/api/health", include_in_schema=False)
     @app.get(
         f"{API_PREFIX}/health",
         tags=["Sistem"],
         summary="Sistem durumu",
-        description="API sürecinin çalıştığını doğrular. Oturum gerektirmez.",
+        description=(
+            "Sürüm, veritabanı ve zamanlayıcı durumu. Oturum gerektirmez, gizli bilgi içermez. "
+            "API süreci çalıştıkça 200 döner; bir parça çalışmıyorsa `status` `degraded` olur."
+        ),
     )
-    def health() -> dict[str, str]:
-        return {"status": "ok"}
+    def health(session: Session = Depends(get_db)) -> Health:
+        try:
+            session.execute(text("SELECT 1"))
+            database = True
+        except SQLAlchemyError:
+            logger.exception("Health check: the database cannot be reached")
+            database = False
+        running = getattr(app.state, "scheduler", None)
+        scheduler_on = running is not None and running.running
+        return Health(
+            status="ok" if database and scheduler_on else "degraded",
+            version=APP_VERSION,
+            database=database,
+            scheduler=scheduler_on,
+        )
 
     for router in MODULE_ROUTERS:
         app.include_router(router, prefix=API_PREFIX)

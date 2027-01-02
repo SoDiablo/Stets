@@ -67,7 +67,7 @@ def test_health_still_answers_json(spa_client: TestClient):
     response = spa_client.get("/api/v1/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json()["version"] == "0.1.0"
 
 
 def test_unknown_api_path_answers_json_404(spa_client: TestClient):
