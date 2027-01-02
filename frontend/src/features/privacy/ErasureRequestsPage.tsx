@@ -63,8 +63,10 @@ export function ErasureRequestsPage() {
       render: (row) =>
         row.decided_at ? (
           <CellText
-            main={row.decision_reason ?? '—'}
-            sub={`${row.decided_by_name ?? ''}, ${formatDateTime(row.decided_at)}`}
+            main={row.decision_reason ?? row.decided_by_name}
+            sub={[row.decision_reason && row.decided_by_name, formatDateTime(row.decided_at)]
+              .filter(Boolean)
+              .join(', ')}
           />
         ) : (
           '—'

@@ -136,7 +136,9 @@ export function NoticeText() {
         </li>
       </ul>
       <p>
-        Veriler üçüncü kişilerle paylaşılmaz. Yalnızca kanunen zorunlu olduğunda yetkili kurumlara
+        Uygulama bir bulut sunucusunda barındırılır; barındırma sağlayıcısı veri işleyen sıfatıyla
+        hareket eder ve sunucuları yurt dışında bulunabilir (KVKK m. 9). Bunun dışında veriler
+        üçüncü kişilerle paylaşılmaz; yalnızca kanunen zorunlu olduğunda yetkili kurumlara
         verilebilir.
       </p>
 

@@ -62,6 +62,7 @@ describe('KVKK (#178)', () => {
       screen.getByText('Örnek metindir; tesis tarafından gözden geçirilmelidir.'),
     ).toBeInTheDocument()
     expect(await screen.findByText('Örnek Spor Tesisi')).toBeInTheDocument()
+    expect(screen.getByText(/bulut sunucusunda barındırılır/)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('link', { name: 'Gizlilik Politikası' }))
     expect(await screen.findByRole('heading', { name: 'Gizlilik Politikası' })).toBeInTheDocument()
@@ -123,6 +124,23 @@ describe('KVKK (#178)', () => {
 
     await screen.findByText('Talep reddedildi; üyeye bildirildi.')
     expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ reason: 'Açık borç' })
+  })
+
+  it('a decision without a note shows who decided, no empty line', async () => {
+    const decided = { ...REQUEST, status: 'ONAYLANDI', decided_by_name: 'Ayşe Yılmaz' }
+    open('/kvkk-talepleri', {
+      'GET /api/v1/auth/me': session('YONETICI'),
+      'GET /api/v1/privacy/erasure-requests': {
+        items: [{ ...decided, decided_at: '2027-01-02T10:00:00Z' }],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      },
+    })
+    const row = within(await screen.findByRole('row', { name: /Elif Şahin/ }))
+    expect(row.getByText('Ayşe Yılmaz')).toBeInTheDocument()
+    expect(row.getByText('02.01.2027 13:00')).toBeInTheDocument()
+    expect(row.queryByText('—')).toBeNull()
   })
 
   it('an open zimmet blocks the approval', async () => {
