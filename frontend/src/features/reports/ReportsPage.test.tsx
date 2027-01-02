@@ -156,6 +156,16 @@ function openReports(role: Role, routes: Parameters<typeof mockApi>[0] = {}): Mo
     'GET /api/v1/facilities': page([FACILITY, CHANGING_ROOM]),
     'GET /api/v1/reports/reservations': page([RESERVATION]),
     'GET /api/v1/reports/subscriptions': page([PACKAGE]),
+    'GET /api/v1/reports/collections': page([
+      {
+        month: '2027-01-01',
+        cash: '60.00',
+        card: '200.00',
+        transfer: '50.00',
+        collected: '310.00',
+        outstanding: '740.00',
+      },
+    ]),
     'GET /api/v1/reports/:type/export': ({ params, query }) =>
       pdfFile(`${params.type}-2026-12-15.${query.get('format')}`),
     ...routes,
@@ -196,6 +206,7 @@ describe('Raporlar (9.7) — tabs and roles (UI-4)', () => {
       'Bakım',
       'Randevular',
       'Abonelikler',
+      'Tahsilat',
     ])
     expect(screen.queryByText(/sonraki sürümde/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'PDF indir' })).toBeInTheDocument()
@@ -210,10 +221,10 @@ describe('Raporlar (9.7) — tabs and roles (UI-4)', () => {
     expect(tabNames()).toEqual(['Stok Durumu', 'Stok Hareketleri', 'Zimmetler'])
   })
 
-  it('Teknik Personel sees Bakım, Randevular and Abonelikler and never loads stock data', async () => {
+  it('Teknik Personel sees the desk tabs and never loads stock data', async () => {
     const api = openReports('TEKNIK_PERSONEL')
     await screen.findByRole('table', { name: 'Bakım raporu' }, PAGE_LOAD)
-    expect(tabNames()).toEqual(['Bakım', 'Randevular', 'Abonelikler'])
+    expect(tabNames()).toEqual(['Bakım', 'Randevular', 'Abonelikler', 'Tahsilat'])
     expect(api.calls.some((call) => call.path.endsWith('/equipment'))).toBe(false)
     expect(api.calls.some((call) => call.path.endsWith('/assignments'))).toBe(false)
   })
@@ -555,5 +566,19 @@ describe('Raporlar — PDF / Excel (FR-41)', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Kategori' }), 'Krampon')
     expect(screen.getByRole('button', { name: 'PDF indir' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Excel indir' })).toBeDisabled()
+  })
+})
+
+describe('Raporlar — Tahsilat (#182)', () => {
+  it('shows one row per month with the methods, the total and the debt', async () => {
+    const api = openReports('TEKNIK_PERSONEL')
+    await openTab('Tahsilat')
+    const table = await screen.findByRole('table', { name: 'Aylık tahsilat raporu' })
+    const row = within(table).getAllByRole('row')[1]
+    expect(row).toHaveTextContent('Ocak 2027')
+    for (const text of ['60,00 TL', '200,00 TL', '50,00 TL', '310,00 TL', '740,00 TL']) {
+      expect(row).toHaveTextContent(text)
+    }
+    expectReadOnly(api)
   })
 })

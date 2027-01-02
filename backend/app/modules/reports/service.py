@@ -24,7 +24,11 @@ from app.modules.assignments import service as assignments
 from app.modules.facilities.facilities import service as facilities
 from app.modules.facilities.maintenance import service as maintenance
 from app.modules.inventory import service as inventory
-from app.modules.reports.schemas import ReservationReportItem, SubscriptionReportItem
+from app.modules.reports.schemas import (
+    CollectionReportItem,
+    ReservationReportItem,
+    SubscriptionReportItem,
+)
 from app.modules.reservations import service as reservations
 from app.modules.subscriptions import service as subscriptions
 
@@ -37,6 +41,7 @@ SubscriptionType = subscriptions.SubscriptionType
 SubscriptionState = subscriptions.SubscriptionState
 PaymentStatus = subscriptions.PaymentStatus
 PaymentFilter = subscriptions.PaymentFilter
+PaymentMethod = subscriptions.PaymentMethod
 
 # A file never grows beyond this; the header then says that only the first rows are shown.
 EXPORT_LIMIT = 5000
@@ -597,4 +602,62 @@ def payment_report(session: Session, filters: subscriptions.PaymentFilters) -> R
         ],
         filters=shown,
         total=total,
+    )
+
+
+# --- Tahsilat (#182) ---------------------------------------------------------------------------
+
+MONTHS = (
+    *("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran"),
+    *("Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"),
+)
+
+
+def _collection_items(session: Session) -> list[CollectionReportItem]:
+    return [
+        CollectionReportItem(
+            month=row.month,
+            cash=row.methods[PaymentMethod.NAKIT],
+            card=row.methods[PaymentMethod.KART],
+            transfer=row.methods[PaymentMethod.HAVALE],
+            collected=row.collected,
+            outstanding=row.outstanding,
+        )
+        for row in subscriptions.monthly_collections(session)
+    ]
+
+
+def list_collections(session: Session, params: PageParams) -> Page[CollectionReportItem]:
+    return _page(_collection_items(session), params)
+
+
+def collection_report(session: Session) -> Report:
+    """One row per month, newest first, with the total of all months at the end."""
+    items = _collection_items(session)
+    rows: list[list[Any]] = [
+        [
+            f"{MONTHS[item.month.month - 1]} {item.month.year}",
+            item.cash,
+            item.card,
+            item.transfer,
+            item.collected,
+            item.outstanding,
+        ]
+        for item in items
+    ]
+    if rows:
+        rows.append(["Toplam", *(sum(column) for column in list(zip(*rows, strict=True))[1:])])
+    return Report(
+        key="tahsilat",
+        title="Aylık Tahsilat Raporu",
+        columns=[
+            Column("Ay", width=1.2),
+            Column("Nakit", "money"),
+            Column("Kart", "money"),
+            Column("Havale", "money"),
+            Column("Toplam tahsilat", "money", 1.2),
+            Column("Kalan alacak", "money", 1.2),
+        ],
+        rows=rows,
+        total=len(items),
     )

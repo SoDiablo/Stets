@@ -27,7 +27,8 @@ export const PAGE_SIZE = 20
 /** Filter option lists (products, persons, facilities): one page of at most 100. */
 const OPTION_PAGE = { page: 1, page_size: 100 }
 
-export type ReportTab = 'stok' | 'hareketler' | 'zimmetler' | 'bakim' | 'randevular' | 'abonelikler'
+export type ReportTab =
+  'stok' | 'hareketler' | 'zimmetler' | 'bakim' | 'randevular' | 'abonelikler' | 'tahsilat'
 
 /**
  * Which role sees which tab. Follows permissions.ts and the backend readers: stock and
@@ -41,6 +42,7 @@ export const REPORT_TABS: readonly { key: ReportTab; label: string; roles: reado
     { key: 'bakim', label: 'Bakım', roles: ['YONETICI', 'TEKNIK_PERSONEL'] },
     { key: 'randevular', label: 'Randevular', roles: ['YONETICI', 'TEKNIK_PERSONEL'] },
     { key: 'abonelikler', label: 'Abonelikler', roles: ['YONETICI', 'TEKNIK_PERSONEL'] },
+    { key: 'tahsilat', label: 'Tahsilat', roles: ['YONETICI', 'TEKNIK_PERSONEL'] },
   ]
 
 export interface StockFilters {
@@ -114,6 +116,18 @@ export interface SubscriptionReportRow {
   payment_status: PaymentStatus
 }
 
+/** One month of Tahsilat (#182). */
+export interface CollectionReportRow {
+  /** Its first day, "2027-01-01". */
+  month: string
+  cash: string
+  card: string
+  transfer: string
+  collected: string
+  /** Still owed for the open subscriptions that began in this month. */
+  outstanding: string
+}
+
 export const reportKeys = {
   all: ['reports'] as const,
   stock: (filters: StockFilters) => ['reports', 'stock', filters] as const,
@@ -124,6 +138,7 @@ export const reportKeys = {
     ['reports', 'reservations', filters] as const,
   subscriptions: (filters: SubscriptionReportFilters) =>
     ['reports', 'subscriptions', filters] as const,
+  collections: (page: number) => ['reports', 'collections', page] as const,
   categories: ['reports', 'options', 'categories'] as const,
   products: ['reports', 'options', 'products'] as const,
   persons: ['reports', 'options', 'persons'] as const,
@@ -176,6 +191,12 @@ export const reportsApi = {
       { ...filters, page_size: PAGE_SIZE },
       { signal },
     ),
+  collections: (page: number, signal?: AbortSignal) =>
+    api.get<Page<CollectionReportRow>>(
+      '/reports/collections',
+      { page, page_size: PAGE_SIZE },
+      { signal },
+    ),
   categories: (signal?: AbortSignal) => api.get<Category[]>('/categories', undefined, { signal }),
   products: async (signal?: AbortSignal) =>
     (await api.get<Page<Equipment>>('/equipment', { ...OPTION_PAGE, sort: 'name' }, { signal }))
@@ -197,6 +218,7 @@ export const EXPORT_TYPES: Record<ReportTab | 'odemeler', string> = {
   bakim: 'maintenance',
   randevular: 'reservations',
   abonelikler: 'subscriptions',
+  tahsilat: 'collections',
   odemeler: 'payments', // no tab: the Ödemeler page (#175)
 }
 
