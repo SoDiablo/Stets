@@ -42,6 +42,7 @@ class Facility:
     capacity: int
     area_type: str  # P3-Hi1 (#130): required when a facility is created
     qr_enabled: bool = False
+    parent: str | None = None  # a support area: the sport area it serves
 
 
 @dataclass(frozen=True)
@@ -97,9 +98,41 @@ FACILITIES: tuple[Facility, ...] = (
     Facility("Yan Saha", "Futbol Sahası", "Sentetik Çim", "Güney", 14, "HALI_SAHA"),
     Facility("Spor Salonu", "Kapalı Salon", "Parke", "Ana Bina", 30, "BASKETBOL"),
     Facility("Tenis Kortu", "Tenis Kortu", "Sert Zemin", "Doğu", 4, "TENIS", qr_enabled=True),
+    Facility("Voleybol Sahası", "Kapalı Salon", "Parke", "Ana Bina", 14, "VOLEYBOL"),
+    Facility(
+        "Yüzme Havuzu", "Kapalı Havuz", "Seramik", "Batı", 30, "YUZME_HAVUZU", qr_enabled=True
+    ),
+    Facility(
+        "Fitness Salonu", "Kapalı Salon", "Kauçuk", "Ana Bina", 40, "FITNESS", qr_enabled=True
+    ),
+    Facility(
+        "Soyunma Odası 1",
+        "Soyunma Odası",
+        "Seramik",
+        "Kuzey",
+        20,
+        "SOYUNMA_ODASI",
+        parent="Ana Saha",
+    ),
+    Facility(
+        "Soyunma Odası 2",
+        "Soyunma Odası",
+        "Seramik",
+        "Ana Bina",
+        20,
+        "SOYUNMA_ODASI",
+        parent="Spor Salonu",
+    ),
+    Facility(
+        "Havuz Soyunma Odası",
+        "Soyunma Odası",
+        "Seramik",
+        "Batı",
+        25,
+        "SOYUNMA_ODASI",
+        parent="Yüzme Havuzu",
+    ),
 )
-# QR entry is on here (P3-K4); set through the facility form field of P3-Hi1 (#130).
-QR_FACILITY = "Tenis Kortu"
 
 PLANS: tuple[Plan, ...] = (
     # Due in two days: "Bakım Yaklaşıyor" (FR-30).

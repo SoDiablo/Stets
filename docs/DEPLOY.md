@@ -6,7 +6,9 @@ the teacher can test the system online with demo data.
 - One Railway project = **one MySQL database** + **one app service**.
 - The app service serves the API **and** the built React app on the **same URL**, so the session
   cookie stays same-origin (`Secure`, `SameSite=Strict`).
-- The demo is meant to be **switched off after 18.12.2026** (see step 8).
+- The demo is temporary: it runs until **after the presentation on 08.01.2027** and is then switched
+  off (see step 10).
+- To put the current version on a demo that is already online, go straight to step 8.
 
 The Docker image is built from the `Dockerfile` in the repository root: a Node 24 stage builds
 `frontend/dist`, and a Python 3.14 stage runs the API and serves the built app from `/app/static`.
@@ -35,7 +37,12 @@ Keep the name of the MySQL service in mind; the default is `MySQL`. The examples
 3. The service is deployed from the repository's **main** branch by default.
 
 Railway injects a `PORT` variable; the start script listens on it. The scheduler runs inside that
-single process, so the service must keep running **one** worker (the default).
+single process, so the service must keep running **one** worker and **one** replica (the defaults).
+With two, every scheduled job and notification would run twice.
+
+The health check comes from `railway.json` (`/api/v1/health`; `/api/health` answers the same). It needs
+no login and returns the version and the state of the database and the scheduler. It answers 200 as long
+as the API process runs, so look at `status`: `ok`, or `degraded` when a part is not working.
 
 ## 4. Set the variables of the app service
 
@@ -71,6 +78,13 @@ Reference another service's variable with `${{SERVICE_NAME.VARIABLE_NAME}}`.
 | `SMTP_USER`                | (empty)                                            |
 | `SMTP_PASSWORD`            | (empty)                                            |
 | `SMTP_FROM`                | `no-reply@stets.local`                             |
+| `DEMO_BASE_DATE`           | optional, for example `2027-01-08` (see below)     |
+
+**About `DEMO_BASE_DATE`.** The demo dates (bookings, late returns, payments) are relative to the day
+the data is loaded. Set this variable (`YYYY-MM-DD`) to make them relative to another day. It is
+only used when the demo is loaded into an **empty** database. If the database already holds a demo of
+another base day, `app.demo` refuses and **the container does not start**: remove the variable, or
+start with a fresh database (step 9).
 
 **About `DB_USER`.** Railway's MySQL service creates a user named `root` and exposes it as
 `MYSQLUSER`, so `DB_USER=${{MySQL.MYSQLUSER}}` normally becomes `root`. The application has no
@@ -99,8 +113,11 @@ Click **Deploy** (or push a commit to the connected branch). The deploy log show
 [stets] applying database migrations...
 [stets] creating demo users and categories...
 [stets] loading demo data...
-[stets] starting the API on port 8000...
+[stets] starting the API on port <PORT>...
 ```
+
+The migrations (`0001` to `0007`) run automatically at every start, before the demo data. Nothing has
+to be run by hand.
 
 The image waits for the MySQL service to be reachable before the migrations run. If the
 migrations fail because MySQL is not ready yet, redeploy the service.
@@ -122,45 +139,66 @@ The same domain works for both: the app and the API are on the same origin.
 ## 7. Check the demo
 
 1. Open the domain in a browser. The login page of the app appears.
-2. Log in with one of the three demo accounts. The password is the value of `APP_DEMO_PASSWORD`:
+2. Log in with the demo accounts. The password is the value of `APP_DEMO_PASSWORD`:
 
-   | Role            | E-mail                 |
-   | --------------- | ---------------------- |
-   | Yönetici        | `yonetici@stets.local` |
-   | Depo Sorumlusu  | `depo@stets.local`     |
-   | Teknik Personel | `teknik@stets.local`   |
+   | Role            | E-mail                                   |
+   | --------------- | ---------------------------------------- |
+   | Yönetici        | `yonetici@stets.local`                   |
+   | Depo Sorumlusu  | `depo@stets.local`                       |
+   | Teknik Personel | `teknik@stets.local`                     |
+   | Üye             | `uye@stets.local` ... `uye6@stets.local` |
 
-3. The dashboard shows the demo figures:
+3. On the day the demo was loaded, the dashboard of the Yönetici shows:
 
-   | Indicator      | Value          |
-   | -------------- | -------------- |
-   | Toplam Ürün    | 8              |
-   | Düşük Stok     | 2              |
-   | Aktif Zimmet   | 3              |
-   | Gecikmiş İade  | 1              |
-   | Açık Arıza     | 2              |
-   | Yaklaşan Bakım | 2 (1 gecikmiş) |
+   | Indicator                  | Value          |
+   | -------------------------- | -------------- |
+   | Toplam Ürün                | 9              |
+   | Düşük Stok                 | 2              |
+   | Aktif Zimmet               | 5              |
+   | Gecikmiş İade              | 2              |
+   | Açık Arıza                 | 2              |
+   | Yaklaşan Bakım             | 2 (1 gecikmiş) |
+   | Bugünkü Randevular         | 3              |
+   | Ödeme Bekleyen Abonelikler | 4              |
+   | Ertelenen Randevular       | 2              |
+   | Bekleyen Ekipman Talepleri | 1              |
+
+   "Bugünkü Randevular" drops during the evening when the last bookings are over.
 
 4. The API documentation is at `https://<app-domain>/api/docs`.
 
-## 8. Reset the demo data online
+## 8. Update the live demo
 
-The demo data is only created when the database is empty, so the simplest and safest way to get
-a clean demo is to **replace the database**:
+1. Open the app service -> **Deployments**. Railway deploys every merge to **main** by itself. If the
+   latest commit of `main` is not there, start a deployment of the latest commit from the command menu
+   (`Ctrl+K` -> **Deploy Latest Commit**). A plain **Redeploy** builds the old commit again.
+2. What happens to the database:
+   - the new migrations run automatically; existing records stay;
+   - the demo accounts keep their password: a changed `APP_DEMO_PASSWORD` does not change accounts
+     that already exist;
+   - an older demo is **not** replaced. New areas and demo members are added, but the bookings,
+     the closure and the fixed-hour subscription are only made in a database without demo bookings.
+3. Check step 7. For the complete, current demo data, continue with step 9.
 
-1. Open the **MySQL** service -> **Settings** -> the danger area -> **Delete** the service (or
-   remove the service from the project).
-2. Add a new **MySQL** service to the same project.
-3. The variables of the app service still reference `MySQL.MYSQLHOST` and the other variables by
-   name, so they keep working when the service name stays `MySQL`. If the new service has a
-   different name, update the reference variables.
-4. **Redeploy** the app service. The migrations run again, the demo users and the demo data are
-   created from scratch, and the dashboard shows the same figures as in step 7.
+## 9. Load a fresh demo
 
-The start script also survives a plain restart: `python -m app.demo` exits with 0 when the demo
-data is already there and adds nothing, so restarting the app never duplicates data.
+The demo data is only created in full when the database is empty, so **replace the database**.
+**This deletes everything that was entered in the online demo.**
 
-## 9. Switch the demo off after 18.12.2026
+1. For the presentation, do this on 07.01.2027 or 08.01.2027, or set `DEMO_BASE_DATE=2027-01-08`
+   when you load it earlier.
+2. Open the **MySQL** service -> **Settings** -> the danger area -> **Delete** the service.
+3. Add a new **MySQL** service to the same project and wait until it is healthy.
+4. The variables of the app service refer to `MySQL.MYSQLHOST` and the others by name. Keep the
+   service name `MySQL`; if the new service has another name, update the references.
+5. **Redeploy** the app service. The migrations run, the accounts and the demo data are created,
+   and the log shows `10/10 adım yüklendi.`
+6. Check step 7.
+
+A plain restart is safe: when the demo data is already there, `python -m app.demo` exits with 0 and
+never duplicates data.
+
+## 10. Switch the demo off after the presentation (08.01.2027)
 
 1. Open the **app service** -> **Settings** -> **Networking** -> remove the generated domain, or
    delete the app service.
@@ -182,4 +220,5 @@ are inactive in normal local development (`APP_SERVE_FRONTEND` defaults to `fals
 | The login page loads but the login fails                              | The browser is on HTTPS and the cookie is `Secure`, but the domain is missing from `APP_CORS_ORIGINS` | Set `APP_CORS_ORIGINS` to the exact domain and redeploy     |
 | The API answers but the page is blank                                 | `APP_SERVE_FRONTEND` is not `true`                                                                    | Set it to `true` and redeploy                               |
 | The deploy fails with "port already in use"                           | A start command was set in the dashboard                                                              | Remove the custom start command; the image has its own      |
+| `Demo verisi yüklenmedi: ... başka bir temel tarihle ...`             | `DEMO_BASE_DATE` differs from the day of the loaded demo                                              | Remove the variable, or load a fresh demo (step 9)          |
 | The health check fails                                                | The service does not listen on `PORT`                                                                 | The start script uses `${PORT:-8000}`; check the deploy log |

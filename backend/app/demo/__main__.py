@@ -33,6 +33,8 @@ from app.core.models import RoleName, User
 from app.core.time import frozen_time, local_timezone, today_local, utc_now
 from app.demo import data, reservations
 from app.demo.readiness import not_ready
+from app.modules.access import service as access_service
+from app.modules.access.models import AccessDirection
 from app.modules.assignments import jobs as assignments_jobs
 from app.modules.assignments import service as assignments_service
 from app.modules.assignments.models import Assignment, AssignmentReturn, Person
@@ -143,12 +145,20 @@ def _persons(session: Session, _demo_password: str) -> None:
 
 
 def _facilities(session: Session, _demo_password: str) -> None:
-    """data.FACILITIES, defined by the Yönetici (BR-17)."""
+    """data.FACILITIES, defined by the Yönetici (BR-17), and the gate codes of the QR areas."""
     yonetici = _demo_user(session, RoleName.YONETICI)
     existing = set(session.scalars(select(Facility.name)))
     for facility in data.FACILITIES:
-        if facility.name not in existing:
-            facilities_service.create_facility(session, yonetici, FacilityCreate(**vars(facility)))
+        if facility.name in existing:
+            continue
+        values = dict(vars(facility))
+        if parent := values.pop("parent"):
+            found = _by_name(session, Facility, Facility.name, parent)
+            values["parent_facility_id"] = found and found.facility_id
+        created = facilities_service.create_facility(session, yonetici, FacilityCreate(**values))
+        if facility.qr_enabled:
+            for direction in AccessDirection:
+                access_service.create_point(session, yonetici, created.facility_id, direction)
 
 
 def _plans_and_records(session: Session, _demo_password: str) -> None:

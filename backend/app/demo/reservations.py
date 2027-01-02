@@ -25,10 +25,18 @@ from app.modules.inventory import service as inventory_service
 from app.modules.inventory.models import Category, Equipment
 from app.modules.inventory.schemas import EquipmentCreate
 from app.modules.reservations import equipment as equipment_service
+from app.modules.reservations import fixed_slots, postponement
 from app.modules.reservations import service as reservations_service
 from app.modules.reservations.models import Reservation, ReservationEquipmentRequest
 from app.modules.reservations.schemas import EquipmentItem, EquipmentLimitIn, ReservationCreate
 from app.modules.reservations.slots import local_to_utc
+from app.modules.subscriptions.models import PaymentMethod
+from app.modules.subscriptions.payments import service as payments
+from app.modules.subscriptions.payments.schemas import PaymentCreate
+from app.modules.subscriptions.periods import month_end
+from app.modules.subscriptions.plans import service as plans
+from app.modules.subscriptions.renewals import service as renewals
+from app.modules.subscriptions.schemas import FixedSubscriptionCreate
 from app.modules.users import service as users_service
 from app.modules.users.schemas import MemberCreate
 from app.seed import DEMO_USERS
@@ -41,8 +49,10 @@ MEMBERS: tuple[tuple[str, str, str], ...] = (
     # No bookings, only a subscription with a discount or a special price (subscriptions.py).
     ("Derya Koç", "uye4@stets.local", "0532 000 00 24"),
     ("Emre Şahin", "uye5@stets.local", "0532 000 00 25"),
+    # A fixed hour every week, already renewed for the next month (_fixed_hour).
+    ("Kerem Doğan", "uye6@stets.local", "0532 000 00 26"),
 )
-BURAK, SELIN, ONUR, *_ = (email for _, email, _ in MEMBERS)
+BURAK, SELIN, ONUR, _, _, KEREM = (email for _, email, _ in MEMBERS)
 
 RACKET, RACKET_STOCK = "Tenis Raketi", 5
 
@@ -79,7 +89,16 @@ BOOKINGS: tuple[Booking, ...] = (
     Booking(ONUR, "Tenis Kortu", 3, 18, RACKET),
     # One racket is left by now: waits for Depo (BEKLIYOR).
     Booking(SELIN, "Tenis Kortu", 3, 19, RACKET, note="İki kişiyiz, mümkünse 2 raket rica ederiz."),
+    # Inside CLOSURE: postponed, with a make-up hour and the free Ana Saha in the notification.
+    Booking(BURAK, "Yan Saha", 4, 18),
+    Booking(ONUR, "Yan Saha", 4, 20),
 )
+
+# (area, days from today, from hour, to hour, reason)
+CLOSURE = ("Yan Saha", 4, 17, 22, "Aydınlatma direklerinin bakımı yapılacak.")
+
+FIXED_AREA, FIXED_HOUR, FIXED_PLAN = "Voleybol Sahası", 19, "Sabit Saat (haftalık)"
+FIXED_STARTS, FIXED_RENEWED = -28, -2  # days from today: 3 or 4 days before the end
 
 
 def _user(session: Session, email: str) -> User | None:
@@ -99,13 +118,13 @@ def loaded_base_date(session: Session) -> date | None:
     first = session.scalar(
         select(func.min(Reservation.starts_at))
         .join(User, User.user_id == Reservation.member_user_id)
-        .where(User.email.in_(email for _, email, _ in MEMBERS))
+        .where(User.email.in_({booking.member for booking in BOOKINGS}))
     )
     return first and to_local(first).date() - timedelta(days=min(b.day for b in BOOKINGS))
 
 
 def load(session: Session, demo_password: str) -> None:
-    with frozen_time(local_to_utc(today_local() - timedelta(days=7), time(9))):
+    with frozen_time(local_to_utc(today_local() - timedelta(days=30), time(9))):
         _members_and_equipment(session, demo_password)
     subscriptions_part.load(session)
     subscriptions_part.warnings(session)
@@ -115,6 +134,8 @@ def load(session: Session, demo_password: str) -> None:
         return
     for booking in BOOKINGS:
         _book(session, booking)
+    _fixed_hour(session)
+    _close(session)
     access_jobs.finish_reservations(session)
     assignments_jobs.mark_overdue(session)
 
@@ -130,7 +151,7 @@ def _members_and_equipment(session: Session, demo_password: str) -> None:
                 MemberCreate(full_name=full_name, email=email, phone=phone, password=demo_password),
             )
             # Derya and Emre have not read the Aydınlatma Metni, to show the first login (#178).
-            if email in (BURAK, SELIN, ONUR):
+            if email in (BURAK, SELIN, ONUR, KEREM):
                 users_service.confirm_privacy_notice(session, _user(session, email), NOTICE_VERSION)
     if not session.scalars(select(Equipment).where(Equipment.name == RACKET)).first():
         category_id = session.scalars(
@@ -159,11 +180,56 @@ def _members_and_equipment(session: Session, demo_password: str) -> None:
             )
 
 
+def _area_id(session: Session, name: str) -> int:
+    return session.scalars(select(Facility.facility_id).where(Facility.name == name)).one()
+
+
+def _fixed_hour(session: Session) -> None:
+    """Kerem's Sabit Saat: paid, its weeks booked at once, then renewed (not paid yet)."""
+    teknik = _staff(session, RoleName.TEKNIK_PERSONEL)
+    today = today_local()
+    starts_on = today + timedelta(days=FIXED_STARTS)
+    plan = next(plan for plan in plans.list_plans(session) if plan.name == FIXED_PLAN)
+    with frozen_time(local_to_utc(starts_on, time(9))):
+        subscription_id, _ = fixed_slots.create_fixed_subscription(
+            session,
+            teknik,
+            FixedSubscriptionCreate(
+                member_user_id=_user(session, KEREM).user_id,
+                facility_id=_area_id(session, FIXED_AREA),
+                starts_on=starts_on,
+                ends_on=month_end(starts_on),
+                fixed_weekday=starts_on.weekday(),
+                fixed_start_time=time(FIXED_HOUR),
+                plan_id=plan.plan_id,
+            ),
+        )
+        payments.record_payment(
+            session,
+            teknik,
+            subscription_id,
+            PaymentCreate(amount=plan.price, method=PaymentMethod.HAVALE),
+        )
+    with frozen_time(local_to_utc(today + timedelta(days=FIXED_RENEWED), time(12))):
+        renewals.request_renewal(session, _user(session, KEREM), subscription_id)
+
+
+def _close(session: Session) -> None:
+    area, day, from_hour, to_hour, reason = CLOSURE
+    on = today_local() + timedelta(days=day)
+    postponement.close_area(
+        session,
+        _staff(session, RoleName.TEKNIK_PERSONEL),
+        _area_id(session, area),
+        local_to_utc(on, time(from_hour)).replace(tzinfo=UTC),
+        local_to_utc(on, time(to_hour)).replace(tzinfo=UTC),
+        reason,
+    )
+
+
 def _book(session: Session, booking: Booking) -> None:
     member = _user(session, booking.member)
-    area_id = session.scalars(
-        select(Facility.facility_id).where(Facility.name == booking.area)
-    ).one()
+    area_id = _area_id(session, booking.area)
     starts_at = local_to_utc(today_local() + timedelta(days=booking.day), time(booking.hour))
     items = []
     if booking.item:

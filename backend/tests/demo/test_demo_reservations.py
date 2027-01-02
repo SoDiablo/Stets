@@ -3,6 +3,7 @@
 from collections import Counter
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from types import SimpleNamespace
 
 import pytest
@@ -27,7 +28,13 @@ from app.modules.reservations.models import (
     ReservationStatus,
 )
 from app.modules.subscriptions import service as subscriptions
-from app.modules.subscriptions.models import Subscription, SubscriptionPayment
+from app.modules.subscriptions.models import (
+    CreditMovement,
+    CreditMovementType,
+    Subscription,
+    SubscriptionPayment,
+    SubscriptionType,
+)
 
 PASSWORD = "Demo-Parola-2026"
 
@@ -42,7 +49,8 @@ def test_every_state_is_in_the_data(db_session: Session, utc_hour: int, utc_minu
 
 
 def check_states(db_session: Session) -> None:
-    states = Counter(db_session.scalars(select(Reservation.status)))
+    states = Counter(db_session.scalars(booked(Reservation.status)))
+    assert states[ReservationStatus.ERTELENDI] == 2  # the closure of Yan Saha
     assert states[ReservationStatus.GELMEDI] == 1
     assert states[ReservationStatus.TAMAMLANDI] >= 3
     assert states[ReservationStatus.AKTIF] >= 4
@@ -55,6 +63,62 @@ def check_states(db_session: Session) -> None:
         (AccessDirection.CIKIS, AccessResult.KABUL): 2,
     }
     assert len(equipment.list_limits(db_session)) == len(part.LIMITS)
+    check_closure(db_session)
+    check_fixed_hour(db_session)
+
+
+def booked(column):
+    """`column` of the reservations in part.BOOKINGS: all but Kerem's fixed hour."""
+    return (
+        select(column)
+        .join(User, User.user_id == Reservation.member_user_id)
+        .where(User.email != part.KEREM)
+    )
+
+
+def check_closure(session: Session) -> None:
+    """A make-up hour and one notification, with the free Ana Saha, for both members."""
+    makeup = select(User.email, CreditMovement.hours).join(
+        User, User.user_id == CreditMovement.member_user_id
+    )
+    makeup = makeup.where(CreditMovement.movement_type == CreditMovementType.TELAFI)
+    assert set(session.execute(makeup).tuples()) == {(part.BURAK, 1), (part.ONUR, 1)}
+    texts = session.scalars(
+        select(Notification.message).where(Notification.title == "Randevunuz ertelendi")
+    ).all()
+    assert len(texts) == 2 and all("Ana Saha" in text for text in texts)
+
+
+def check_fixed_hour(session: Session) -> None:
+    """Every week of the paid period and of the renewed one is booked for Kerem."""
+    items = session.scalars(
+        select(Subscription)
+        .join(User, User.user_id == Subscription.member_user_id)
+        .where(User.email == part.KEREM)
+        .order_by(Subscription.starts_on)
+    ).all()
+    assert [item.subscription_type for item in items] == [SubscriptionType.SABIT_SAAT] * 2
+    old, new = items
+    assert new.renews_subscription_id == old.subscription_id
+    assert (new.starts_on - old.ends_on).days == 1
+    days = [
+        to_local(at).date()
+        for at in session.scalars(
+            select(Reservation.starts_at)
+            .where(Reservation.member_user_id == old.member_user_id)
+            .order_by(Reservation.starts_at)
+        )
+    ]
+    assert days[0] == old.starts_on and days[-1] > new.ends_on - timedelta(days=7)
+    assert {(b - a).days for a, b in pairwise(days)} == {7}
+
+
+# The length of the month before the base day moves the end of Kerem's first period.
+@pytest.mark.parametrize("base", ["2027-01-08", "2027-02-28", "2027-03-01", "2027-03-28"])
+def test_the_fixed_hour_is_renewed_on_any_day(db_session: Session, base: str):
+    with frozen_time(datetime.fromisoformat(f"{base}T09:00:00+00:00")):
+        demo.run(db_session, PASSWORD)
+        check_states(db_session)
 
 
 def test_only_onur_is_overdue_and_the_others_have_nothing_open(db_session: Session):
@@ -76,20 +140,22 @@ def test_every_payment_state_is_in_the_data(db_session: Session):
     demo.run(db_session, PASSWORD)
 
     page = subscriptions.payment_overview(db_session, PageParams(), subscriptions.PaymentFilters())
-    rows = {
-        row.member_email: (row.payment_state.value, row.price, row.paid_total) for row in page.items
-    }
-    assert rows == {
-        "uye@stets.local": ("ODENDI", 1000, 1000),
-        "uye2@stets.local": ("KISMI", 600, 300),
-        "uye3@stets.local": ("GECIKTI", 1000, 0),
-        "uye4@stets.local": ("ODENDI", 900, 900),
-        "uye5@stets.local": ("ODEME_BEKLENIYOR", 450, 0),
-    }
+    rows = sorted(
+        (row.member_email, row.payment_state.value, row.price, row.paid_total) for row in page.items
+    )
+    assert rows == [
+        ("uye2@stets.local", "KISMI", 600, 300),
+        ("uye3@stets.local", "GECIKTI", 1000, 0),
+        ("uye4@stets.local", "ODENDI", 900, 900),
+        ("uye5@stets.local", "ODEME_BEKLENIYOR", 450, 0),
+        ("uye6@stets.local", "ODEME_BEKLENIYOR", 800, 0),  # the renewed period
+        ("uye6@stets.local", "ODENDI", 800, 800),
+        ("uye@stets.local", "ODENDI", 1000, 1000),
+    ]
     selin = next(row for row in page.items if row.member_email == part.SELIN)
     detail = subscriptions.get_subscription(db_session, selin.subscription_id)
-    booked = sum(1 for booking in part.BOOKINGS if booking.member == part.SELIN)
-    assert (detail.remaining_hours, len(detail.notes)) == (8 - booked, 1)
+    hours = sum(1 for booking in part.BOOKINGS if booking.member == part.SELIN)
+    assert (detail.remaining_hours, len(detail.notes)) == (8 - hours, 1)
     titles = Counter(db_session.scalars(select(Notification.title)))
     assert titles["Aboneliğinizin ödemesi gecikti"] == 1
 
@@ -131,11 +197,11 @@ def test_every_date_follows_the_base_date(command, db_session, capsys, days: int
 
     check_states(db_session)
     assert part.loaded_base_date(db_session) == base
-    booked = {
+    days = {
         to_local(starts_at).date()
-        for starts_at in db_session.scalars(select(Reservation.starts_at))
+        for starts_at in db_session.scalars(booked(Reservation.starts_at))
     }
-    assert booked == {base + timedelta(days=b.day) for b in part.BOOKINGS}
+    assert days == {base + timedelta(days=b.day) for b in part.BOOKINGS}
     late = select(Assignment.due_date).join(User, User.person_id == Assignment.person_id)
     assert set(db_session.scalars(late.where(Assignment.status == AssignmentStatus.GECIKMIS))) == {
         base - timedelta(days=1)
@@ -147,14 +213,15 @@ def test_every_date_follows_the_base_date(command, db_session, capsys, days: int
 
     total = select(func.count()).select_from(StockMovement)
     movements = db_session.scalar(total)
+    bookings = db_session.scalar(select(func.count()).select_from(Reservation))
     assert command("--base-date", base.isoformat()) == 0  # again: nothing new
     assert command() == 0  # a restart of the online demo
     assert db_session.scalar(total) == movements
-    assert db_session.scalar(select(func.count()).select_from(Reservation)) == len(part.BOOKINGS)
+    assert db_session.scalar(select(func.count()).select_from(Reservation)) == bookings
     capsys.readouterr()
     assert command("--base-date", (base + timedelta(days=1)).isoformat()) == 1
     assert "Önce veritabanını sıfırlayın" in capsys.readouterr().out
-    assert db_session.scalar(select(func.count()).select_from(Reservation)) == len(part.BOOKINGS)
+    assert db_session.scalar(select(func.count()).select_from(Reservation)) == bookings
 
 
 @pytest.mark.parametrize("text", ["08.01.2027", "2027-02-30", "yarın"])

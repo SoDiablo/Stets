@@ -14,8 +14,9 @@ from app.core.models import Alert, AlertType, AuditLog, User
 from app.demo import __main__ as demo
 from app.demo import data, reservations
 from app.demo.readiness import DELIVERABLES
+from app.modules.access import service as access
 from app.modules.assignments.models import Assignment, AssignmentReturn, Person
-from app.modules.facilities.facilities.models import Facility
+from app.modules.facilities.facilities.models import AreaType, Facility
 from app.modules.facilities.faults.models import FaultReport, FaultStatus
 from app.modules.facilities.maintenance.models import MaintenancePlan, MaintenanceRecord
 from app.modules.inventory.models import Equipment, StockMovement
@@ -78,8 +79,7 @@ def test_the_demo_data_is_loaded_like_a_user_would(db_session: Session):
     assert got["equipment"] == len(data.PRODUCTS) + 1  # the rackets of the reservations
     assert got["persons"] == len(data.PERSONS) + len(reservations.MEMBERS)
     assert got["facilities"] == len(data.FACILITIES)
-    qr_areas = db_session.scalars(select(Facility.name).where(Facility.qr_enabled.is_(True)))
-    assert list(qr_areas) == [data.QR_FACILITY]
+    check_areas(db_session)
     assert got["plans"] == len(data.PLANS)
     assert got["records"] == len(data.RECORDS)
     assert got["assignments"] == len(data.LOANS) + 4  # the equipment of the reservations
@@ -101,6 +101,26 @@ def test_the_demo_data_is_loaded_like_a_user_would(db_session: Session):
     assert (
         sum(1 for e in products.values() if e.stock_qty == 0) == 2
     )  # the empty one and the serial unit
+
+
+def check_areas(session: Session) -> None:
+    """#120: every branch, changing rooms linked to their area, a gate code pair per QR area."""
+    areas = {area.name: area for area in session.scalars(select(Facility))}
+    assert {area.area_type for area in areas.values()} == {
+        AreaType.HALI_SAHA,
+        AreaType.BASKETBOL,
+        AreaType.TENIS,
+        AreaType.VOLEYBOL,
+        AreaType.YUZME_HAVUZU,
+        AreaType.FITNESS,
+        AreaType.SOYUNMA_ODASI,
+    }
+    for facility in data.FACILITIES:
+        parent = areas[facility.parent].facility_id if facility.parent else None
+        assert areas[facility.name].parent_facility_id == parent, facility.name
+    assert sum(1 for f in data.FACILITIES if f.parent) == 3
+    gates = {(gate.name, bool(gate.entry and gate.exit)) for gate in access.list_areas(session)}
+    assert gates == {("Tenis Kortu", True), ("Yüzme Havuzu", True), ("Fitness Salonu", True)}
 
 
 def test_a_second_run_creates_nothing(db_session: Session):
