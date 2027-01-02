@@ -1,0 +1,132 @@
+"""Renewal requests of subscriptions (P3-L3, #127). Owner: Lina.
+
+Confirmed (#127, KAPSAM decision 7): the member asks for the renewal from the member panel; the
+new period starts as "Ödeme bekleniyor"; after the 5-day grace period a subscription that was not
+renewed closes, and using it again needs a new subscription.
+
+PROVISIONAL, waiting for the team (SORULAR – #127); each sits in one place so it can change alone:
+- `_next_period`: the new period starts the day after the old one ends and lasts as many days as
+  the old one; a package gets the same hours again (unused hours are not carried over).
+- `RENEWAL_OPENS_DAYS`: a renewal can be asked for from the notice day (5 days before the end)
+  until the last grace day, the same window Aboneliğim shows.
+- Fixed-hour (SABIT_SAAT) subscriptions are refused: renewing one must also book the new period's
+  reservations, and how conflicts are handled is not decided yet.
+
+Concurrency (LOCKING CONTRACT in `subscriptions/jobs.py`): the member row first, then the old
+subscription row, both FOR UPDATE; every condition is checked again under the locks. A second
+request (or one running at the same moment) finds `renewal_requested_at` set and gets 409;
+`renews_subscription_id` is UNIQUE as a last guard. The daily closing job locks only the
+subscription row, so it cannot deadlock with this; whichever commits first at midnight wins.
+"""
+
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from sqlalchemy.orm import Session
+
+from app.core import audit
+from app.core.audit import AuditAction
+from app.core.errors import ConflictError, NotFoundError
+from app.core.models import User
+from app.core.time import format_date, today_local, utc_now
+from app.modules.subscriptions import repository
+from app.modules.subscriptions import service as subscriptions
+from app.modules.subscriptions.models import Subscription, SubscriptionStatus, SubscriptionType
+from app.modules.subscriptions.periods import grace_ends_on
+from app.modules.subscriptions.schemas import SubscriptionCreate
+
+RENEWAL_OPENS_DAYS = 5  # PROVISIONAL: from the renewal notice day on
+
+NOT_FOUND = "Abonelik bulunamadı."
+ALREADY_REQUESTED = "Bu abonelik için yenileme talebiniz zaten alındı."
+CLOSED = "Kapanmış abonelik yenilenemez; yeniden kullanmak için yeni abonelik kaydı gerekir."
+TOO_EARLY = "Yenileme {day} tarihinde açılır (bitişe {days} gün kala)."
+TOO_LATE = "Ek süre {day} tarihinde bitti; yeniden kullanmak için yeni abonelik kaydı gerekir."
+FIXED_NOT_YET = (
+    "Sabit saat aboneliği şimdilik yalnızca danışmada yenilenebilir. Lütfen personele başvurun."
+)
+
+
+@dataclass(frozen=True)
+class NextPeriod:
+    starts_on: date
+    ends_on: date
+    package_hours: int | None
+
+
+def _next_period(old: Subscription) -> NextPeriod:
+    """PROVISIONAL (SORULAR – #127): the day after the old end, same length, same hours."""
+    starts_on = old.ends_on + timedelta(days=1)
+    return NextPeriod(
+        starts_on=starts_on,
+        ends_on=starts_on + (old.ends_on - old.starts_on),
+        package_hours=old.package_hours,
+    )
+
+
+def _refusal(session: Session, old: Subscription, today: date) -> ConflictError | None:
+    """Why this (the member's own, locked) subscription cannot be renewed today, or None."""
+    if old.renewal_requested_at is not None or repository.renewal_of(session, old.subscription_id):
+        return ConflictError(ALREADY_REQUESTED)
+    if old.status == SubscriptionStatus.KAPANDI:
+        return ConflictError(CLOSED)
+    last_day = grace_ends_on(old.ends_on, old.grace_days)
+    if today > last_day:
+        return ConflictError(TOO_LATE.format(day=format_date(last_day)))
+    opens_on = old.ends_on - timedelta(days=RENEWAL_OPENS_DAYS)
+    if today < opens_on:
+        return ConflictError(TOO_EARLY.format(day=format_date(opens_on), days=RENEWAL_OPENS_DAYS))
+    if old.subscription_type == SubscriptionType.SABIT_SAAT:
+        return ConflictError(FIXED_NOT_YET)
+    return None
+
+
+def add_renewal(session: Session, member: User, subscription_id: int) -> Subscription:
+    """Open the next period of the member's own subscription, inside the caller's transaction (no
+    commit); returns the new subscription. The new period is defined like any other
+    (`subscriptions.add_subscription`: active member check, package hours as one PAKET movement,
+    SUBSCRIPTION_CREATED audit, payment ODEME_BEKLENIYOR), then linked to the old one."""
+    repository.get_user(session, member.user_id, for_update=True)  # member row first
+    old = repository.get_subscription(session, subscription_id, for_update=True)
+    if old is None or old.member_user_id != member.user_id:
+        raise NotFoundError(NOT_FOUND)  # another member's subscription is not revealed
+    refusal = _refusal(session, old, today_local())
+    if refusal is not None:
+        raise refusal
+    period = _next_period(old)
+    new = subscriptions.add_subscription(
+        session,
+        member,
+        SubscriptionCreate(
+            member_user_id=member.user_id,
+            subscription_type=old.subscription_type,
+            starts_on=period.starts_on,
+            ends_on=period.ends_on,
+            package_hours=period.package_hours,
+        ),
+    )
+    new.renews_subscription_id = old.subscription_id
+    old.renewal_requested_at = utc_now()
+    session.flush()
+    audit.log(
+        session,
+        member.user_id,
+        AuditAction.SUBSCRIPTION_RENEWAL_REQUESTED,
+        "subscription",
+        old.subscription_id,
+        details={
+            "member": member.full_name,
+            "new_subscription_id": new.subscription_id,
+            "starts_on": new.starts_on,
+            "ends_on": new.ends_on,
+        },
+    )
+    return new
+
+
+def request_renewal(session: Session, member: User, subscription_id: int) -> Subscription:
+    """`add_renewal` in its own transaction (one commit). On any error nothing is committed; the
+    request's session is closed and the database rolls everything back."""
+    new = add_renewal(session, member, subscription_id)
+    session.commit()
+    return new

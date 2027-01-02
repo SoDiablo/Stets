@@ -7,6 +7,7 @@ commits; B must then find nothing left to do.
 """
 
 import threading
+import time
 from collections.abc import Callable, Iterator
 from datetime import timedelta
 from types import SimpleNamespace
@@ -16,8 +17,8 @@ from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.audit import AuditAction
-from app.core.models import User
-from app.core.scheduler import session_job
+from app.core.models import AuditLog, User
+from app.core.scheduler import create_scheduler, session_job
 from app.core.time import today_local
 from app.modules.notifications import service as notifications
 from app.modules.notifications.models import Notification
@@ -191,6 +192,58 @@ def test_a_failing_audit_write_leaves_every_subscription_open(committed, monkeyp
     with committed.make_session() as session:
         lapsed = session.get(Subscription, committed.lapsed)
         assert (lapsed.status, lapsed.closed_at) == (SubscriptionStatus.AKTIF, None)
+
+
+def run_startup(rows: SimpleNamespace) -> None:
+    """Start a real scheduler with only this module's jobs, on the test database, and wait until
+    its one-off start-up runs are done (a start after the server was down)."""
+    target = create_scheduler()
+    jobs.register_jobs(target, session_factory=rows.make_session)
+    target.start()
+    try:
+        deadline = time.monotonic() + JOIN_TIMEOUT
+        while any(job.id.endswith(".startup") for job in target.get_jobs()):
+            assert time.monotonic() < deadline, "the start-up runs did not finish"
+            time.sleep(0.1)
+    finally:
+        target.shutdown(wait=True)  # waits for a run still in progress
+
+
+def test_the_start_up_run_catches_up_and_a_second_start_changes_nothing(committed):
+    """The server was down at 00:05 / 00:10: the next start closes the lapsed subscription and
+    sends the due notice; starting again adds no second notice, closing or audit entry."""
+    run_startup(committed)
+    run_startup(committed)
+
+    with committed.make_session() as session:
+        lapsed = session.get(Subscription, committed.lapsed)
+        expiring = session.get(Subscription, committed.expiring)
+        assert lapsed.status == SubscriptionStatus.KAPANDI
+        assert expiring.status == SubscriptionStatus.AKTIF
+        assert expiring.renewal_notified_at is not None
+    assert count_rows(committed, Notification, entity_id=committed.expiring) == 1
+    assert count_rows(committed, Notification, entity_id=committed.lapsed) == 0
+    closed_audits = count_rows(
+        committed, AuditLog, action=AuditAction.SUBSCRIPTION_CLOSED, entity_id=committed.lapsed
+    )
+    assert closed_audits == 1
+
+
+def test_the_daily_runs_are_after_istanbul_midnight():
+    target = create_scheduler()
+    jobs.register_jobs(target)
+
+    for job_id, minute in (
+        ("subscriptions.close_expired", "5"),
+        ("subscriptions.notify_expiring", "10"),
+    ):
+        trigger = target.get_job(job_id).trigger
+        fields = {field.name: str(field) for field in trigger.fields}
+        assert (fields["hour"], fields["minute"], str(trigger.timezone)) == (
+            "0",
+            minute,
+            "Europe/Istanbul",
+        )
 
 
 def test_a_failing_notice_run_is_rolled_back_completely(committed, monkeypatch):

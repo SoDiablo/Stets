@@ -111,6 +111,25 @@ def get_user(session: Session, user_id: int, *, for_update: bool = False) -> Use
     )
 
 
+def get_subscription(
+    session: Session, subscription_id: int, *, for_update: bool = False
+) -> Subscription | None:
+    """One subscription; `for_update` locks its row and reloads it (P3-L3 renewal). The model
+    has no joined relations, so only that row is locked."""
+    return session.get(
+        Subscription, subscription_id, with_for_update=for_update, populate_existing=for_update
+    )
+
+
+def renewal_of(session: Session, subscription_id: int) -> int | None:
+    """The id of the period that renews this one, if any (renews_subscription_id is UNIQUE)."""
+    return session.scalar(
+        select(Subscription.subscription_id).where(
+            Subscription.renews_subscription_id == subscription_id
+        )
+    )
+
+
 def add_subscription(session: Session, subscription: Subscription) -> Subscription:
     session.add(subscription)
     session.flush()

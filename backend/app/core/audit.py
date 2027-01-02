@@ -71,6 +71,7 @@ class AuditAction(enum.StrEnum):
     SUBSCRIPTION_CREATED = "SUBSCRIPTION_CREATED"
     # Lina - subscriptions (P3-L3); written by the system (no user)
     SUBSCRIPTION_CLOSED = "SUBSCRIPTION_CLOSED"
+    SUBSCRIPTION_RENEWAL_REQUESTED = "SUBSCRIPTION_RENEWAL_REQUESTED"  # by the member
 
 
 _client_ip: ContextVar[str | None] = ContextVar("audit_client_ip", default=None)

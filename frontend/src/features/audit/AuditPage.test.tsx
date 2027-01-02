@@ -389,6 +389,29 @@ describe('audit labels', () => {
     })
   })
 
+  it("shows the member's renewal request in Turkish (P3-L3)", () => {
+    const row = log({
+      action: 'SUBSCRIPTION_RENEWAL_REQUESTED',
+      entity_type: 'subscription',
+      entity_id: 7,
+      entity_label: null,
+      details: {
+        member: 'Elif Şahin',
+        new_subscription_id: 31,
+        starts_on: '2027-02-01',
+        ends_on: '2027-03-02',
+      },
+    })
+
+    expect(actionLabel(row.action)).toBe('Abonelik yenileme talebi')
+    expect(detailParts(row).map((part) => `${part.label}: ${part.value}`)).toEqual([
+      'Üye: Elif Şahin',
+      'Yeni dönem: #31',
+      'Başlangıç: 01.02.2027',
+      'Bitiş: 02.03.2027',
+    ])
+  })
+
   it('shows the automatic subscription closing in Turkish (P3-L3)', () => {
     const row = log({
       user_id: null,

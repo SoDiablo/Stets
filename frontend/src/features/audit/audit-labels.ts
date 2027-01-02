@@ -64,6 +64,7 @@ export const ACTION_LABELS: Record<string, string> = {
   ACCESS_ENTRY_CLOSED: 'Çıkış okutulmadan yapıldı',
   SUBSCRIPTION_CREATED: 'Abonelik tanımlandı',
   SUBSCRIPTION_CLOSED: 'Abonelik kapandı',
+  SUBSCRIPTION_RENEWAL_REQUESTED: 'Abonelik yenileme talebi',
 }
 
 export function actionLabel(action: string): string {
@@ -208,6 +209,10 @@ const KEY_LABELS: Record<string, string> = {
   // SUBSCRIPTION_CLOSED (P3-L3)
   grace_ends_on: 'Ek süre sonu',
   released_reservations: 'Serbest kalan randevu',
+  // SUBSCRIPTION_RENEWAL_REQUESTED (P3-L3)
+  new_subscription_id: 'Yeni dönem',
+  starts_on: 'Başlangıç',
+  ends_on: 'Bitiş',
 }
 
 const REASON_LABELS: Record<string, string> = {

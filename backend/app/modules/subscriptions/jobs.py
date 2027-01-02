@@ -13,17 +13,15 @@ on failure) and are idempotent: they may run daily and at every start, also twic
 Rows are locked with SELECT ... FOR UPDATE; under MySQL a locking read sees the latest committed
 row, and every row is checked again after the lock, so a second run that waited does nothing.
 
-Dates are Europe/Istanbul calendar dates (`today_local`). The grace end is computed in SQL here
-(ADDDATE(ends_on, grace_days)) because the shared period helper (`subscriptions/periods.py`,
-`grace_ends_on`) is still on the unmerged #125 branch; switch to it once #125 is merged.
-
-The queries stay in this file on purpose: `subscriptions/repository.py` exists only on the #125
-branch, and a second copy here would conflict with it.
+Dates are Europe/Istanbul calendar dates (`today_local`). Grace end and period come from the
+shared helpers of P3-L1 (`subscriptions/periods.py`: `grace_ends_on`, `period_on`); the candidate
+query repeats `grace_ends_on` in SQL (ADDDATE(ends_on, grace_days)) because a filter cannot call
+Python, and every locked row is checked again with `period_on`.
 
 LOCKING CONTRACT (for these jobs and the future `request_renewal`, #127):
 1. Order: the member's `users` row first, then that member's subscription row(s), in
-   subscription_id order. The #125 credit functions already lock `users` first
-   (`_lock_member_credit`, pending Kusai's approval); every new writer must keep this order.
+   subscription_id order. The P3-L1 credit functions lock `users` first (`_lock_member_credit`);
+   every new writer must keep this order.
 2. `request_renewal` must, in one transaction: lock the member row (FOR UPDATE, through the
    credit lock, since a package renewal writes hour movements), then lock the old subscription
    row FOR UPDATE, re-check under the lock that it is AKTIF, not renewed, and not past its grace
@@ -46,7 +44,7 @@ from typing import Protocol
 
 from apscheduler.schedulers.base import BaseScheduler
 from sqlalchemy import exists, func, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session, aliased, sessionmaker
 
 from app.core import audit
 from app.core.audit import AuditAction
@@ -55,6 +53,7 @@ from app.core.scheduler import add_daily_job
 from app.core.time import format_date, today_local, utc_now
 from app.modules.notifications import service as notifications
 from app.modules.subscriptions.models import Subscription, SubscriptionStatus, SubscriptionType
+from app.modules.subscriptions.periods import SubscriptionPeriod, grace_ends_on, period_on
 
 # KAPSAM decision 7: "Abonelik bitişine 5 gün kala yenileme bildirimi".
 RENEWAL_NOTICE_DAYS = 5
@@ -152,7 +151,7 @@ def notify_expiring(session: Session) -> int:
         ).one_or_none()
         if item is None:
             continue  # another run notified it, or it was renewed, while this one waited
-        grace_end = item.ends_on + timedelta(days=item.grace_days)
+        grace_end = grace_ends_on(item.ends_on, item.grace_days)
         notifications.notify_user(
             session,
             item.member_user_id,
@@ -189,7 +188,7 @@ def close_expired(session: Session) -> int:
     today = today_local()
     due = [
         Subscription.status == SubscriptionStatus.AKTIF,
-        func.adddate(Subscription.ends_on, Subscription.grace_days) < today,
+        func.adddate(Subscription.ends_on, Subscription.grace_days) < today,  # = grace_ends_on
     ]
     if release is None:
         due.append(Subscription.subscription_type != SubscriptionType.SABIT_SAAT)
@@ -206,9 +205,12 @@ def close_expired(session: Session) -> int:
     for item in candidates:
         if item.status != SubscriptionStatus.AKTIF:
             continue  # another run closed it while this one waited for the lock
-        grace_end = item.ends_on + timedelta(days=item.grace_days)
-        if grace_end >= today:
+        if (
+            period_on(item.starts_on, item.ends_on, item.grace_days, today)
+            != SubscriptionPeriod.BITTI
+        ):
             continue
+        grace_end = grace_ends_on(item.ends_on, item.grace_days)
         item.status = SubscriptionStatus.KAPANDI
         item.closed_at = now
         session.flush()
@@ -241,14 +243,19 @@ def _member_name(session: Session, member_user_id: int) -> str | None:
 # --- Registration --------------------------------------------------------------------------------
 
 
-def register_jobs(scheduler: BaseScheduler) -> None:
-    """Daily, shortly after Istanbul midnight (the dates are local calendar dates)."""
+def register_jobs(
+    scheduler: BaseScheduler, *, session_factory: sessionmaker[Session] | None = None
+) -> None:
+    """Daily, shortly after Istanbul midnight (the dates are local calendar dates), and once at
+    start-up, so a day missed while the server was down is caught up on the next start. Both jobs
+    are idempotent. `session_factory` is for tests (default: the application database)."""
     add_daily_job(
         scheduler,
         close_expired,
         job_id="subscriptions.close_expired",
         hour=0,
         minute=5,
+        session_factory=session_factory,
     )
     add_daily_job(
         scheduler,
@@ -256,4 +263,5 @@ def register_jobs(scheduler: BaseScheduler) -> None:
         job_id="subscriptions.notify_expiring",
         hour=0,
         minute=10,
+        session_factory=session_factory,
     )
