@@ -4,14 +4,15 @@
  * app's providers. Isolated tests, not end-to-end browser tests.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { apiError, jsonResponse, mockApi } from '../../test/api-mock'
+import { AuthContext } from '../../shared/hooks/useAuth'
 import { ToastProvider } from '../../shared/ui/Toast'
 import { SubscriptionsPage } from './SubscriptionsPage'
-import { detail, listItem, page } from './test-data'
+import { detail, listItem, page, plan, signedInAs } from './test-data'
 
 function member(user_id: number, full_name: string, is_active = true) {
   return {
@@ -40,13 +41,27 @@ const memberInfo = {
 }
 
 function open(routes: Parameters<typeof mockApi>[0]) {
-  const api = mockApi(routes)
+  const api = mockApi({
+    'GET /api/v1/subscription-plans': [
+      plan({ name: 'Paket 8 Saat', subscription_type: 'PAKET', package_hours: 8 }),
+    ],
+    'GET /api/v1/subscription-plans/:id/quote': ({ query }) => ({
+      starts_on: query.get('starts_on'),
+      ends_on: '2027-02-03',
+      days: 31,
+      list_price: '1000.00',
+    }),
+    'GET /api/v1/subscription-history': page([]),
+    ...routes,
+  })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
       <ToastProvider>
         <MemoryRouter>
-          <SubscriptionsPage />
+          <AuthContext value={signedInAs('YONETICI')}>
+            <SubscriptionsPage />
+          </AuthContext>
         </MemoryRouter>
       </ToastProvider>
     </QueryClientProvider>,
@@ -75,13 +90,15 @@ describe('SubscriptionsPage (container)', () => {
     expect(last.query.get('page_size')).toBe('20')
   })
 
-  it('filters by payment status and records a payment from the detail (P3-L2)', async () => {
+  it('filters by payment status and marks an old one without a price as paid (P3-L2)', async () => {
     let paid = false
     const api = open({
       'GET /api/v1/subscriptions': page([listItem({ subscription_id: 5 })]),
       'GET /api/v1/subscriptions/:id': () =>
         detail({
           subscription_id: 5,
+          plan_name: null,
+          price: null,
           payment_status: paid ? 'ODENDI' : 'ODEME_BEKLENIYOR',
           paid_at: paid ? '2027-01-05T09:30:00Z' : null,
           paid_marked_by_name: paid ? 'Ayşe Yılmaz' : null,
@@ -150,7 +167,7 @@ describe('SubscriptionsPage (container)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Abonelik Ayrıntısı' }),
     ).toBeInTheDocument()
     expect(await screen.findByText('Randevuda kullanıldı')).toBeInTheDocument()
-    expect(api.calls.at(-1)!.path).toBe('/api/v1/subscriptions/7')
+    expect(api.calls.map((call) => call.path)).toContain('/api/v1/subscriptions/7')
 
     await userEvent.click(screen.getByRole('button', { name: 'Listeye Dön' }))
     expect(
@@ -180,16 +197,17 @@ describe('SubscriptionsPage (container)', () => {
     // A passive account is not offered.
     expect(screen.queryByRole('option', { name: /Elif Pasif/ })).toBeNull()
     await userEvent.click(option)
-    await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'Abonelik türü' }), 'PAKET')
+    await userEvent.click(await dialog.findByRole('radio', { name: /Paket 8 Saat/ }))
+    await userEvent.clear(dialog.getByLabelText('Başlangıç tarihi'))
     await userEvent.type(dialog.getByLabelText('Başlangıç tarihi'), '04.01.2027')
-    await userEvent.type(dialog.getByLabelText('Bitiş tarihi'), '03.02.2027')
-    await userEvent.type(dialog.getByLabelText('Saat hakkı'), '8')
+    await waitFor(() => expect(dialog.getByLabelText('Bitiş tarihi')).toHaveValue('03.02.2027'))
     await userEvent.click(screen.getByRole('button', { name: 'Aboneliği Oluştur' }))
 
     expect(await screen.findByText('Abonelik tanımlandı: Elif Şahin.')).toBeInTheDocument()
     const post = api.calls.find((call) => call.method === 'POST')!
     expect(post.body).toEqual({
       member_user_id: 9,
+      plan_id: 1,
       subscription_type: 'PAKET',
       starts_on: '2027-01-04',
       ends_on: '2027-02-03',
@@ -219,8 +237,10 @@ describe('SubscriptionsPage (container)', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'Yeni Abonelik' }))
     await userEvent.type(dialog.getByRole('combobox', { name: 'Üye' }), 'Elif')
     await userEvent.click(await screen.findByRole('option', { name: /Elif Şahin/ }))
+    await userEvent.click(await dialog.findByRole('radio', { name: /Paket 8 Saat/ }))
+    await userEvent.clear(dialog.getByLabelText('Başlangıç tarihi'))
     await userEvent.type(dialog.getByLabelText('Başlangıç tarihi'), '04.01.2027')
-    await userEvent.type(dialog.getByLabelText('Bitiş tarihi'), '03.02.2027')
+    await waitFor(() => expect(dialog.getByLabelText('Bitiş tarihi')).toHaveValue('03.02.2027'))
     await userEvent.click(screen.getByRole('button', { name: 'Aboneliği Oluştur' }))
 
     expect(await dialog.findByText('Pasif üye hesabına abonelik tanımlanamaz.')).toBeVisible()

@@ -2,17 +2,17 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { ApiError } from '../../shared/api/client'
-import { formatDate } from '../../shared/format'
-import {
-  paymentStatusLabel,
-  paymentStatusTone,
-  subscriptionTypeLabel,
-} from '../../shared/labels/tr'
+import { formatDate, formatDateTime, formatMoney } from '../../shared/format'
+import { paymentMethodLabel } from '../../shared/labels/tr'
 import { Badge } from '../../shared/ui/Badge'
 import { Card } from '../../shared/ui/Card'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
+import { HistoryTimeline } from '../subscriptions/HistoryTimeline'
+import { planTitle } from '../subscriptions/labels'
+import { priceNote } from '../subscriptions/money'
+import { PaymentStateBadge } from '../subscriptions/PaymentStateBadge'
 import { RenewalRequestAction } from '../subscriptions/RenewalRequestAction'
 import styles from './MemberPanel.module.css'
 import { myApi, myKeys, type MySubscription } from './my-api'
@@ -34,7 +34,7 @@ function RenewalInfo({ item }: { item: MySubscription }) {
   const renew = (
     <RenewalRequestAction
       subscriptionId={item.subscription_id}
-      name={`${subscriptionTypeLabel[item.subscription_type]} abonelik`}
+      name={planTitle(item)}
       nextPeriod={item.next_period}
       requested={item.renewal_requested}
     />
@@ -59,6 +59,14 @@ function RenewalInfo({ item }: { item: MySubscription }) {
   )
 }
 
+/** "12 gün"; after the end the days of the grace period. */
+function daysLeft(item: MySubscription): string {
+  if (item.days_left > 0) return `${item.days_left} gün`
+  if (item.days_left === 0) return 'Bugün bitiyor'
+  const end = (Date.parse(item.grace_ends_on) - Date.parse(item.ends_on)) / 86_400_000
+  return `Ek süre: ${end + item.days_left} gün kaldı`
+}
+
 function Subscription({ item }: { item: MySubscription }) {
   const facts: [string, ReactNode][] = []
   if (item.facility_name) facts.push(['Alan', item.facility_name])
@@ -77,15 +85,31 @@ function Subscription({ item }: { item: MySubscription }) {
     ])
   }
   facts.push(['Başlangıç', formatDate(item.starts_on)], ['Bitiş', formatDate(item.ends_on)])
+  if (item.has_started) facts.push(['Kalan süre', daysLeft(item)])
+  if (item.price !== null) {
+    const note = priceNote(item)
+    facts.push(
+      [
+        note ? 'İndirimli fiyat' : 'Fiyat',
+        <span key="price">
+          {formatMoney(item.price)}
+          {note ? <small className={styles.small}>{note}</small> : null}
+        </span>,
+      ],
+      ['Ödenen', formatMoney(item.paid_total)],
+      ['Kalan tutar', formatMoney(item.remaining_amount ?? '0')],
+    )
+  }
+  if (!item.renewal_requested && item.next_period.price !== null) {
+    facts.push(['Yenileme fiyatı', formatMoney(item.next_period.price)])
+  }
   return (
     <Card
-      title={`${subscriptionTypeLabel[item.subscription_type]} Abonelik`}
+      title={planTitle(item)}
       action={
         <span className={styles.badges}>
           {item.has_started ? null : <Badge tone="info">Sonraki dönem</Badge>}
-          <Badge tone={paymentStatusTone[item.payment_status]}>
-            {paymentStatusLabel[item.payment_status]}
-          </Badge>
+          <PaymentStateBadge state={item.payment_state} />
         </span>
       }
       padded
@@ -102,6 +126,27 @@ function Subscription({ item }: { item: MySubscription }) {
         ))}
       </dl>
       <RenewalInfo item={item} />
+      {item.payments.length > 0 ? (
+        <section className={styles.payments}>
+          <h3>Ödemelerim</h3>
+          <ul className={styles.rows}>
+            {item.payments.map((row, index) => (
+              <li key={`${row.paid_at}-${index}`} className={styles.row}>
+                <div className={styles.rowText}>
+                  <strong>
+                    {Number(row.amount) < 0 ? 'Düzeltme' : paymentMethodLabel[row.method]}
+                  </strong>
+                  <span>
+                    {formatDateTime(row.paid_at)} · {planTitle(item)}, {formatDate(item.starts_on)}{' '}
+                    – {formatDate(item.ends_on)}
+                  </span>
+                </div>
+                <strong>{formatMoney(row.amount)}</strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </Card>
   )
 }
@@ -134,6 +179,9 @@ export function MySubscriptionPage() {
               ? 'Yeni randevunuzda önce telafi hakkınız kullanılır.'
               : 'Tesis kaynaklı ertelenen randevular için burada telafi hakkı görünür.'}
           </p>
+        </Card>
+        <Card title="Geçmişim">
+          <HistoryTimeline scope="me" />
         </Card>
       </>
     )

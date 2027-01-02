@@ -39,7 +39,17 @@ function subscription(overrides: Partial<MySubscription> = {}): MySubscription {
     payment_status: 'ODEME_BEKLENIYOR',
     renewal_requested: false,
     has_started: true,
-    next_period: { starts_on: '2027-02-01', ends_on: '2027-03-03' },
+    next_period: { starts_on: '2027-02-01', ends_on: '2027-03-03', price: '1000.00' },
+    plan_id: 1,
+    plan_name: 'Paket 8 Saat',
+    list_price: '1000.00',
+    discount_percent: '10.00',
+    custom_price: null,
+    price: '900.00',
+    paid_total: '500.00',
+    remaining_amount: '400.00',
+    payment_state: 'KISMI',
+    payments: [{ paid_at: '2027-01-02T09:00:00Z', amount: '500.00', method: 'NAKIT' }],
     ...overrides,
   }
 }
@@ -173,9 +183,28 @@ describe('Randevularım', () => {
   })
 })
 
+const HISTORY = {
+  items: [
+    {
+      at: '2027-01-02T09:00:00Z',
+      kind: 'ODEME',
+      text: 'Ödeme alındı: 500,00 TL (Nakit)',
+      actor: null,
+      subscription_id: 1,
+      subscription_name: 'Paket 8 Saat',
+    },
+  ],
+  total: 1,
+  page: 1,
+  page_size: 10,
+}
+
 describe('Aboneliğim', () => {
   const openWith = (subscriptions: MySubscription[], makeup_hours = 0) =>
-    open('/aboneligim', { 'GET /api/v1/me/subscriptions': { subscriptions, makeup_hours } })
+    open('/aboneligim', {
+      'GET /api/v1/me/subscriptions': { subscriptions, makeup_hours },
+      'GET /api/v1/me/subscription-history': HISTORY,
+    })
 
   it('guides a member without a subscription', async () => {
     openWith([])
@@ -187,10 +216,20 @@ describe('Aboneliğim', () => {
   it('shows a package with its hours, make-up right and payment', async () => {
     openWith([subscription()], 2)
 
-    const info = await card('Paket Abonelik')
+    const info = await card('Paket 8 Saat')
     expect(info.getByText('3 / 8 saat')).toBeInTheDocument()
     expect(info.getByText('31.01.2027')).toBeInTheDocument()
-    expect(info.getByText('Ödeme bekleniyor')).toBeInTheDocument()
+    expect(info.getByText('Kısmi ödendi')).toBeInTheDocument()
+    expect(info.getByText('20 gün')).toBeInTheDocument()
+    expect(info.getByText('İndirimli fiyat').nextSibling).toHaveTextContent(
+      '900,00 TL1.000,00 TL yerine, %10 indirim',
+    )
+    expect(info.getByText('Kalan tutar').nextSibling).toHaveTextContent('400,00 TL')
+    expect(info.getByText('Yenileme fiyatı').nextSibling).toHaveTextContent('1.000,00 TL')
+    const [payment] = info.getAllByRole('listitem')
+    expect(payment).toHaveTextContent('Nakit')
+    expect(payment).toHaveTextContent('02.01.2027 12:00 · Paket 8 Saat, 01.01.2027 – 31.01.2027')
+    expect(payment).toHaveTextContent('500,00 TL')
     expect(screen.getByText('2 saat')).toBeInTheDocument()
     expect(info.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -202,13 +241,15 @@ describe('Aboneliğim', () => {
         facility_name: 'Halı Saha 2',
         fixed_weekday: 1,
         fixed_start_time: '21:00:00',
+        plan_name: 'Sabit Saat (haftalık)',
         package_hours: null,
         remaining_hours: null,
         payment_status: 'ODENDI',
+        payment_state: 'ODENDI',
       }),
     ])
 
-    const info = await card('Sabit Saat Abonelik')
+    const info = await card('Sabit Saat (haftalık)')
     expect(info.getByText('Her Salı 21:00')).toBeInTheDocument()
     expect(info.getByText('Halı Saha 2')).toBeInTheDocument()
     expect(info.getByText('Ödendi')).toBeInTheDocument()
@@ -228,10 +269,29 @@ describe('Aboneliğim', () => {
     expect(offered).toBe(!('renewal_requested' in values))
   })
 
+  it('counts the days of the grace period', async () => {
+    openWith([subscription({ days_left: -2 })]) // the grace period ends 5 days after the end
+
+    expect(await screen.findByText('Ek süre: 3 gün kaldı')).toBeInTheDocument()
+  })
+
+  it('shows the own history without a notes filter', async () => {
+    openWith([subscription()])
+
+    expect(await screen.findByText('Ödeme alındı: 500,00 TL (Nakit)')).toBeInTheDocument()
+    const filter = within(screen.getByRole('combobox', { name: 'Geçmiş türü' }))
+    expect(filter.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Tüm olaylar',
+      'Ödemeler',
+      'Saatler',
+      'Değişiklikler',
+    ])
+  })
+
   it('does not offer the renewal before the last 5 days', async () => {
     openWith([subscription({ days_left: 6 })])
 
-    await card('Paket Abonelik')
+    await card('Paket 8 Saat')
     expect(screen.queryByRole('button', { name: 'Aboneliği Yenile' })).not.toBeInTheDocument()
   })
 

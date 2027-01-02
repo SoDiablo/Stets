@@ -1,11 +1,13 @@
 /** /me (P3-K2): the logged-in member's own reservations and subscriptions. */
 import { api } from '../../shared/api/client'
 import type {
+  PaymentMethod,
   EquipmentRequestStatus,
   PaymentStatus,
   ReservationStatus,
   SubscriptionType,
 } from '../../shared/labels/tr'
+import type { SubscriptionMoney } from '../subscriptions/types'
 
 export interface EquipmentRequest {
   equipment_name: string
@@ -31,7 +33,7 @@ export interface MyReservations {
   past: MyReservation[]
 }
 
-export interface MySubscription {
+export interface MySubscription extends SubscriptionMoney {
   subscription_id: number
   subscription_type: SubscriptionType
   facility_name: string | null
@@ -50,7 +52,9 @@ export interface MySubscription {
   /** False: a period still ahead (renewed or sold in advance). */
   has_started: boolean
   /** What a renewal would open. */
-  next_period: { starts_on: string; ends_on: string }
+  next_period: { starts_on: string; ends_on: string; price: string | null }
+  /** Newest first. */
+  payments: { paid_at: string; amount: string; method: PaymentMethod }[]
 }
 
 export interface MySubscriptions {

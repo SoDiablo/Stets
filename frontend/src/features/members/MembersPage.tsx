@@ -17,6 +17,8 @@ import { useToast } from '../../shared/ui/toast-context'
 import { SearchInput, Toolbar } from '../../shared/ui/Toolbar'
 import { AccessPassModal } from '../access/AccessPassModal'
 import { accessApi, accessKeys, type InsideMember } from '../access/api'
+import { HistoryTimeline } from '../subscriptions/HistoryTimeline'
+import { NewSubscription } from '../subscriptions/NewSubscription'
 import styles from '../users/UsersPage.module.css'
 import { memberKeys, membersApi, PAGE_SIZE, type Member } from './api'
 import { MemberEditModal } from './MemberEditModal'
@@ -28,6 +30,9 @@ export function MembersPage() {
   const [searchKey, setSearchKey] = useState(0)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Member | null>(null)
+  // A new member usually buys a subscription: the form follows, and can be closed.
+  const [selling, setSelling] = useState<Member | null>(null)
+  const [historyOf, setHistoryOf] = useState<Member | null>(null)
   const [passFor, setPassFor] = useState<Member | null>(null)
   const [leaving, setLeaving] = useState<Member | null>(null)
   const inside = useQuery({
@@ -75,6 +80,13 @@ export function MembersPage() {
             onClick={() => setEditing(member)}
           >
             Düzenle
+          </Button>
+          <Button
+            variant="ghost"
+            aria-label={`${member.full_name}: geçmiş`}
+            onClick={() => setHistoryOf(member)}
+          >
+            Geçmiş
           </Button>
           {entryOf(member) ? (
             <Button
@@ -176,7 +188,23 @@ export function MembersPage() {
         ) : null}
         {body}
       </Card>
-      {adding ? <MemberFormModal onClose={() => setAdding(false)} /> : null}
+      {adding ? <MemberFormModal onClose={() => setAdding(false)} onCreated={setSelling} /> : null}
+      {selling ? <NewSubscription member={selling} onClose={() => setSelling(null)} /> : null}
+      {historyOf ? (
+        <Modal
+          open
+          wide
+          onClose={() => setHistoryOf(null)}
+          title={`Geçmiş: ${historyOf.full_name}`}
+          footer={
+            <Button variant="secondary" onClick={() => setHistoryOf(null)}>
+              Kapat
+            </Button>
+          }
+        >
+          <HistoryTimeline scope={{ member_user_id: historyOf.user_id }} />
+        </Modal>
+      ) : null}
       {editing ? <MemberEditModal member={editing} onClose={() => setEditing(null)} /> : null}
       {passFor ? <AccessPassModal member={passFor} onClose={() => setPassFor(null)} /> : null}
       {leaving ? (

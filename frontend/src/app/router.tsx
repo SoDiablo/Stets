@@ -17,7 +17,7 @@ import {
 import { reportsRoutes } from '../features/reports/routes'
 import { equipmentRequestsRoutes, reservationsRoutes } from '../features/reservations/routes'
 import { settingsRoutes } from '../features/settings/routes'
-import { subscriptionsRoutes } from '../features/subscriptions/routes'
+import { paymentsRoutes, plansRoutes, subscriptionsRoutes } from '../features/subscriptions/routes'
 import { usersRoutes } from '../features/users/routes'
 import type { PageKey } from '../shared/permissions'
 import { lazyPage } from '../shared/routing'
@@ -50,6 +50,8 @@ const AREAS: readonly Area[] = [
   { path: 'ekipman-talepleri', page: 'ekipmanTalepleri', routes: equipmentRequestsRoutes }, // Hussam
   { path: 'uyeler', page: 'uyeler', routes: membersRoutes }, // Kusai
   { path: 'abonelikler', page: 'abonelikler', routes: subscriptionsRoutes }, // Lina
+  { path: 'abonelik-planlari', page: 'planlar', routes: plansRoutes }, // Kusai (#175)
+  { path: 'odemeler', page: 'odemeler', routes: paymentsRoutes }, // Kusai (#175)
   { path: 'kapilar', page: 'kapilar', routes: gatesRoutes }, // Kusai
   { path: 'kullanicilar', page: 'kullanicilar', routes: usersRoutes }, // Kusai
   { path: 'denetim', page: 'denetim', routes: auditRoutes }, // Hussam

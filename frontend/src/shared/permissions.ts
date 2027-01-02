@@ -20,6 +20,8 @@ export const PAGE_ROLES = {
   ekipmanTalepleri: ['YONETICI', 'DEPO_SORUMLUSU'], // equipment of reservations (P3-H3)
   uyeler: ['YONETICI', 'TEKNIK_PERSONEL'],
   abonelikler: ['YONETICI', 'TEKNIK_PERSONEL'], // subscriptions of every member (P3-L1)
+  planlar: ['YONETICI', 'TEKNIK_PERSONEL'], // plan cards and prices (#175)
+  odemeler: ['YONETICI', 'TEKNIK_PERSONEL'], // payments of every member (#175)
   kapilar: ['YONETICI', 'TEKNIK_PERSONEL'], // gate codes and gate reader (P3-K4)
   kullanicilar: ['YONETICI'],
   denetim: ['YONETICI'],

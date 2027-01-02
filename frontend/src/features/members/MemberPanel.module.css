@@ -103,3 +103,19 @@
   color: var(--c-info);
   font-weight: 600;
 }
+
+.small {
+  display: block;
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.payments h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.payments .row {
+  padding-inline: 0;
+}

@@ -18,7 +18,7 @@ import {
   invalidRange,
   saveFile,
   type ExportFormat,
-  type ReportTab,
+  type EXPORT_TYPES,
 } from './api'
 import styles from './Reports.module.css'
 
@@ -38,7 +38,7 @@ export function PlainCell({ main, sub }: PlainCellProps) {
 }
 
 export interface ExportButtonsProps {
-  tab: ReportTab
+  tab: keyof typeof EXPORT_TYPES
   /** The tab's filters without the page (`exportFilters[tab](filters)`). */
   filters: Record<string, string>
   /** While the filters cannot be run (backwards range, category without a product). */

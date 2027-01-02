@@ -225,3 +225,14 @@
   font-size: var(--fs-sm);
   font-weight: 500;
 }
+
+.openLink {
+  padding: var(--s-2) var(--s-3);
+  color: var(--c-navy-900);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.openLink:hover {
+  text-decoration: underline;
+}
