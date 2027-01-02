@@ -1,4 +1,4 @@
-"""#175: subscription plans, prices, payments and notes; #178: KVKK (approved by Kusai).
+"""#175: subscription plans, prices, payments and notes (approved by Kusai).
 
 New tables `subscription_plans`, `subscription_payments` and `subscription_notes`; nullable price
 columns on `subscriptions`, so the existing rows keep working unchanged. The four default plans are
@@ -6,12 +6,8 @@ added here (as the roles in 0001), so every installation has them at its first s
 are example prices. The index on `audit_logs` is for the history of a subscription, which reads the
 audit entries of one record.
 
-KVKK (#178): `privacy_settings`, `privacy_erasure_requests` and three nullable columns on `users`.
-They are used by the next pull request, but created here so that nobody can be on 0006 without them.
-
 Downgrade refuses while there is anything it would lose: a payment, a note, a subscription with a
-plan or a price, a plan that staff added or changed, a saved facility contact, an erasure request,
-or a member's confirmation of the Aydınlatma Metni.
+plan or a price, or a plan that staff added or changed.
 """
 
 from collections.abc import Sequence
@@ -41,7 +37,6 @@ SUBSCRIPTION_COLUMNS = (
     "renewal_price",
     "renewal_discount_percent",
 )
-USER_COLUMNS = ("privacy_notice_version", "privacy_notice_at", "anonymized_at")
 PRICE_CHECKS = {
     "discount_percent_range": "discount_percent BETWEEN 0 AND 100",
     "renewal_discount_percent_range": "renewal_discount_percent BETWEEN 0 AND 100",
@@ -94,10 +89,6 @@ DATA_IN_USE = sa.text(
     " IS NOT NULL)"
     " OR EXISTS (SELECT 1 FROM subscription_plans"
     " WHERE created_by IS NOT NULL OR updated_by IS NOT NULL)"
-    " OR EXISTS (SELECT 1 FROM privacy_settings)"
-    " OR EXISTS (SELECT 1 FROM privacy_erasure_requests)"
-    " OR EXISTS (SELECT 1 FROM users"
-    " WHERE privacy_notice_version IS NOT NULL OR anonymized_at IS NOT NULL)"
 )
 
 
@@ -243,59 +234,14 @@ def upgrade() -> None:
         op.f("ix_audit_logs_entity_id_entity_type"), "audit_logs", ["entity_id", "entity_type"]
     )
 
-    op.add_column("users", sa.Column("privacy_notice_version", sa.String(20)))
-    op.add_column("users", sa.Column("privacy_notice_at", sa.DateTime()))
-    op.add_column("users", sa.Column("anonymized_at", sa.DateTime()))
-    op.create_table(
-        "privacy_settings",
-        sa.Column("settings_id", ID, autoincrement=False, nullable=False),
-        sa.Column("controller_name", sa.String(150), nullable=False),
-        sa.Column("controller_address", sa.String(300), nullable=False),
-        sa.Column("controller_email", sa.String(190), nullable=False),
-        sa.Column("updated_by", ID, nullable=False),
-        sa.Column("updated_at", sa.DateTime(), nullable=False),
-        sa.CheckConstraint("settings_id = 1", name=op.f("ck_privacy_settings_single_row")),
-        _fk("privacy_settings", "updated_by", "users.user_id"),
-        sa.PrimaryKeyConstraint("settings_id", name=op.f("pk_privacy_settings")),
-        **OPTIONS,
-    )
-    op.create_table(
-        "privacy_erasure_requests",
-        sa.Column("request_id", ID, autoincrement=True, nullable=False),
-        sa.Column("member_user_id", ID, nullable=False),
-        sa.Column("reason", sa.String(500)),
-        sa.Column(
-            "status",
-            sa.Enum("BEKLIYOR", "ONAYLANDI", "REDDEDILDI", name="erasurestatus"),
-            server_default="BEKLIYOR",
-            nullable=False,
-        ),
-        _created_at(),
-        sa.Column("decided_by", ID),
-        sa.Column("decided_at", sa.DateTime()),
-        sa.Column("decision_reason", sa.String(500)),
-        sa.CheckConstraint(
-            "(status = 'BEKLIYOR') = (decided_at IS NULL)",
-            name=op.f("ck_privacy_erasure_requests_decided_when_not_waiting"),
-        ),
-        _fk("privacy_erasure_requests", "member_user_id", "users.user_id"),
-        _fk("privacy_erasure_requests", "decided_by", "users.user_id"),
-        sa.PrimaryKeyConstraint("request_id", name=op.f("pk_privacy_erasure_requests")),
-        **OPTIONS,
-    )
-
 
 def downgrade() -> None:
     # Checked first: MySQL cannot roll back DDL.
     if op.get_bind().scalar(DATA_IN_USE):
         raise RuntimeError(
-            "0006 cannot be downgraded while there are payments, notes, priced subscriptions, "
-            "plans added or changed by staff, or KVKK settings, requests or confirmations"
+            "0006 cannot be downgraded while there are payments, notes, priced subscriptions or "
+            "plans added or changed by staff"
         )
-    op.drop_table("privacy_erasure_requests")
-    op.drop_table("privacy_settings")
-    for column in reversed(USER_COLUMNS):
-        op.drop_column("users", column)
     op.drop_index(op.f("ix_audit_logs_entity_id_entity_type"), "audit_logs")
     op.drop_table("subscription_notes")
     op.drop_table("subscription_payments")

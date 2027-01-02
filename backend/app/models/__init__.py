@@ -21,7 +21,6 @@ from app.modules.facilities.faults.models import FaultReport, ScrapRequest
 from app.modules.facilities.maintenance.models import MaintenancePlan, MaintenanceRecord
 from app.modules.inventory.models import Category, Equipment, StockMovement
 from app.modules.notifications.models import Notification
-from app.modules.privacy.models import ErasureRequest, PrivacySettings
 from app.modules.reservations.models import (
     AreaEquipmentLimit,
     Reservation,
@@ -42,7 +41,6 @@ __all__ = [
     "Category",
     "CreditMovement",
     "Equipment",
-    "ErasureRequest",
     "Facility",
     "FacilityClosure",
     "FacilityStatusHistory",
@@ -53,7 +51,6 @@ __all__ = [
     "Notification",
     "PasswordResetToken",
     "Person",
-    "PrivacySettings",
     "Reservation",
     "ReservationEquipmentRequest",
     "Role",

@@ -73,11 +73,6 @@ class User(Base):
     session_version: Mapped[int] = mapped_column(
         sa.Integer, nullable=False, server_default=sa.text("0")
     )
-    # KVKK (#178): which version of the Aydınlatma Metni the member read, and when.
-    privacy_notice_version: Mapped[str | None] = mapped_column(sa.String(20))
-    privacy_notice_at: Mapped[datetime | None] = mapped_column(sa.DateTime)
-    # KVKK (#178): set when an approved erasure request made this account anonymous, for good.
-    anonymized_at: Mapped[datetime | None] = mapped_column(sa.DateTime)
 
     # ORM-only (no schema change): the role is loaded together with the user.
     role: Mapped[Role] = relationship(lazy="joined", innerjoin=True)

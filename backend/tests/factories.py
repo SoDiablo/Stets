@@ -75,7 +75,6 @@ from app.modules.inventory.models import (
     TrackType,
 )
 from app.modules.notifications.models import Notification
-from app.modules.privacy.models import ErasureRequest
 from app.modules.reservations.models import (
     AreaEquipmentLimit,
     Reservation,
@@ -582,12 +581,6 @@ def make_note(session: Session, **overrides: Any) -> SubscriptionNote:
     return _save(session, SubscriptionNote(**values))
 
 
-def make_erasure_request(session: Session, **overrides: Any) -> ErasureRequest:
-    if "member_user_id" not in overrides:
-        overrides["member_user_id"] = make_member(session).user_id
-    return _save(session, ErasureRequest(**overrides))
-
-
 def make_credit_movement(
     session: Session, member: User | None = None, **overrides: Any
 ) -> CreditMovement:
@@ -680,8 +673,6 @@ FACTORIES = {
     "subscription_plans": make_plan,
     "subscription_payments": make_payment,
     "subscription_notes": make_note,
-    "privacy_erasure_requests": make_erasure_request,
-    "privacy_settings": None,  # one fixed row
     "credit_movements": make_credit_movement,
     "access_points": make_access_point,
     "access_passes": make_access_pass,

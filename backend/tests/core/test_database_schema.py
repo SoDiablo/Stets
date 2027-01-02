@@ -499,7 +499,7 @@ def test_tables_use_innodb_and_turkish_collation(db_connection: Connection):
         )
     ).all()
 
-    assert len(rows) == len(Base.metadata.tables) == 33
+    assert len(rows) == len(Base.metadata.tables) == 31
     assert {(engine, collation) for _, engine, collation in rows} == {
         ("InnoDB", "utf8mb4_turkish_ci")
     }
@@ -556,7 +556,7 @@ def test_check_constraints_exist_in_database(db_connection: Connection):
     }
 
     assert in_database == in_models
-    assert len(in_models) == 46  # 18 from Proje 2, 17 from 0004 (P3-F0), 11 from 0006 (#175, #178)
+    assert len(in_models) == 44  # 18 from Proje 2 + 17 from 0004 (P3-F0) + 9 from 0006 (#175)
 
 
 def test_recommended_indexes_exist(db_connection: Connection):
