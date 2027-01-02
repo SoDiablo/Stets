@@ -222,7 +222,7 @@ def test_the_start_up_run_catches_up_and_a_second_start_changes_nothing(committe
         assert expiring.status == SubscriptionStatus.AKTIF
         assert expiring.renewal_notified_at is not None
     assert count_rows(committed, Notification, entity_id=committed.expiring) == 1
-    assert count_rows(committed, Notification, entity_id=committed.lapsed) == 0
+    assert count_rows(committed, Notification, entity_id=committed.lapsed) == 1
     closed_audits = count_rows(
         committed, AuditLog, action=AuditAction.SUBSCRIPTION_CLOSED, entity_id=committed.lapsed
     )

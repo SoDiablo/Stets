@@ -90,3 +90,16 @@
     margin-left: auto;
   }
 }
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+.ahead {
+  margin: 0 0 var(--s-4);
+  color: var(--c-info);
+  font-weight: 600;
+}

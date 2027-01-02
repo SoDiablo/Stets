@@ -34,3 +34,9 @@ def period_on(starts_on: date, ends_on: date, grace_days: int, day: date) -> Sub
     if day <= grace_ends_on(ends_on, grace_days):
         return SubscriptionPeriod.EK_SURE
     return SubscriptionPeriod.BITTI
+
+
+def next_period_dates(starts_on: date, ends_on: date) -> tuple[date, date]:
+    """The period a renewal opens: from the day after the end, as many days as the old one."""
+    first = ends_on + timedelta(days=1)
+    return first, first + (ends_on - starts_on)

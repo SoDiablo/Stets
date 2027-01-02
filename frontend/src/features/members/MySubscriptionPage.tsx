@@ -29,12 +29,13 @@ function RenewalInfo({ item }: { item: MySubscription }) {
       </InlineAlert>
     )
   }
-  if (item.days_left > RENEWAL_NOTICE_DAYS) return null
+  if (!item.has_started || item.days_left > RENEWAL_NOTICE_DAYS) return null
   const grace = formatDate(item.grace_ends_on)
   const renew = (
     <RenewalRequestAction
       subscriptionId={item.subscription_id}
-      summary={`${subscriptionTypeLabel[item.subscription_type]}, ${formatDate(item.starts_on)} – ${formatDate(item.ends_on)}`}
+      name={`${subscriptionTypeLabel[item.subscription_type]} abonelik`}
+      nextPeriod={item.next_period}
       requested={item.renewal_requested}
     />
   )
@@ -80,12 +81,18 @@ function Subscription({ item }: { item: MySubscription }) {
     <Card
       title={`${subscriptionTypeLabel[item.subscription_type]} Abonelik`}
       action={
-        <Badge tone={paymentStatusTone[item.payment_status]}>
-          {paymentStatusLabel[item.payment_status]}
-        </Badge>
+        <span className={styles.badges}>
+          {item.has_started ? null : <Badge tone="info">Sonraki dönem</Badge>}
+          <Badge tone={paymentStatusTone[item.payment_status]}>
+            {paymentStatusLabel[item.payment_status]}
+          </Badge>
+        </span>
       }
       padded
     >
+      {item.has_started ? null : (
+        <p className={styles.ahead}>{formatDate(item.starts_on)} tarihinde başlar.</p>
+      )}
       <dl className={styles.facts}>
         {facts.map(([label, value]) => (
           <div key={label}>

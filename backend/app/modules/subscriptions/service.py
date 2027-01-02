@@ -36,6 +36,7 @@ from app.modules.subscriptions.models import Subscription as Subscription
 from app.modules.subscriptions.models import SubscriptionType as SubscriptionType
 from app.modules.subscriptions.payments import service as payments
 from app.modules.subscriptions.periods import SubscriptionPeriod, grace_ends_on, period_on
+from app.modules.subscriptions.periods import next_period_dates as next_period_dates
 from app.modules.subscriptions.schemas import (
     CreditMovementOut,
     FixedSubscriptionCreate,
