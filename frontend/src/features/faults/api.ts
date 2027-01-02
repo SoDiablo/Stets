@@ -47,7 +47,8 @@ export interface AlternativeRoom {
 }
 
 export interface FaultFilters {
-  status: FaultStatus | ''
+  /** ACIKLAR: every fault that is not solved or scrapped (the number on the dashboard). */
+  status: FaultStatus | 'ACIKLAR' | ''
   page: number
 }
 
@@ -152,7 +153,15 @@ function byId<Row>(rows: readonly Row[], id: (row: Row) => number, name: (row: R
 
 export const faultsApi = {
   list: ({ status, page }: FaultFilters, signal?: AbortSignal) =>
-    api.get<Page<Fault>>('/faults', { status, page, page_size: PAGE_SIZE }, { signal }),
+    api.get<Page<Fault>>(
+      '/faults',
+      {
+        ...(status === 'ACIKLAR' ? { open_only: true } : { status }),
+        page,
+        page_size: PAGE_SIZE,
+      },
+      { signal },
+    ),
   get: (id: number, signal?: AbortSignal) => api.get<Fault>(`/faults/${id}`, undefined, { signal }),
   create: (body: FaultBody) => api.post<Fault>('/faults', body),
   transition: (id: number, to_status: TransitionStatus, note?: string) =>

@@ -82,6 +82,8 @@ def scrap_requests_with_names(
     ]
 
 
+CLOSED_STATUSES = (FaultStatus.COZULDU, FaultStatus.HURDA)
+
 SORT_FIELDS: dict[str, Any] = {
     "reported_at": FaultReport.reported_at,
     "severity": FaultReport.severity,
@@ -92,6 +94,7 @@ SORT_FIELDS: dict[str, Any] = {
 def faults_query(
     *,
     status: FaultStatus | None = None,
+    open_only: bool = False,
     severity: FaultSeverity | None = None,
     target: str | None = None,
     facility_id: int | None = None,
@@ -105,6 +108,8 @@ def faults_query(
     )
     if status is not None:
         statement = statement.where(FaultReport.status == status)
+    if open_only:
+        statement = statement.where(FaultReport.status.not_in(CLOSED_STATUSES))
     if severity is not None:
         statement = statement.where(FaultReport.severity == severity)
     if target == "EKIPMAN":

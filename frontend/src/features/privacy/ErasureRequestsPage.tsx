@@ -1,6 +1,7 @@
 /** KVKK Talepleri — /kvkk-talepleri (#178). Yönetici approves (anonymizes) or rejects. */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import { formatDateTime } from '../../shared/format'
 import { Badge } from '../../shared/ui/Badge'
@@ -24,7 +25,11 @@ interface Decision {
 }
 
 export function ErasureRequestsPage() {
-  const [status, setStatus] = useState<ErasureStatus | ''>('')
+  // The dashboard opens the page with ?durum=BEKLIYOR.
+  const [params] = useSearchParams()
+  const [status, setStatus] = useState<ErasureStatus | ''>(
+    params.get('durum') === 'BEKLIYOR' ? 'BEKLIYOR' : '',
+  )
   const [page, setPage] = useState(1)
   const [decision, setDecision] = useState<Decision | null>(null)
   const requests = useQuery({

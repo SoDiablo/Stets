@@ -7,18 +7,19 @@ A count is `null` while its provider's stats() is not merged yet; the screen sho
 "Veri hazırlanıyor" instead of a made-up number.
 """
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
 from app.core.models import AlertType
 from app.core.time import UtcDateTime
 
 
 class RecentAlert(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     alert_id: int
     alert_type: AlertType
     message: str
+    entity_type: str
+    entity_id: int | None
+    is_read: bool
     created_at: UtcDateTime
 
 

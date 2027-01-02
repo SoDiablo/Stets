@@ -118,8 +118,11 @@ export interface Reservation {
 
 export interface ReservationFilters {
   day: string
+  /** Also the days after `day`. */
+  andLater: boolean
   facilityId: string
-  status: ReservationStatus | ''
+  /** GECERLI: without cancelled and postponed ones (the number on the dashboard). */
+  status: ReservationStatus | 'GECERLI' | ''
   page: number
 }
 
@@ -152,10 +155,17 @@ export const reservationsApi = {
     api.get<MemberBookingInfo>(`/reservations/members/${userId}`, undefined, { signal }),
   create: (body: ReservationBody) => api.post<ReservationCreated>('/reservations', body),
   cancel: (id: number) => api.post<{ credit_returned: boolean }>(`/reservations/${id}/cancel`, {}),
-  list: ({ day, facilityId, status, page }: ReservationFilters, signal?: AbortSignal) =>
+  list: ({ day, andLater, facilityId, status, page }: ReservationFilters, signal?: AbortSignal) =>
     api.get<Page<Reservation>>(
       '/reservations',
-      { day, facility_id: facilityId, status, page, page_size: PAGE_SIZE },
+      {
+        day,
+        and_later: (day && andLater) || undefined,
+        facility_id: facilityId,
+        ...(status === 'GECERLI' ? { valid_only: true } : { status }),
+        page,
+        page_size: PAGE_SIZE,
+      },
       { signal },
     ),
 }

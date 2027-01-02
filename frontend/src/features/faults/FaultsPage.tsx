@@ -12,6 +12,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { usePermission } from '../../shared/hooks/useAuth'
+import { useScrollToHash } from '../../shared/hooks/useScrollToHash'
 import { ApiError } from '../../shared/api/client'
 import { formatDateTime } from '../../shared/format'
 import {
@@ -37,7 +38,6 @@ import {
   faultsApi,
   type Fault,
   type FaultFilters,
-  type FaultStatus,
 } from './api'
 import { FaultDetailModal } from './FaultDetailModal'
 import { FaultReportForm } from './FaultReportForm'
@@ -49,18 +49,24 @@ const NO_FILTERS: FaultFilters = { status: '', page: 1 }
 
 export function FaultsPage() {
   const { hasRole } = usePermission()
-  const [filters, setFilters] = useState<FaultFilters>(NO_FILTERS)
   // In the URL, so a notification can open one fault (P3-K3): /arizalar?ariza=12
   const [params, setParams] = useSearchParams()
+  // The dashboard card opens the page with ?durum=ACIKLAR.
+  const [filters, setFilters] = useState<FaultFilters>(() => ({
+    ...NO_FILTERS,
+    status: params.get('durum') === 'ACIKLAR' ? 'ACIKLAR' : '',
+  }))
   const openFault = Number(params.get('ariza')) || null
   const setOpenFault = (id: number | null) =>
-    setParams(id === null ? {} : { ariza: String(id) }, { replace: true })
+    setParams(id === null ? {} : { ariza: String(id) }, { replace: true, preventScrollReset: true })
 
   const faults = useQuery({
     queryKey: faultKeys.list(filters),
     queryFn: ({ signal }) => faultsApi.list(filters, signal),
     placeholderData: keepPreviousData,
   })
+
+  useScrollToHash(!faults.isPending)
 
   const columns: Column<Fault>[] = [
     { key: 'date', header: 'Tarih', render: (fault) => formatDateTime(fault.reported_at) },
@@ -163,10 +169,11 @@ export function FaultsPage() {
                 name="status"
                 value={filters.status}
                 onChange={(event) =>
-                  setFilters({ status: event.target.value as FaultStatus | '', page: 1 })
+                  setFilters({ status: event.target.value as FaultFilters['status'], page: 1 })
                 }
               >
                 <option value="">Tüm durumlar</option>
+                <option value="ACIKLAR">Açık olanlar (tümü)</option>
                 {FAULT_STATUSES.map((status) => (
                   <option key={status} value={status}>
                     {faultStatusLabel[status]}

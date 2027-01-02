@@ -10,7 +10,7 @@ from collections.abc import Collection
 
 from sqlalchemy.orm import Session
 
-from app.core.alerts import IDENTIFYING_TARGET, VISIBLE_ALERT_TYPES
+from app.core.alerts import VISIBLE_ALERT_TYPES, alert_entity
 from app.core.errors import NotFoundError
 from app.core.models import Alert, AlertStatus, AlertType, RoleName, User
 from app.core.time import utc_now
@@ -21,12 +21,6 @@ from app.modules.notifications.schemas import NotificationItem, NotificationList
 LIST_LIMIT = 50
 TITLE_MAX_LENGTH = 150
 MESSAGE_MAX_LENGTH = 500
-
-ALERT_ENTITY = {
-    "equipment_id": "equipment",
-    "assignment_id": "assignment",
-    "plan_id": "maintenance_plan",
-}
 
 
 def notify_user(
@@ -78,14 +72,12 @@ def _alert_types(user: User) -> frozenset[AlertType]:
 
 
 def _from_alert(alert: Alert) -> NotificationItem:
-    target = IDENTIFYING_TARGET[alert.alert_type]
     return NotificationItem(
         source="alert",
         id=alert.alert_id,
         alert_type=alert.alert_type,
         message=alert.message,
-        entity_type=ALERT_ENTITY[target],
-        entity_id=getattr(alert, target),
+        **alert_entity(alert),
         is_read=alert.status != AlertStatus.ACIK,
         created_at=alert.created_at,
     )

@@ -1,32 +1,18 @@
 /** The notification rows and their "okundu" actions: used by the bell and "Bildirimlerim". */
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router'
-import { ApiError } from '../../shared/api/client'
 import { formatDateTime } from '../../shared/format'
 import { usePermission } from '../../shared/hooks/useAuth'
 import { alertTypeLabel } from '../../shared/labels/tr'
 import { Button } from '../../shared/ui/Button'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
-import { useToast } from '../../shared/ui/toast-context'
 import { timeAgo } from '../dashboard/relative-time'
-import { notificationKeys, notificationsApi, type NotificationItem } from './api'
+import { notificationsApi, type NotificationItem } from './api'
 import styles from './NotificationBell.module.css'
 import { notificationTarget } from './target'
 import type { useNotifications } from './use-notifications'
+import { useOpenRecord, useReadMutation } from './use-open-record'
 
 function titleOf(item: NotificationItem): string {
   return item.title ?? (item.alert_type ? alertTypeLabel[item.alert_type] : 'Bildirim')
-}
-
-function useReadMutation<T>(mutationFn: (value: T) => Promise<void>) {
-  const toast = useToast()
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
-    onError: (error: Error) =>
-      toast.show(error instanceof ApiError ? error.message : 'Bildirim güncellenemedi.', 'error'),
-  })
 }
 
 export function MarkAllReadButton({ unread }: { unread: number }) {
@@ -50,20 +36,7 @@ export interface NotificationItemsProps {
 
 export function NotificationItems({ list, onOpened }: NotificationItemsProps) {
   const { canOpenPage } = usePermission()
-  const navigate = useNavigate()
-  const toast = useToast()
-  const markRead = useReadMutation(notificationsApi.markRead)
-
-  const openRecord = async (item: NotificationItem, target: () => string | Promise<string>) => {
-    if (!item.is_read) markRead.mutate(item)
-    try {
-      const path = await target()
-      onOpened?.()
-      void navigate(path)
-    } catch (error) {
-      toast.show(error instanceof ApiError ? error.message : 'Kayıt açılamadı.', 'error')
-    }
-  }
+  const { open: openRecord, markRead } = useOpenRecord(onOpened)
 
   const renderItem = (item: NotificationItem) => {
     const target = notificationTarget(item, canOpenPage)

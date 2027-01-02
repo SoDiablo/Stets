@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { Outlet, useLocation } from 'react-router'
+import { Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { PrivacyLinks } from '../features/privacy/PrivacyLinks'
 import { Skeleton } from '../shared/ui/States'
 import { Header } from './Header'
@@ -81,6 +81,8 @@ export function AppLayout() {
             <Outlet />
           </Suspense>
         </main>
+        {/* A new page starts at the top (#192); "Geri" returns to the old position. */}
+        <ScrollRestoration />
         <footer className={styles.footer}>
           <PrivacyLinks />
         </footer>

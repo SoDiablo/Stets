@@ -179,7 +179,7 @@ export function ScrapRequestsCard({ onOpenFault, canDecide }: ScrapRequestsCardP
   }
 
   return (
-    <Card>
+    <Card id="hurda-talepleri">
       <div className={`${styles.listHead} ${styles.listHeadAlone}`}>
         <h2 className={styles.cardTitle}>Hurda Talepleri</h2>
       </div>

@@ -21,7 +21,7 @@ def count_today(session: Session) -> int:
     return repository.count_starting(
         session,
         *day_range(today, today),
-        without=(ReservationStatus.IPTAL, ReservationStatus.ERTELENDI),
+        without=repository.NOT_HELD,
     )
 
 

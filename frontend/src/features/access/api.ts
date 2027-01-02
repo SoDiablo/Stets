@@ -35,6 +35,7 @@ export interface ScanResult {
 /** A member who is inside now. */
 export interface InsideMember {
   user_id: number
+  full_name: string
   facility_name: string
   entered_at: string
 }

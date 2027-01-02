@@ -259,12 +259,17 @@ def for_member(session: Session, member_user_id: int) -> list[Reservation]:
     )
 
 
+#: Reservations of a day that do not take place.
+NOT_HELD = (ReservationStatus.IPTAL, ReservationStatus.ERTELENDI)
+
+
 def reservations_query(
     *,
     facility_id: int | None = None,
     starts_from: datetime | None = None,
     starts_before: datetime | None = None,
     status: ReservationStatus | None = None,
+    without: Collection[ReservationStatus] = (),
 ) -> Select[tuple[Reservation, str, str]]:
     """(reservation, member name, name of who booked), earliest first."""
     member, creator = aliased(User), aliased(User)
@@ -282,6 +287,8 @@ def reservations_query(
         statement = statement.where(Reservation.starts_at < starts_before)
     if status is not None:
         statement = statement.where(Reservation.status == status)
+    if without:
+        statement = statement.where(Reservation.status.not_in(without))
     return statement
 
 

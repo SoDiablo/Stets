@@ -354,11 +354,15 @@ def list_reservations(
     params: PageParams,
     *,
     day: date | None = None,
+    and_later: bool = False,
     facility_id: int | None = None,
     status: ReservationStatus | None = None,
+    valid_only: bool = False,
 ) -> Page[ReservationOut]:
-    """Staff list, earliest first."""
+    """Staff list, earliest first. `and_later`: from `day` on; `valid_only`: NOT_HELD left out."""
     starts_from, starts_before = day_range(day, day) if day else (None, None)
+    if and_later:
+        starts_before = None
     page = paginate(
         session,
         repository.reservations_query(
@@ -366,6 +370,7 @@ def list_reservations(
             starts_from=starts_from,
             starts_before=starts_before,
             status=status,
+            without=repository.NOT_HELD if valid_only else (),
         ),
         params,
     )

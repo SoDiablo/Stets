@@ -31,6 +31,8 @@ export interface PlanFilters {
   maintenanceType: MaintenanceType | ''
   /** '' = the passive plans too. */
   active: 'true' | ''
+  /** Due within 3 days, overdue ones included (the dashboard card). */
+  dueSoon?: boolean
   page: number
 }
 
@@ -166,13 +168,17 @@ export const maintenanceKeys = {
 }
 
 export const maintenanceApi = {
-  listPlans: ({ facilityId, maintenanceType, active, page }: PlanFilters, signal?: AbortSignal) =>
+  listPlans: (
+    { facilityId, maintenanceType, active, dueSoon, page }: PlanFilters,
+    signal?: AbortSignal,
+  ) =>
     api.get<Page<MaintenancePlan>>(
       '/maintenance-plans',
       {
         facility_id: facilityId,
         maintenance_type: maintenanceType,
         is_active: active,
+        due_within_days: dueSoon ? 3 : undefined,
         page,
         page_size: PAGE_SIZE,
       },

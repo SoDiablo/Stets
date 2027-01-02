@@ -26,6 +26,13 @@ const FULL: DashboardSummary = {
   recent_alerts: [],
 }
 
+const PAYMENTS = {
+  collected_today: '1250.00',
+  collected_month: '9000.00',
+  outstanding_total: '500.00',
+  late_count: 2,
+}
+
 const NOTHING_READY: DashboardSummary = {
   total_products: null,
   total_quantity: null,
@@ -43,6 +50,8 @@ function openDashboard(summary: unknown) {
   const api = mockApi({
     'GET /api/v1/auth/me': ME,
     'GET /api/v1/dashboard/summary': summary as object,
+    'GET /api/v1/subscription-payments/summary': PAYMENTS,
+    'GET /api/v1/privacy/erasure-requests': { items: [], total: 0, page: 1, page_size: 20 },
   })
   window.localStorage.setItem('stets.v1.hadSession', '1')
   window.history.replaceState(null, '', '/')
@@ -135,12 +144,18 @@ describe('Genel Bakış (FR-38, K1)', () => {
           alert_id: 9,
           alert_type: 'DUSUK_STOK',
           message: 'Futbol Topu stok seviyesi kritik (8/10).',
+          entity_type: 'equipment',
+          entity_id: 12,
+          is_read: true,
           created_at: recent,
         },
         {
           alert_id: 8,
           alert_type: 'IADE_GECIKTI',
           message: 'Basketbol Topu, 3 gün gecikti.',
+          entity_type: 'assignment',
+          entity_id: 4,
+          is_read: false,
           created_at: recent,
         },
       ],

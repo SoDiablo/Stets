@@ -24,6 +24,9 @@ if (!HTMLDialogElement.prototype.showModal) {
   }
 }
 
+// jsdom cannot scroll.
+window.scrollTo = () => {}
+
 // jsdom has no matchMedia; report a wide (desktop) screen.
 if (!window.matchMedia) {
   window.matchMedia = (query: string) =>

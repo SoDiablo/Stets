@@ -143,6 +143,7 @@ def list_assignments(
     person_id: int | None = Query(None, gt=0),
     equipment_id: int | None = Query(None, gt=0),
     overdue_only: bool = Query(False),
+    open_only: bool = Query(False, description="Kapanmamış zimmetler."),
     date_from: date | None = Query(None),
     date_to: date | None = Query(None),
     page: PageParams = Depends(page_params),
@@ -157,6 +158,7 @@ def list_assignments(
         person_id=person_id,
         equipment_id=equipment_id,
         overdue_only=overdue_only,
+        open_only=open_only,
         date_from=date_from,
         date_to=date_to,
     )

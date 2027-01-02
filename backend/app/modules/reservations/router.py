@@ -107,13 +107,23 @@ def create_reservation(
 )
 def list_reservations(
     day: date | None = Query(None, description="Randevu günü (Europe/Istanbul)."),
+    and_later: bool = Query(False, description="`day` ve sonraki günler."),
     facility_id: int | None = Query(None, gt=0),
     status: ReservationStatus | None = None,
+    valid_only: bool = Query(False, description="İptal ve ertelenen randevular hariç."),
     page: PageParams = Depends(page_params),
     _user: User = Depends(desk_staff),
     session: Session = Depends(get_db),
 ) -> Page[ReservationOut]:
-    return service.list_reservations(session, page, day=day, facility_id=facility_id, status=status)
+    return service.list_reservations(
+        session,
+        page,
+        day=day,
+        and_later=and_later,
+        facility_id=facility_id,
+        status=status,
+        valid_only=valid_only,
+    )
 
 
 @router.get(

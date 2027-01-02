@@ -52,6 +52,7 @@ scrap_readers = require_roles(RoleName.DEPO_SORUMLUSU, RoleName.YONETICI)
 )
 def list_faults(
     status_filter: FaultStatus | None = Query(None, alias="status", description="Durum kodu."),
+    open_only: bool = Query(False, description="Çözülmemiş ve hurdaya ayrılmamış arızalar."),
     severity: FaultSeverity | None = Query(None, description="Öncelik kodu."),
     target: FaultTarget | None = Query(None, description="EKIPMAN veya SAHA."),
     facility_id: int | None = Query(None, gt=0, description="Yalnız bu sahanın arızaları."),
@@ -65,6 +66,7 @@ def list_faults(
         session,
         page,
         status=status_filter,
+        open_only=open_only,
         severity=severity,
         target=target,
         facility_id=facility_id,

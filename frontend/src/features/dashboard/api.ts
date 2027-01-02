@@ -9,6 +9,9 @@ export interface RecentAlert {
   alert_id: number
   alert_type: AlertType
   message: string
+  entity_type: string
+  entity_id: number | null
+  is_read: boolean
   created_at: string
 }
 

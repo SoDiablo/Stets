@@ -1,6 +1,7 @@
 /** Randevular — /randevular (P3-H1, #121). Yönetici and Teknik Personel. */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import {
   reservationStatusLabel,
@@ -10,7 +11,7 @@ import {
 import { Badge } from '../../shared/ui/Badge'
 import { Button, LinkButton } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
-import { DateInput, Select } from '../../shared/ui/Field'
+import { Checkbox, DateInput, Select } from '../../shared/ui/Field'
 import { CalendarIcon, PlusIcon } from '../../shared/ui/icons'
 import { ConfirmDialog } from '../../shared/ui/Modal'
 import { Page } from '../../shared/ui/Page'
@@ -30,6 +31,8 @@ import { slotText } from './dates'
 import { todayIso } from '../maintenance/record-schema'
 import styles from './Reservations.module.css'
 
+type Status = ReservationFilters['status']
+const VALID = 'GECERLI'
 const STATUSES = Object.keys(reservationStatusLabel) as ReservationStatus[]
 /** Also areas that are closed now: they can have reservations. */
 const SPORT_AREAS: FacilityFilters = {
@@ -71,12 +74,18 @@ export function ReservationsPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const [cancelling, setCancelling] = useState<Reservation | null>(null)
-  const [filters, setFilters] = useState<ReservationFilters>(() => ({
-    day: todayIso(),
-    facilityId: '',
-    status: '',
-    page: 1,
-  }))
+  // From the dashboard: ?durum=GECERLI (today's) and ?durum=ERTELENDI&sonrasi=1 (postponed).
+  const [params] = useSearchParams()
+  const [filters, setFilters] = useState<ReservationFilters>(() => {
+    const wanted = params.get('durum') ?? ''
+    return {
+      day: todayIso(),
+      andLater: params.get('sonrasi') === '1',
+      facilityId: '',
+      status: wanted === VALID || wanted in reservationStatusLabel ? (wanted as Status) : '',
+      page: 1,
+    }
+  })
   const change = (next: Partial<ReservationFilters>) =>
     setFilters((current) => ({ ...current, page: 1, ...next }))
   const areas = useQuery({
@@ -175,6 +184,12 @@ export function ReservationsPage() {
             value={filters.day}
             onChange={(event) => change({ day: event.target.value })}
           />
+          <Checkbox
+            label="Sonraki günler de"
+            checked={filters.andLater}
+            disabled={!filters.day}
+            onChange={(event) => change({ andLater: event.target.checked })}
+          />
           <Select
             aria-label="Alan"
             value={filters.facilityId}
@@ -190,9 +205,10 @@ export function ReservationsPage() {
           <Select
             aria-label="Durum"
             value={filters.status}
-            onChange={(event) => change({ status: event.target.value as ReservationStatus | '' })}
+            onChange={(event) => change({ status: event.target.value as Status })}
           >
             <option value="">Tüm Durumlar</option>
+            <option value={VALID}>Geçerli (iptal ve ertelenen hariç)</option>
             {STATUSES.map((status) => (
               <option key={status} value={status}>
                 {reservationStatusLabel[status]}

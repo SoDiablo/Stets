@@ -101,7 +101,13 @@ describe('Ürün / Stok Listesi search and filters (FR-11, [L6])', () => {
       within(screen.getByRole('combobox', { name: 'Stok durumu' }))
         .getAllByRole('option')
         .map((option) => option.textContent),
-    ).toEqual(['Tüm Durumlar', 'Yeterli', 'Düşük Stok', 'Tükendi'])
+    ).toEqual([
+      'Tüm Durumlar',
+      'Minimumda, altında veya tükendi',
+      'Yeterli',
+      'Düşük Stok',
+      'Tükendi',
+    ])
   })
 
   it('sends the search text to the server after typing stops', async () => {

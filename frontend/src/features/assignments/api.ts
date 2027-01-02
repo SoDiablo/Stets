@@ -70,8 +70,9 @@ export const personsApi = {
     api.post<Person>(`/persons/${id}/assignment-exceptions`, { reason }),
 }
 export const assignmentsApi = {
-  list: (params: { page?: number; page_size?: number; overdue_only?: boolean } = {}) =>
-    api.get<Page<Assignment>>('/assignments', { page: 1, page_size: 20, ...params }),
+  list: (
+    params: { page?: number; page_size?: number; overdue_only?: boolean; open_only?: boolean } = {},
+  ) => api.get<Page<Assignment>>('/assignments', { page: 1, page_size: 20, ...params }),
   create: (body: { person_id: number; equipment_id: number; quantity: number; due_date: string }) =>
     api.post<Assignment>('/assignments', body),
   equipment: () =>

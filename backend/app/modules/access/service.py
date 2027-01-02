@@ -228,6 +228,7 @@ def list_inside(session: Session) -> list[InsideOut]:
     return [
         InsideOut(
             user_id=entry.member_user_id,
+            full_name=session.get(User, entry.member_user_id).full_name,
             facility_name=facilities.get_facility(session, entry.facility_id).name,
             entered_at=entry.created_at,
         )

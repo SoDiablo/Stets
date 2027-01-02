@@ -8,7 +8,7 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useState, type ChangeEvent, type KeyboardEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import { addDays } from '../maintenance/plan-schema'
 import { todayIso } from '../maintenance/record-schema'
@@ -16,6 +16,7 @@ import { assignmentsApi, personKeys, personsApi } from './api'
 import type { Person, PersonType } from './api'
 import { PersonCard } from './PersonCard'
 import { usePermission } from '../../shared/hooks/useAuth'
+import { useScrollToHash } from '../../shared/hooks/useScrollToHash'
 import { personTypeLabel, userActiveLabel, userActiveTone } from '../../shared/labels/tr'
 import { formatDate, formatPhone } from '../../shared/format'
 import { Badge } from '../../shared/ui/Badge'
@@ -56,7 +57,11 @@ export function AssignmentsPage() {
   const isManager = hasRole('YONETICI')
   /** Yönetici edits persons too; adding one and the status stay with Depo. */
   const canEdit = canWrite || isManager
-  const [tab, setTab] = useState<'persons' | 'assignments'>('persons')
+  // From the dashboard: ?sekme=zimmetler, with &gecikmis=1 or #aktif-zimmetler (the list)
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<'persons' | 'assignments'>(
+    params.get('sekme') === 'zimmetler' ? 'assignments' : 'persons',
+  )
   const [people, setPeople] = useState<Person[]>([])
   const [peoplePage, setPeoplePage] = useState(1)
   const [peopleTotal, setPeopleTotal] = useState(0)
@@ -79,7 +84,7 @@ export function AssignmentsPage() {
   >([])
   const [assignmentsPage, setAssignmentsPage] = useState(1)
   const [assignmentsTotal, setAssignmentsTotal] = useState(0)
-  const [overdueOnly, setOverdueOnly] = useState(false)
+  const [overdueOnly, setOverdueOnly] = useState(params.get('gecikmis') === '1')
   // UI-6 / F4: closed assignments are hidden by default.
   const [showClosed, setShowClosed] = useState(false)
   const [equipment, setEquipment] = useState<
@@ -133,14 +138,19 @@ export function AssignmentsPage() {
   )
   useEffect(() => {
     void assignmentsApi
-      .list({ page: assignmentsPage, page_size: PAGE_SIZE, overdue_only: overdueOnly })
+      .list({
+        page: assignmentsPage,
+        page_size: PAGE_SIZE,
+        overdue_only: overdueOnly,
+        open_only: !showClosed,
+      })
       .then((r) => {
         setAssignments(r.items)
         setAssignmentsTotal(r.total)
       })
       .catch(() => undefined)
     void loadEquipment()
-  }, [assignmentsPage, overdueOnly, loadEquipment])
+  }, [assignmentsPage, overdueOnly, showClosed, loadEquipment])
 
   const history = useQuery({
     queryKey: personKeys.history(picked?.person_id ?? 0),
@@ -275,6 +285,7 @@ export function AssignmentsPage() {
         page: assignmentsPage,
         page_size: PAGE_SIZE,
         overdue_only: overdueOnly,
+        open_only: !showClosed,
       })
       setAssignments(refreshed.items)
       setAssignmentsTotal(refreshed.total)
@@ -332,6 +343,7 @@ export function AssignmentsPage() {
         page: assignmentsPage,
         page_size: PAGE_SIZE,
         overdue_only: overdueOnly,
+        open_only: !showClosed,
       })
       setAssignments(refreshed.items)
       setAssignmentsTotal(refreshed.total)
@@ -343,6 +355,8 @@ export function AssignmentsPage() {
       else toast.show('İade kaydedilemedi.', 'error')
     }
   }
+
+  useScrollToHash(assignments.length > 0)
 
   const personColumns: Column<Person>[] = [
     {
@@ -483,13 +497,6 @@ export function AssignmentsPage() {
 
   const selectedEquipment = equipment.find((item) => String(item.equipment_id) === equipmentId)
   const isSerial = selectedEquipment?.track_type === 'SERINO'
-  // UI-6 / F4: only the open assignments (Açık / Gecikmiş) are listed by default.
-  const visibleAssignments = showClosed
-    ? assignments
-    : assignments.filter((assignment) => assignment.status !== 'KAPANDI')
-  const visibleAssignmentsTotal = showClosed
-    ? assignmentsTotal
-    : assignments.filter((assignment) => assignment.status !== 'KAPANDI').length
   // The assignment the return form is working on (UI-6 / F1: the upper bound of the quantity).
   const returnAssignment = assignments.find((assignment) => assignment.assignment_id === returnId)
 
@@ -709,6 +716,7 @@ export function AssignmentsPage() {
             ) : null}
           </Card>
           <Card
+            id="aktif-zimmetler"
             title="Aktif Zimmetler"
             padded
             action={
@@ -748,12 +756,12 @@ export function AssignmentsPage() {
             ) : null}
             <Table
               columns={assignmentColumns}
-              rows={visibleAssignments}
+              rows={assignments}
               rowKey={(assignment) => assignment.assignment_id}
               caption="Zimmet listesi"
             />
             <Pagination
-              total={visibleAssignmentsTotal}
+              total={assignmentsTotal}
               page={assignmentsPage}
               pageSize={PAGE_SIZE}
               onPageChange={setAssignmentsPage}

@@ -273,7 +273,17 @@ def test_each_role_sees_only_its_open_alert_types(
 
     assert {alert["alert_type"] for alert in alerts} == {type_.value for type_ in expected}
     assert all(
-        set(alert) == {"alert_id", "alert_type", "message", "created_at"} for alert in alerts
+        set(alert)
+        == {
+            "alert_id",
+            "alert_type",
+            "message",
+            "entity_type",
+            "entity_id",
+            "is_read",
+            "created_at",
+        }
+        for alert in alerts
     )
 
 

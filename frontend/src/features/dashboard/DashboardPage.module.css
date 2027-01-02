@@ -16,6 +16,13 @@
   margin-top: var(--s-5);
 }
 
+.actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+}
+
 .list {
   margin: 0;
   padding: 0;
@@ -73,6 +80,19 @@
   overflow-wrap: anywhere;
 }
 
+.open {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.open:hover b {
+  text-decoration: underline;
+}
+
 .text b {
   font-weight: 600;
   color: var(--c-ink);
@@ -88,6 +108,18 @@
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s-3);
+  }
+
+  .actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: var(--s-3) var(--s-4);
+  }
+
+  /* "Ekipman Talepleri (12)" may take two lines. */
+  .actions > a {
+    height: auto;
+    padding: var(--s-2);
+    white-space: normal;
   }
 
   .item {

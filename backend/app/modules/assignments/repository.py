@@ -152,6 +152,7 @@ def assignment_rows(
     person_id: int | None = None,
     equipment_id: int | None = None,
     overdue_only: bool = False,
+    open_only: bool = False,
     date_from: date | None = None,
     date_to: date | None = None,
     assignment_id: int | None = None,
@@ -183,6 +184,8 @@ def assignment_rows(
             Assignment.status.in_([AssignmentStatus.ACIK, AssignmentStatus.GECIKMIS]),
             Assignment.due_date < today_local(),
         )
+    if open_only:
+        statement = statement.where(Assignment.status != AssignmentStatus.KAPANDI)
     if date_from is not None:
         statement = statement.where(Assignment.issue_date >= date_from)
     if date_to is not None:
