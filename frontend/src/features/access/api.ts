@@ -36,6 +36,25 @@ export interface InsideMember {
   entered_at: string
 }
 
+export type AccessMethod = 'QR_OKUT' | 'QR_OLUSTUR' | 'ERISIM_QR'
+export const methodLabel: Record<AccessMethod | 'PERSONEL' | 'OTOMATIK', string> = {
+  QR_OKUT: 'QR Okut',
+  QR_OLUSTUR: 'QR Oluştur',
+  ERISIM_QR: "Erişim QR'ı",
+  PERSONEL: 'Personel çıkışı',
+  OTOMATIK: 'Otomatik çıkış',
+}
+
+/** One entry of the member and its exit; null = still inside. */
+export interface Visit {
+  visit_id: number
+  facility_name: string
+  entered_at: string
+  entry_method: AccessMethod
+  exited_at: string | null
+  exit_method: keyof typeof methodLabel | null
+}
+
 export interface ReservationOption {
   reservation_id: number
   facility_name: string
@@ -64,6 +83,7 @@ export const accessKeys = {
   areas: ['access', 'areas'] as const,
   inside: ['access', 'inside'] as const,
   myQr: ['access', 'my-qr'] as const,
+  myHistory: ['access', 'my-history'] as const,
   reservations: (userId: number) => ['access', 'reservations', userId] as const,
 }
 
@@ -74,6 +94,8 @@ export const accessApi = {
   pointsPdf: (facilityId: number) =>
     api.download(`/access/areas/${facilityId}/points/pdf`, undefined, 'kapi-kodlari.pdf'),
   myQr: (signal?: AbortSignal) => api.get<MemberQr>('/access/my-qr', undefined, { signal }),
+  myHistory: (signal?: AbortSignal) =>
+    api.get<Visit[]>('/access/my-history', undefined, { signal }),
   scanGate: (code: string) => api.post<ScanResult>('/access/scan', { code }),
   scanAtReader: (facilityId: number, direction: AccessDirection, code: string) =>
     api.post<ScanResult>('/access/reader/scan', { facility_id: facilityId, direction, code }),

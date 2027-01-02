@@ -14,7 +14,7 @@ member is logged.
 """
 
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +22,7 @@ from app.core import audit, deletion
 from app.core.audit import AuditAction
 from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.core.models import RoleName, User
-from app.core.time import format_datetime, utc_now
+from app.core.time import format_datetime, to_local, utc_now
 from app.modules.access import entry_rules, member_qr, qr_image, repository
 from app.modules.access.entry_rules import AccessDecision as AccessDecision  # re-export
 from app.modules.access.models import (
@@ -35,6 +35,7 @@ from app.modules.access.models import (
 from app.modules.access.models import AccessMethod as AccessMethod  # re-export
 from app.modules.access.schemas import (
     AreaOut,
+    ExitMethod,
     InsideOut,
     MemberQrOut,
     PassCreate,
@@ -42,8 +43,10 @@ from app.modules.access.schemas import (
     PointOut,
     ReservationOption,
     ScanResult,
+    VisitOut,
 )
 from app.modules.facilities.facilities import service as facilities
+from app.modules.notifications import service as notifications
 from app.modules.reservations import service as reservations
 
 POINT_ENTITY = "access_point"
@@ -51,12 +54,14 @@ STAFF_QR_ENTITY = "access_pass"
 LOG_ENTITY = "access_log"
 EXIT_BY_STAFF = "Personel çıkışı"
 EXIT_BY_SYSTEM = "Otomatik çıkış"
+HISTORY_WINDOW = timedelta(hours=48)
 GATE_PREFIX = "K-"
 STAFF_QR_PREFIX = "E-"
 DIRECTION_TITLE = {AccessDirection.GIRIS: "GİRİŞ", AccessDirection.CIKIS: "ÇIKIŞ"}
 
 QR_DISABLED = "Bu alanda QR ile giriş kullanılmıyor."
 UNKNOWN_CODE = "Bu QR kodu STETS'e ait değil."
+ENTRY_NOTICE = "Bu girişi siz yapmadıysanız tesis görevlisine haber verin ve parolanızı değiştirin."
 NOT_A_GATE_CODE = "Bu bir kapı kodu değil. Kapıda asılı QR kodunu okutun."
 GATE_CODE_AT_READER = "Bu bir kapı kodu. Üyenin QR'ını kameraya gösterin."
 OLD_GATE_CODE = "Bu kapı kodu artık geçerli değil. Görevliye haber verin."
@@ -101,7 +106,7 @@ def check_in(
     """Decide and log one entry attempt inside the caller's transaction (no commit)."""
     repository.get_user(session, member_user_id, for_update=True)
     decision = entry_rules.entry_decision(session, member_user_id, facility_id)
-    _log(
+    log = _log(
         session,
         decision,
         AccessDirection.GIRIS,
@@ -112,6 +117,17 @@ def check_in(
         pass_id=pass_id,
         reader_user_id=reader_user_id,
     )
+    if decision.accepted:
+        # The owner of the account sees at once when somebody else entered with it.
+        area = facilities.get_facility(session, facility_id).name
+        notifications.notify_user(
+            session,
+            member_user_id,
+            f"Giriş yapıldı: {area} – {to_local(utc_now()):%H:%M}",
+            ENTRY_NOTICE,
+            entity_type=LOG_ENTITY,
+            entity_id=log.log_id,
+        )
     return decision
 
 
@@ -150,8 +166,8 @@ def _log(
     facility_id: int,
     method: AccessMethod,
     **source: int | None,
-) -> None:
-    repository.add(
+) -> AccessLog:
+    return repository.add(
         session,
         AccessLog(
             member_user_id=member_user_id,
@@ -174,6 +190,33 @@ def _log(
 def list_for_user(session: Session, member_user_id: int) -> list[AccessLog]:
     """#178: every entry and exit attempt of one member, newest first."""
     return repository.logs_of(session, member_user_id)
+
+
+def my_history(session: Session, member: User) -> list[VisitOut]:
+    """The member's own visits with an entry or exit in the last 48 hours, newest first."""
+    since = utc_now() - HISTORY_WINDOW
+    logs = repository.accepted_since(session, member.user_id, since)
+    closed = repository.closed_by(session, [log.log_id for log in logs], LOG_ENTITY)
+    visits: list[VisitOut] = []
+    for log in logs:
+        if log.direction == AccessDirection.GIRIS:
+            visits.append(
+                VisitOut(
+                    visit_id=log.log_id,
+                    facility_name=facilities.get_facility(session, log.facility_id).name,
+                    entered_at=log.created_at,
+                    entry_method=log.method,
+                    exited_at=None,
+                    exit_method=None,
+                )
+            )
+        elif visits and visits[-1].exited_at is None:
+            visits[-1].exited_at = log.created_at
+            visits[-1].exit_method = ExitMethod(log.method)
+            if log.log_id in closed:  # an exit without a scan keeps the method of its entry
+                by_staff = closed[log.log_id] is not None
+                visits[-1].exit_method = ExitMethod.PERSONEL if by_staff else ExitMethod.OTOMATIK
+    return visits[::-1]
 
 
 def pass_ids_of(session: Session, member_user_id: int) -> list[int]:

@@ -16,6 +16,7 @@ import { ConfirmDialog } from '../../shared/ui/Modal'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
 import { useToast } from '../../shared/ui/toast-context'
+import { EntryHistoryCard } from '../access/EntryHistoryCard'
 import styles from './MemberPanel.module.css'
 import { myApi, myKeys, type EquipmentRequest, type MyReservation } from './my-api'
 
@@ -95,6 +96,7 @@ export function MyReservationsPage() {
             </EmptyState>
           )}
         </Card>
+        <EntryHistoryCard />
         <Card title="Geçmiş randevular">
           {past.length > 0 ? (
             <ul className={styles.rows}>{past.map(row)}</ul>

@@ -5,7 +5,8 @@ from datetime import datetime
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.core.models import User
+from app.core.audit import AuditAction
+from app.core.models import AuditLog, User
 from app.modules.access.models import (
     AccessDirection,
     AccessLog,
@@ -133,6 +134,40 @@ def open_entries(session: Session, before: datetime | None = None) -> list[Acces
 def logs_of(session: Session, member_user_id: int) -> list[AccessLog]:
     statement = select(AccessLog).where(AccessLog.member_user_id == member_user_id)
     return list(session.scalars(statement.order_by(AccessLog.log_id.desc())))
+
+
+def accepted_since(session: Session, member_user_id: int, since: datetime) -> list[AccessLog]:
+    """Accepted entries and exits since then, oldest first. When the first one is an exit, or there
+    is none, the entry it belongs to (made before `since`) comes first."""
+    mine = (AccessLog.member_user_id == member_user_id, ACCEPTED)
+    logs = list(
+        session.scalars(
+            select(AccessLog)
+            .where(*mine, AccessLog.created_at >= since)
+            .order_by(AccessLog.created_at, AccessLog.log_id)
+        )
+    )
+    if logs and logs[0].direction == AccessDirection.GIRIS:
+        return logs
+    before = session.scalar(
+        select(AccessLog)
+        .where(*mine, AccessLog.created_at < since)
+        .order_by(*NEWEST_FIRST)
+        .limit(1)
+    )
+    if before is not None and before.direction == AccessDirection.GIRIS:
+        logs.insert(0, before)
+    return logs
+
+
+def closed_by(session: Session, log_ids: list[int], entity: str) -> dict[int, int | None]:
+    """The exits made without a scan: log id -> the staff user, None = the system."""
+    statement = select(AuditLog.entity_id, AuditLog.user_id).where(
+        AuditLog.entity_type == entity,
+        AuditLog.entity_id.in_(log_ids),
+        AuditLog.action == AuditAction.ACCESS_ENTRY_CLOSED,
+    )
+    return {log_id: user_id for log_id, user_id in session.execute(statement)}
 
 
 def pass_ids_of(session: Session, member_user_id: int) -> list[int]:

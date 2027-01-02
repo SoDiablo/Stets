@@ -28,6 +28,7 @@ const TARGETS: Record<string, Target | Target[]> = {
     // Depo Sorumlusu: a new equipment request (P3-H3)
     { page: 'ekipmanTalepleri', path: () => '/ekipman-talepleri' },
   ],
+  access_log: { page: 'randevularim', path: () => '/randevularim' },
   erasure_request: { page: 'kvkkTalepleri', path: () => '/kvkk-talepleri' },
   subscription: [
     { page: 'aboneligim', path: () => '/aboneligim' },

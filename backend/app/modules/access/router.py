@@ -25,6 +25,7 @@ from app.modules.access.schemas import (
     ReservationOption,
     ScanRequest,
     ScanResult,
+    VisitOut,
 )
 
 router = APIRouter(prefix="/access", tags=["QR Giriş-Çıkış"])
@@ -105,6 +106,19 @@ def scan_gate(
 def my_qr(request: Request, user: User = Depends(member_only)) -> MemberQrOut:
     do_not_extend_session(request)
     return service.create_member_qr(user)
+
+
+@router.get(
+    "/my-history",
+    response_model=list[VisitOut],
+    summary="Giriş geçmişim",
+    description="Üyenin yalnızca kendi giriş ve çıkışları, son 48 saat, en yeni önce.",
+    responses={401: {}, 403: {}},
+)
+def my_history(
+    user: User = Depends(member_only), session: Session = Depends(get_db)
+) -> list[VisitOut]:
+    return service.my_history(session, user)
 
 
 @router.post(
