@@ -227,6 +227,10 @@ describe('Üyeler (/uyeler)', () => {
     )
     expect(await screen.findByText('İçeride: Kort 1')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Can Kaya: çıkış yap' })).not.toBeInTheDocument()
+    // The photo stands only next to the members who are inside (#189).
+    expect(screen.getAllByRole('img').map((img) => img.getAttribute('src'))).toEqual([
+      '/api/v1/members/9/photo?v=0',
+    ])
 
     await userEvent.click(screen.getByRole('button', { name: 'Elif Şahin: çıkış yap' }))
     const dialog = within(await screen.findByRole('dialog'))

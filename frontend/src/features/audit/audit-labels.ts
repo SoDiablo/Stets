@@ -80,6 +80,9 @@ export const ACTION_LABELS: Record<string, string> = {
   ERASURE_REQUESTED: 'KVKK silme talebi',
   ERASURE_REJECTED: 'KVKK talebi reddedildi',
   USER_ANONYMIZED: 'Üye anonimleştirildi',
+  MEMBER_PHOTO_ADDED: 'Üye fotoğrafı eklendi',
+  MEMBER_PHOTO_CHANGED: 'Üye fotoğrafı değişti',
+  MEMBER_PHOTO_REMOVED: 'Üye fotoğrafı kaldırıldı',
 }
 
 export function actionLabel(action: string): string {
@@ -217,6 +220,7 @@ const KEY_LABELS: Record<string, string> = {
   role: 'Rol',
   existing_person: 'Mevcut kişiye bağlandı',
   self_registered: 'Kendisi kaydoldu',
+  consent: 'Fotoğraf onayı',
   status: 'Durum',
   member: 'Üye',
   facility: 'Alan',

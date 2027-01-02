@@ -6,7 +6,7 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -14,7 +14,8 @@ from app.core.models import Role, RoleName, User
 from app.core.pagination import Page, PageParams, page_params
 from app.core.rbac import require_roles
 from app.modules.assignments import service as assignments
-from app.modules.users import service
+from app.modules.users import photo, service
+from app.modules.users.models import MemberPhoto
 from app.modules.users.schemas import (
     LinkablePersonOut,
     MemberCreate,
@@ -32,6 +33,7 @@ router = APIRouter(tags=["Kullanıcı Yönetimi"])
 
 yonetici = require_roles(RoleName.YONETICI)
 member_staff = require_roles(RoleName.YONETICI, RoleName.TEKNIK_PERSONEL)
+member_only = require_roles(RoleName.UYE)
 
 
 @router.get(
@@ -208,3 +210,118 @@ def linkable_persons(
     session: Session = Depends(get_db),
 ) -> list[Any]:
     return assignments.linkable_persons(session, q)
+
+
+# --- Member photo (#189) -----------------------------------------------------------------------
+# The body of an upload is the picture itself (no form), so no multipart package is needed.
+
+PHOTO_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            kind: {"schema": {"type": "string", "format": "binary"}}
+            for kind in ("image/jpeg", "image/png", "image/webp")
+        },
+    }
+}
+PHOTO_CONSENT = Query(
+    False, description="Üyenin açık rızası; `true` değilse 400. Kim, ne zaman: kaydedilir."
+)
+NO_STORE = {"Cache-Control": "private, no-store"}
+
+
+async def photo_body(request: Request) -> bytes:
+    """Reads at most the allowed size. Declared after the user, so nobody else uploads."""
+    content = b""
+    async for chunk in request.stream():
+        content += chunk
+        if len(content) > photo.MAX_BYTES:
+            raise photo.refused(photo.TOO_LARGE)
+    return content
+
+
+def _photo(saved: MemberPhoto | None) -> Response:
+    if saved is None:
+        return Response(status_code=status.HTTP_204_NO_CONTENT, headers=NO_STORE)
+    return Response(saved.image, media_type=saved.content_type, headers=NO_STORE)
+
+
+@router.get(
+    "/me/photo",
+    response_class=Response,
+    summary="Fotoğrafım",
+    description="Fotoğraf yoksa 204.",
+    responses={401: {}, 403: {}},
+)
+def my_photo(user: User = Depends(member_only), session: Session = Depends(get_db)) -> Response:
+    return _photo(service.get_photo(session, user.user_id))
+
+
+@router.post(
+    "/me/photo",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Fotoğrafımı yükle veya değiştir",
+    description="JPEG, PNG veya WebP; en çok 2 MB. 320 piksele küçültülür, EXIF bilgisi silinir.",
+    responses={400: {}, 401: {}, 403: {}},
+    openapi_extra=PHOTO_BODY,
+)
+def set_my_photo(
+    user: User = Depends(member_only),
+    content: bytes = Depends(photo_body),
+    consent: bool = PHOTO_CONSENT,
+    session: Session = Depends(get_db),
+) -> None:
+    service.set_photo(session, user, user.user_id, content, consent=consent)
+
+
+@router.post(
+    "/me/photo/remove",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Fotoğrafımı kaldır",
+    responses={401: {}, 403: {}},
+)
+def remove_my_photo(user: User = Depends(member_only), session: Session = Depends(get_db)) -> None:
+    service.remove_photo(session, user, user.user_id)
+
+
+@router.get(
+    "/members/{user_id}/photo",
+    response_class=Response,
+    summary="Üyenin fotoğrafı",
+    description="Yönetici ve Teknik Personel, girişte yüz kontrolü için. Fotoğraf yoksa 204.",
+    responses={401: {}, 403: {}, 404: {}},
+)
+def member_photo(
+    user_id: int, _user: User = Depends(member_staff), session: Session = Depends(get_db)
+) -> Response:
+    return _photo(service.get_photo(session, user_id))
+
+
+@router.post(
+    "/members/{user_id}/photo",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Üyenin fotoğrafını yükle veya değiştir",
+    description="JPEG, PNG veya WebP; en çok 2 MB. 320 piksele küçültülür, EXIF bilgisi silinir.",
+    responses={400: {}, 401: {}, 403: {}, 404: {}, 409: {}},
+    openapi_extra=PHOTO_BODY,
+)
+def set_member_photo(
+    user_id: int,
+    user: User = Depends(member_staff),
+    content: bytes = Depends(photo_body),
+    consent: bool = PHOTO_CONSENT,
+    session: Session = Depends(get_db),
+) -> None:
+    service.set_photo(session, user, user_id, content, consent=consent)
+
+
+@router.post(
+    "/members/{user_id}/photo/remove",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Üyenin fotoğrafını kaldır",
+    responses={401: {}, 403: {}, 404: {}},
+)
+def remove_member_photo(
+    user_id: int, user: User = Depends(member_staff), session: Session = Depends(get_db)
+) -> None:
+    service.remove_photo(session, user, user_id)

@@ -116,7 +116,7 @@ Click **Deploy** (or push a commit to the connected branch). The deploy log show
 [stets] starting the API on port <PORT>...
 ```
 
-The migrations (`0001` to `0007`) run automatically at every start, before the demo data. Nothing has
+The migrations (`0001` to `0008`) run automatically at every start, before the demo data. Nothing has
 to be run by hand.
 
 The image waits for the MySQL service to be reachable before the migrations run. If the

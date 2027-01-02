@@ -13,6 +13,8 @@ import { Page } from '../../shared/ui/Page'
 import { ErrorState, Skeleton } from '../../shared/ui/States'
 import { useToast } from '../../shared/ui/toast-context'
 import memberStyles from '../members/MemberPanel.module.css'
+import { MY_PHOTO } from '../members/api'
+import { PhotoEditor } from '../members/MemberPhoto'
 import { saveFile } from '../reports/api'
 import { privacyApi, privacyKeys, type MyData } from './api'
 import { erasureStatusLabel, erasureStatusTone } from './erasure-labels'
@@ -70,10 +72,21 @@ export function MyDataPage() {
             Adınız veya telefonunuz yanlışsa tesis personelinden düzeltmesini isteyin.
           </p>
         </Card>
+        <Card title="Fotoğrafım" padded>
+          <p className={styles.hint}>
+            İsteğe bağlıdır. Yalnızca girişte kimliğinizi gözle kontrol etmek için kullanılır;
+            Yönetici ve Teknik Personel görür. İstediğiniz zaman kaldırabilirsiniz.
+          </p>
+          <PhotoEditor
+            path={MY_PHOTO}
+            name={data.full_name}
+            consent="Fotoğrafımın girişte kimlik kontrolü için kullanılmasına onay veriyorum"
+          />
+        </Card>
         <Card title="Verilerimi indir" padded>
           <p className={styles.hint}>
-            Dosyada iletişim bilgileriniz, randevularınız, girişleriniz, abonelikleriniz,
-            ödemeleriniz, zimmetleriniz ve bildirimleriniz bulunur.
+            Dosyada iletişim bilgileriniz, fotoğrafınız, randevularınız, girişleriniz,
+            abonelikleriniz, ödemeleriniz, zimmetleriniz ve bildirimleriniz bulunur.
           </p>
           <div className={styles.actions}>
             {(['pdf', 'json'] as const).map((format) => (
@@ -140,7 +153,8 @@ function ErasureCard({ data, onAsk }: { data: MyData; onAsk: () => void }) {
             </InlineAlert>
           ) : null}
           <p className={styles.hint}>
-            Talebiniz onaylanırsa adınız, telefonunuz ve e-postanız silinir, hesabınız kapanır.
+            Talebiniz onaylanırsa adınız, telefonunuz, e-postanız ve fotoğrafınız silinir, hesabınız
+            kapanır.
           </p>
           <div className={styles.actions}>
             <Button variant="danger" onClick={onAsk}>
@@ -205,7 +219,7 @@ function ErasureDialog({
         ) : null}
         <p>Yönetici onayladığında:</p>
         <ul className={styles.list}>
-          <li>Adınız, telefonunuz ve e-postanız silinir; hesabınıza giremezsiniz.</li>
+          <li>Adınız, telefonunuz, e-postanız ve fotoğrafınız silinir; hesabınıza giremezsiniz.</li>
           <li>Açık abonelikleriniz kapanır, gelecek randevularınız iptal edilir.</li>
           <li>Geçmiş randevu ve ödeme kayıtları anonim adla kalır.</li>
         </ul>

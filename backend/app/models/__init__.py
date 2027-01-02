@@ -28,6 +28,7 @@ from app.modules.reservations.models import (
     ReservationEquipmentRequest,
 )
 from app.modules.subscriptions.models import CreditMovement, Subscription
+from app.modules.users.models import MemberPhoto
 
 __all__ = [
     "AccessLog",
@@ -50,6 +51,7 @@ __all__ = [
     "ScrapRequest",
     "MaintenancePlan",
     "MaintenanceRecord",
+    "MemberPhoto",
     "Notification",
     "PasswordResetToken",
     "Person",

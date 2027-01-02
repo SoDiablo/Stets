@@ -312,6 +312,7 @@ def test_users_endpoints_are_yonetici_only_and_members_are_for_yonetici_and_tekn
     endpoints = {(method, route.path) for route in routes for method in route.methods}
     yonetici = [frozenset({RoleName.YONETICI})]
     member_staff = [frozenset({RoleName.YONETICI, RoleName.TEKNIK_PERSONEL})]
+    member = [frozenset({RoleName.UYE})]
     expected = {
         ("GET", "/roles"): yonetici,
         ("GET", "/users"): yonetici,
@@ -323,6 +324,13 @@ def test_users_endpoints_are_yonetici_only_and_members_are_for_yonetici_and_tekn
         ("PATCH", "/members/{user_id}"): member_staff,
         ("GET", "/members/linkable-persons"): member_staff,
         ("POST", "/members/register"): [],  # public self-registration (P3-K1)
+        # Member photo (#189): never for Depo.
+        ("GET", "/me/photo"): member,
+        ("POST", "/me/photo"): member,
+        ("POST", "/me/photo/remove"): member,
+        ("GET", "/members/{user_id}/photo"): member_staff,
+        ("POST", "/members/{user_id}/photo"): member_staff,
+        ("POST", "/members/{user_id}/photo/remove"): member_staff,
     }
     assert endpoints == set(expected)
     documented = app.openapi()["paths"]

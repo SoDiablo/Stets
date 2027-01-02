@@ -36,6 +36,9 @@ MEMBER_ENDPOINTS = {
     # KVKK (#178): own data, own request, own confirmation.
     ("POST", "/api/v1/me/privacy-notice"),
     ("GET", "/api/v1/me/data"),
+    ("GET", "/api/v1/me/photo"),  # own photo (#189)
+    ("POST", "/api/v1/me/photo"),
+    ("POST", "/api/v1/me/photo/remove"),
     ("GET", "/api/v1/me/data/export"),
     ("POST", "/api/v1/me/erasure-requests"),
     # Booking (P3-H1): free/taken hours without names; a member books only for themself.

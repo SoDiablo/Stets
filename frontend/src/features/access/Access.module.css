@@ -82,6 +82,10 @@
   font-size: var(--fs-lg);
 }
 
+.photo {
+  align-self: center;
+}
+
 .accepted {
   background: var(--c-success);
 }
@@ -156,4 +160,21 @@
   margin: 0;
   font-size: var(--fs-3xl);
   text-align: center;
+}
+
+/* The answer, photo, name and phone must be visible without scrolling (#189). */
+@media (min-width: 900px) {
+  .readerBody {
+    flex-direction: row;
+  }
+
+  .readerBody > * {
+    flex: 1;
+  }
+}
+
+@media (max-width: 899px) {
+  .readerBody .video {
+    max-height: 36dvh;
+  }
 }

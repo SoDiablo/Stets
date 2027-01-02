@@ -302,6 +302,7 @@ def export_data(session: Session, member: User) -> dict[str, Any]:
     )
     booked = reservations.list_for_user(session, member.user_id)
     entries = access.list_for_user(session, member.user_id)
+    photo = users.get_photo(session, member.user_id)
     areas = {
         facility_id: facilities.get_facility(session, facility_id).name
         for facility_id in {row.facility_id for row in entries}
@@ -312,6 +313,8 @@ def export_data(session: Session, member: User) -> dict[str, Any]:
             "full_name": member.full_name,
             "email": member.email,
             "phone": member.phone,
+            "photo": photo and photo.image,
+            "photo_consent_at": photo and photo.consent_at,
             "created_at": member.created_at,
             "privacy_notice_version": member.privacy_notice_version,
             "privacy_notice_at": member.privacy_notice_at,

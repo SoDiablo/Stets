@@ -27,6 +27,9 @@ export interface ScanResult {
   direction: AccessDirection | null
   facility_name: string | null
   member_name: string | null
+  /** At the gate reader only: who to compare with the photo. */
+  member_user_id?: number | null
+  member_phone?: string | null
 }
 
 /** A member who is inside now. */

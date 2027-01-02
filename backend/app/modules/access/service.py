@@ -22,6 +22,7 @@ from app.core import audit, deletion
 from app.core.audit import AuditAction
 from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.core.models import RoleName, User
+from app.core.phone import mask_phone
 from app.core.time import format_datetime, utc_now
 from app.modules.access import entry_rules, member_qr, qr_image, repository
 from app.modules.access.entry_rules import AccessDecision as AccessDecision  # re-export
@@ -400,6 +401,8 @@ def _result(
     direction: AccessDirection | None = None,
     facility_name: str | None = None,
     member: User | None = None,
+    *,
+    for_staff: bool = False,
 ) -> ScanResult:
     return ScanResult(
         accepted=decision.accepted,
@@ -407,6 +410,8 @@ def _result(
         direction=direction,
         facility_name=facility_name,
         member_name=member.full_name if member else None,
+        member_user_id=member.user_id if member and for_staff else None,
+        member_phone=mask_phone(member.phone) if member and for_staff else None,
     )
 
 
@@ -469,7 +474,7 @@ def scan_at_reader(
             },
         )
     session.commit()
-    return _result(decision, direction, facility.name, member)
+    return _result(decision, direction, facility.name, member, for_staff=True)
 
 
 def _member_of_qr(session: Session, code: str) -> tuple[User | None, str | None]:
