@@ -297,7 +297,7 @@ def set_equipment_limit(
     "/equipment-requests",
     response_model=Page[EquipmentRequestOut],
     summary="Ekipman talepleri (Depo)",
-    description="`open_only`: yalnızca Depo kararını bekleyen talepler.",
+    description="`open_only`: bekleyenler ve notu henüz incelenmemiş atanmış talepler.",
     responses={401: {}, 403: {}},
 )
 def list_equipment_requests(

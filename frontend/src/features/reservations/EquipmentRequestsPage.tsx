@@ -100,9 +100,7 @@ export function EquipmentRequestsPage() {
         icon={<BoxIcon />}
         title={openOnly ? 'İnceleme bekleyen talep yok' : 'Ekipman talebi yok'}
       >
-        {openOnly
-          ? 'Depo kararı bekleyen talepler burada görünür. Atanmış ve notu olan talepler için “Tüm talepler”i seçin.'
-          : 'Üyelerin ekipman talepleri burada görünür.'}
+        Stokta olmayan ekipman talepleri ve Depo notu yazılan randevular burada görünür.
       </EmptyState>
     )
   } else {

@@ -252,9 +252,9 @@ def may_approve(user: User) -> bool:
 def list_requests(
     session: Session, actor: User, params: PageParams, *, open_only: bool
 ) -> Page[EquipmentRequestOut]:
-    """`open_only`: only what still waits for a decision of Depo (BEKLIYOR)."""
+    """`open_only`: what waits for Depo, i.e. BEKLIYOR, or assigned but with a note not seen yet."""
     now = utc_now()
-    page = paginate(session, repository.requests_query(open_only=open_only), params)
+    page = paginate(session, repository.requests_query(now, open_only=open_only), params)
     items = []
     for request, reservation, member_name in page.items:
         product = inventory.get_equipment(session, request.equipment_id)

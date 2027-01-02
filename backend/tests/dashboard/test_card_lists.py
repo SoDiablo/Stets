@@ -102,7 +102,9 @@ def test_late_payments_count_closed_subscriptions_that_still_owe(client_as, db_s
     assert {row["subscription_id"] for row in page["items"]} == owing
 
 
-def test_pending_equipment_requests_are_only_those_waiting_for_depo(client_as, db_session):
+def test_pending_equipment_requests_include_assigned_ones_with_an_unseen_note(
+    client_as, db_session
+):
     start = utc_now() + timedelta(days=1)
 
     def ask(status: EquipmentRequestStatus, **values) -> int:
@@ -111,15 +113,19 @@ def test_pending_equipment_requests_are_only_those_waiting_for_depo(client_as, d
             db_session, booked, status=status, **values
         ).request_id
 
-    waiting = {ask(EquipmentRequestStatus.BEKLIYOR), ask(EquipmentRequestStatus.BEKLIYOR, note="2")}
-    ask(EquipmentRequestStatus.ATANDI, note="Notu görülmedi")
+    waiting = {
+        ask(EquipmentRequestStatus.BEKLIYOR),
+        ask(EquipmentRequestStatus.BEKLIYOR, note="2"),
+        ask(EquipmentRequestStatus.ATANDI, note="Notu görülmedi"),
+    }
+    ask(EquipmentRequestStatus.ATANDI, note="Notu görüldü", decided_at=utc_now())
     ask(EquipmentRequestStatus.REDDEDILDI)
     for role in (RoleName.YONETICI, RoleName.DEPO_SORUMLUSU):
         client = client_as(role)
         counts = client.get(f"{API}/dashboard/summary").json()["role_counts"]
         page = client.get(f"{API}/reservations/equipment-requests").json()
 
-        assert counts["pending_equipment_requests"] == page["total"] == len(page["items"]) == 2
+        assert counts["pending_equipment_requests"] == page["total"] == len(page["items"]) == 3
         assert {row["request_id"] for row in page["items"]} == waiting
 
 

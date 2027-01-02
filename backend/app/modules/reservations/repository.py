@@ -6,7 +6,7 @@ Queries only, no business rules. Nothing is deleted: a reservation changes statu
 from collections.abc import Collection
 from datetime import datetime
 
-from sqlalchemy import Select, func, select, update
+from sqlalchemy import Select, and_, func, or_, select, update
 from sqlalchemy.dialects.mysql import insert
 from sqlalchemy.orm import Session, aliased
 
@@ -159,10 +159,9 @@ def requests_of(
 
 
 def requests_query(
-    *, open_only: bool
+    now: datetime, *, open_only: bool
 ) -> Select[tuple[ReservationEquipmentRequest, Reservation, str]]:
-    """(request, reservation, member name). `open_only`: what waits for a decision of Depo
-    (BEKLIYOR), earliest reservation first; the dashboard card counts the same rows."""
+    """(request, reservation, member name), earliest reservation first."""
     statement = (
         select(ReservationEquipmentRequest, Reservation, User.full_name)
         .join(Reservation, Reservation.reservation_id == ReservationEquipmentRequest.reservation_id)
@@ -173,12 +172,22 @@ def requests_query(
             Reservation.starts_at.desc(), ReservationEquipmentRequest.request_id.desc()
         )
     return statement.where(
-        ReservationEquipmentRequest.status == EquipmentRequestStatus.BEKLIYOR
+        or_(
+            ReservationEquipmentRequest.status == EquipmentRequestStatus.BEKLIYOR,
+            and_(
+                ReservationEquipmentRequest.status == EquipmentRequestStatus.ATANDI,
+                ReservationEquipmentRequest.note.is_not(None),
+                ReservationEquipmentRequest.decided_at.is_(None),
+                Reservation.status == ReservationStatus.AKTIF,
+                Reservation.starts_at > now,
+            ),
+        )
     ).order_by(Reservation.starts_at, ReservationEquipmentRequest.request_id)
 
 
-def count_waiting_requests(session: Session) -> int:
-    waiting = requests_query(open_only=True).order_by(None)
+def count_waiting_requests(session: Session, now: datetime) -> int:
+    """The rows of the open list: the dashboard card and the list it opens share one rule."""
+    waiting = requests_query(now, open_only=True).order_by(None)
     return session.scalar(waiting.with_only_columns(func.count(), maintain_column_froms=True)) or 0
 
 
