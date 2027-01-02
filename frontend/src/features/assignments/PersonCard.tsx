@@ -1,4 +1,5 @@
 /** The chosen person in the Zimmet Ver form: who it is, and why a zimmet would be refused. */
+import { formatPhone } from '../../shared/format'
 import { personTypeLabel } from '../../shared/labels/tr'
 import { Badge } from '../../shared/ui/Badge'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
@@ -26,7 +27,7 @@ export function PersonCard({ person, openCount, isOverdue, isManager, onEdit }: 
         </>
       }
       details={[
-        { label: 'Telefon', value: person.phone ?? '—' },
+        { label: 'Telefon', value: person.phone ? formatPhone(person.phone) : '—' },
         { label: 'Birim / Takım', value: person.team_unit ?? '—' },
         { label: 'Açık zimmet', value: openCount ?? '…' },
       ]}

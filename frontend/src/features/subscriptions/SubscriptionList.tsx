@@ -1,7 +1,8 @@
 /** The subscription table of "Abonelikler" (P3-L1); payment status and action (P3-L2). */
-import { formatDate, formatMoney } from '../../shared/format'
+import { formatDate } from '../../shared/format'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
+import { Money } from '../../shared/ui/Money'
 import { CellText, Table, type Column } from '../../shared/ui/Table'
 import { fixedSlotText, planTitle, stateBadge } from './labels'
 import { PayAction } from './PayAction'
@@ -51,9 +52,11 @@ export function SubscriptionList({ items, onOpen }: SubscriptionListProps) {
         <CellText
           main={<PaymentStateBadge state={item.payment_state} />}
           sub={
-            item.price === null || item.payment_state === 'ODENDI'
-              ? undefined
-              : `${formatMoney(item.remaining_amount ?? '0')} kaldı`
+            item.price === null || item.payment_state === 'ODENDI' ? undefined : (
+              <>
+                <Money value={item.remaining_amount ?? '0'} /> kaldı
+              </>
+            )
           }
         />
       ),

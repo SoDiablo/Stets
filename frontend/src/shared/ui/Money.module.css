@@ -1,0 +1,56 @@
+/* As wide as the full amount when there is room, never narrower than the short one. */
+.box {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.sizer {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.sizer::before {
+  display: block;
+  content: attr(data-full);
+  overflow-wrap: anywhere; /* may become narrow */
+}
+
+.sizer::after {
+  display: block;
+  width: max-content;
+  content: attr(data-short);
+  white-space: nowrap;
+}
+
+td .sizer::after {
+  content: attr(data-cell);
+}
+
+.probe {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.probe > span {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.probe > span::before {
+  content: attr(data-full);
+}
+
+/* Takes the width of the box without adding to it. */
+.text {
+  display: block;
+  width: 0;
+  min-width: 100%;
+  white-space: nowrap;
+}

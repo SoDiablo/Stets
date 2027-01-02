@@ -270,7 +270,9 @@ describe('Abonelik Ayrıntısı', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Aboneliği Düzenle' }))
     const renewal = within(screen.getByRole('group', { name: /Yenileme fiyatı/ }))
     await userEvent.type(renewal.getByLabelText('İndirim (%)'), '15')
-    expect(renewal.getByText('Ödenecek: 850,00 TL')).toBeVisible()
+    expect(renewal.getByText('Ödenecek:', { exact: false })).toHaveTextContent(
+      'Ödenecek: 850,00 TL',
+    )
     await click('Fiyatı Kaydet')
     await waitFor(() => expect(sent('PATCH')).toHaveLength(1))
     expect(sent('PATCH')[0].body).toEqual({ renewal_discount_percent: '15', renewal_price: null })

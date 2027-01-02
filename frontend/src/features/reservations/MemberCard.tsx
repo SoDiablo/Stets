@@ -1,5 +1,5 @@
 /** The chosen member in the staff booking form: phone, subscriptions, and what blocks a booking. */
-import { formatDate } from '../../shared/format'
+import { formatDate, formatPhone } from '../../shared/format'
 import { subscriptionTypeLabel } from '../../shared/labels/tr'
 import { Badge } from '../../shared/ui/Badge'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
@@ -23,7 +23,7 @@ export function MemberCard({ name, info, onEdit }: MemberCardProps) {
       title={info?.full_name ?? name}
       badges={info && !info.is_active ? <Badge tone="neutral">Pasif</Badge> : null}
       details={[
-        { label: 'Telefon', value: info?.phone ?? '—' },
+        { label: 'Telefon', value: info?.phone ? formatPhone(info.phone) : '—' },
         {
           label: 'Abonelik',
           value:

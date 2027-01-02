@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../shared/api/client'
-import { formatDate, formatNumber } from '../../shared/format'
+import { formatDate, formatNumber, formatPhone } from '../../shared/format'
 import { personTypeLabel } from '../../shared/labels/tr'
 import { Badge } from '../../shared/ui/Badge'
 import { Card, StatCard } from '../../shared/ui/Card'
@@ -188,7 +188,7 @@ export function PersonDetailPage() {
               </div>
               <div className={styles.personDetail}>
                 <dt>Telefon</dt>
-                <dd>{person.phone ?? 'Belirtilmemiş'}</dd>
+                <dd>{person.phone ? formatPhone(person.phone) : 'Belirtilmemiş'}</dd>
               </div>
             </dl>
           </div>

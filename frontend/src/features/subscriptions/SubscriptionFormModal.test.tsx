@@ -174,13 +174,13 @@ describe('Yeni Abonelik', () => {
 
     const now = priceBlock(/Bu dönemin fiyatı/)
     await userEvent.type(now.getByLabelText('Bu üyeye özel fiyat (TL)'), '500')
-    expect(now.getByText('Ödenecek: 500,00 TL')).toBeVisible()
+    expect(now.getByText('Ödenecek:', { exact: false })).toHaveTextContent('Ödenecek: 500,00 TL')
     await userEvent.type(now.getByLabelText('İndirim (%)'), '10')
     expect(now.getByLabelText('Bu üyeye özel fiyat (TL)')).toHaveValue('') // only one applies
-    expect(now.getByText('Ödenecek: 540,00 TL')).toBeVisible()
+    expect(now.getByText('Ödenecek:', { exact: false })).toHaveTextContent('Ödenecek: 540,00 TL')
     await userEvent.type(screen.getByLabelText('Gerekçe (isteğe bağlı)'), 'Düzenli üye')
     const next = priceBlock(/Yenileme fiyatı/)
-    expect(next.getByText('Ödenecek: 600,00 TL')).toBeVisible() // plan price, no discount
+    expect(next.getByText('Ödenecek:', { exact: false })).toHaveTextContent('Ödenecek: 600,00 TL') // plan price, no discount
     await userEvent.type(next.getByLabelText('Bu üyeye özel fiyat (TL)'), '550,50')
     await save()
 

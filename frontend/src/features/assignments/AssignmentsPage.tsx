@@ -17,7 +17,7 @@ import type { Person, PersonType } from './api'
 import { PersonCard } from './PersonCard'
 import { usePermission } from '../../shared/hooks/useAuth'
 import { personTypeLabel, userActiveLabel, userActiveTone } from '../../shared/labels/tr'
-import { formatDate } from '../../shared/format'
+import { formatDate, formatPhone } from '../../shared/format'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
@@ -601,7 +601,8 @@ export function AssignmentsPage() {
                         {item.is_active ? '' : ' (Pasif)'}
                       </span>
                       <span className={styles.muted}>
-                        {personTypeLabel[item.person_type]} · {item.phone ?? 'Telefon yok'}
+                        {personTypeLabel[item.person_type]} ·{' '}
+                        {item.phone ? formatPhone(item.phone) : 'Telefon yok'}
                       </span>
                     </>
                   )}

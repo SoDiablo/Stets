@@ -29,6 +29,30 @@ export function formatMoney(value: string | number): string {
   return `${moneyFormat.format(Number(value)).replace('-', '−')}\u00a0TL`
 }
 
+const shortFormat = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 })
+const UNITS: [number, string][] = [
+  [1_000_000_000, 'Milyar'],
+  [1_000_000, 'Milyon'],
+  [1_000, 'Bin'],
+]
+
+/** "339 Bin TL", "1,2 Milyon TL": one decimal under 100 units. Cut, not rounded, so 999.999,00 TL
+ * is not shown as a million. Amounts under 1.000 TL have no short form. */
+export function formatMoneyShort(value: string | number): string {
+  const amount = Math.abs(Number(value))
+  const unit = UNITS.find(([size]) => amount >= size)
+  if (!unit) return formatMoney(value)
+  const [size, name] = unit
+  const count =
+    amount >= size * 100 ? Math.trunc(amount / size) : Math.trunc(amount / (size / 10)) / 10
+  return `${Number(value) < 0 ? '−' : ''}${shortFormat.format(count)}\u00a0${name}\u00a0TL`
+}
+
+/** "0532 000 00 23" that never breaks onto two lines. */
+export function formatPhone(value: string): string {
+  return value.replaceAll(' ', '\u00a0')
+}
+
 /** "2026-12-08" → "08.12.2026" (calendar date; no time-zone shift). */
 export function formatDate(value: string): string {
   const [year, month, day] = value.slice(0, 10).split('-')

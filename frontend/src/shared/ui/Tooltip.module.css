@@ -1,0 +1,33 @@
+.trigger {
+  display: inline-block;
+  border-radius: var(--r-sm);
+  cursor: help;
+}
+
+/* Same surface as a toast. */
+.bubble {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--c-navy-900);
+  color: var(--c-on-navy);
+  box-shadow: var(--shadow-pop);
+  font-family: var(--font);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: var(--lh-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: visible;
+}
+
+/* The gap to the trigger belongs to the bubble, so the pointer can move onto it. */
+.bubble::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--s-2));
+  z-index: -1;
+}
