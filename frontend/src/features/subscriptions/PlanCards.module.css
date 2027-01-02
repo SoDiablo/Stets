@@ -1,7 +1,7 @@
 /* Plan cards (#175): as many equal columns as fit, one column on a phone. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: var(--s-3);
 }
 
@@ -134,4 +134,8 @@
 .order {
   display: flex;
   margin-left: auto;
+}
+
+.actions button {
+  padding-inline: var(--s-2);
 }

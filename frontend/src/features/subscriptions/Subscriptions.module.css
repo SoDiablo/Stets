@@ -236,3 +236,9 @@
 .openLink:hover {
   text-decoration: underline;
 }
+
+.updated {
+  align-self: center;
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}

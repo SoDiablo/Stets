@@ -24,9 +24,9 @@ const moneyFormat = new Intl.NumberFormat('tr-TR', {
   maximumFractionDigits: 2,
 })
 
-/** "1000.00" (the API sends money as text) → "1.000,00 TL" */
+/** "1000.00" (the API sends money as text) → "1.000,00 TL"; no line break before TL. */
 export function formatMoney(value: string | number): string {
-  return `${moneyFormat.format(Number(value)).replace('-', '−')} TL`
+  return `${moneyFormat.format(Number(value)).replace('-', '−')}\u00a0TL`
 }
 
 /** "2026-12-08" → "08.12.2026" (calendar date; no time-zone shift). */

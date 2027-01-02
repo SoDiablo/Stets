@@ -217,7 +217,9 @@ export function PaymentsPage() {
       actions={
         <>
           {list.dataUpdatedAt > 0 ? (
-            <span className={styles.muted}>Son güncelleme: {clock.format(list.dataUpdatedAt)}</span>
+            <span className={styles.updated}>
+              Son güncelleme: {clock.format(list.dataUpdatedAt)}
+            </span>
           ) : null}
           <ExportButtons tab="odemeler" filters={{ ...filters }} disabled={backwards} />
         </>

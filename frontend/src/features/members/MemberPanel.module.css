@@ -112,7 +112,7 @@
 }
 
 .payments h3 {
-  margin: 0;
+  margin: var(--s-4) 0 0;
   font-size: var(--fs-md);
 }
 

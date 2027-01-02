@@ -44,6 +44,8 @@ def test_audit_is_newest_first_and_paginated(yonetici_client: ApiClient, db_sess
     assert body["total"] == 3
     assert body["page_size"] == 2
     assert [row["action"] for row in body["items"]] == ["LOGIN_FAILED", "LOGOUT"]
+    # UTC with "Z": without it the browser shows the time 3 hours early.
+    assert body["items"][0]["created_at"] == "2026-12-03T09:00:00Z"
 
 
 def test_audit_filters_combine_user_action_and_date_range(

@@ -17,8 +17,8 @@ describe('money', () => {
   ])('reads %s as %s', (text, value) => expect(parseAmount(text)).toBe(value))
 
   it('writes amounts the Turkish way', () => {
-    expect(formatMoney('1000.00')).toBe('1.000,00 TL')
-    expect(formatMoney('-500.00')).toBe('−500,00 TL')
+    expect(formatMoney('1000.00')).toBe('1.000,00\u00a0TL')
+    expect(formatMoney('-500.00')).toBe('−500,00\u00a0TL')
     expect(amountText('1000.00')).toBe('1000')
     expect(amountText('450.50')).toBe('450,50')
     expect(percentText('10.00')).toBe('%10')
@@ -35,8 +35,8 @@ describe('money', () => {
 
   it('explains a price below the list price only', () => {
     const item = { list_price: '1000.00', discount_percent: '10.00', price: '900.00' }
-    expect(priceNote(item)).toBe('1.000,00 TL yerine, %10 indirim')
-    expect(priceNote({ ...item, discount_percent: null })).toBe('1.000,00 TL yerine')
+    expect(priceNote(item)).toBe('1.000,00\u00a0TL yerine, %10 indirim')
+    expect(priceNote({ ...item, discount_percent: null })).toBe('1.000,00\u00a0TL yerine')
     expect(priceNote({ ...item, price: '1000.00' })).toBeNull()
   })
 })
