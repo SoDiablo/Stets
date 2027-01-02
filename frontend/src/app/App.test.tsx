@@ -134,6 +134,7 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
         'Randevular',
         'Ekipman Talepleri',
         'Üyeler',
+        'Abonelikler',
         'QR Kapıları',
         'Kullanıcı Yönetimi',
         'Denetim Kayıtları',
@@ -164,6 +165,7 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
         'Raporlar',
         'Randevular',
         'Üyeler',
+        'Abonelikler',
         'QR Kapıları',
         'Ayarlar',
       ],
@@ -206,6 +208,7 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
     '/raporlar',
     '/kullanicilar',
     '/uyeler',
+    '/abonelikler',
     '/kapilar',
   ])('a member may not open %s', async (path) => {
     mockApi({ 'GET /api/v1/auth/me': sessionUser('UYE') })
@@ -263,6 +266,7 @@ describe('module pages (M1-KUS-07)', () => {
     ['/randevular', 'Randevular'],
     ['/ekipman-talepleri', 'Ekipman Talepleri'],
     ['/uyeler', 'Üyeler'],
+    ['/abonelikler', 'Abonelikler'],
     ['/kapilar', 'QR Kapıları'],
     ['/kullanicilar', 'Kullanıcı Yönetimi'],
     ['/denetim', 'Denetim Kayıtları'],

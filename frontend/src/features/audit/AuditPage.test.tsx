@@ -291,6 +291,104 @@ describe('audit labels', () => {
     expect(text(log({ details: null }))).toEqual([])
   })
 
+  describe('SUBSCRIPTION_CREATED (P3-L1)', () => {
+    const text = (details: Record<string, unknown>) =>
+      detailParts(
+        log({
+          action: 'SUBSCRIPTION_CREATED',
+          entity_type: 'subscription',
+          entity_id: 25,
+          entity_label: null,
+          details,
+        }),
+        NAMES,
+      ).map((part) => `${part.label}: ${part.value}`)
+    // What the backend writes: every field, the ones of other types null.
+    const base = {
+      member_user_id: 2,
+      subscription_type: 'SINIRSIZ',
+      starts_on: '2027-01-02',
+      ends_on: '2027-02-01',
+      package_hours: null,
+      facility_id: null,
+      fixed_weekday: null,
+      fixed_start_time: null,
+    }
+
+    it('shows a Sınırsız subscription without the empty package and fixed-hour fields', () => {
+      expect(text(base)).toEqual([
+        'Üye: Ahmet Demir',
+        'Abonelik türü: Sınırsız Aylık',
+        'Başlangıç: 02.01.2027',
+        'Bitiş: 01.02.2027',
+      ])
+    })
+
+    it('shows a Paket subscription with its hours', () => {
+      expect(text({ ...base, subscription_type: 'PAKET', package_hours: 8 })).toEqual([
+        'Üye: Ahmet Demir',
+        'Abonelik türü: Paket',
+        'Başlangıç: 02.01.2027',
+        'Bitiş: 01.02.2027',
+        'Paket saati: 8',
+      ])
+    })
+
+    it('shows a Sabit Saat subscription with area, Turkish weekday and time; 0 is Pazartesi', () => {
+      const fixed = {
+        ...base,
+        member_user_id: 7,
+        subscription_type: 'SABIT_SAAT',
+        facility_id: 1,
+        fixed_weekday: 1,
+        fixed_start_time: '21:00:00',
+      }
+      expect(text(fixed)).toEqual([
+        'Üye: #7',
+        'Abonelik türü: Sabit Saat',
+        'Başlangıç: 02.01.2027',
+        'Bitiş: 01.02.2027',
+        'Alan: Ana Saha',
+        'Gün: Salı',
+        'Saat: 21:00',
+      ])
+      expect(text({ ...fixed, fixed_weekday: 0 })).toContain('Gün: Pazartesi')
+      // a zero is a value, not an empty field
+      expect(text({ ...base, subscription_type: 'PAKET', package_hours: 0 })).toContain(
+        'Paket saati: 0',
+      )
+    })
+
+    it('keeps the form order when the stored JSON comes back with sorted keys', () => {
+      // MySQL returns JSON object keys sorted
+      const sorted = {
+        ends_on: '2027-02-01',
+        facility_id: null,
+        fixed_start_time: null,
+        fixed_weekday: null,
+        member_user_id: 2,
+        package_hours: 8,
+        starts_on: '2027-01-02',
+        subscription_type: 'PAKET',
+      }
+      expect(text(sorted)).toEqual([
+        'Üye: Ahmet Demir',
+        'Abonelik türü: Paket',
+        'Başlangıç: 02.01.2027',
+        'Bitiş: 01.02.2027',
+        'Paket saati: 8',
+      ])
+    })
+
+    it('leaves the other actions as they were', () => {
+      expect(
+        detailParts(log({ details: { facility_id: 1, note: null } }), NAMES).map(
+          (part) => `${part.label}: ${part.value}`,
+        ),
+      ).toEqual(['Saha: Ana Saha', 'Not: —'])
+    })
+  })
+
   it('shows the automatic subscription closing in Turkish (P3-L3)', () => {
     const row = log({
       user_id: null,

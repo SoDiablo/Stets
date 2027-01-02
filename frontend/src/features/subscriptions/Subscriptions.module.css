@@ -1,0 +1,115 @@
+/* Abonelikler (P3-L1). Tokens only — design reference §2. Checked at 1280, 768 and 360 px. */
+
+/* While the next page or filter loads, the old rows stay visible but dimmed. */
+.results[aria-busy='true'] {
+  opacity: 0.6;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+/* Two fields side by side (start / end, day / time); stacked on a phone. */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-4);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--s-4);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.muted {
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.previewTitle {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+}
+
+.slot[data-conflict='true'] {
+  border-color: var(--c-danger);
+  background: var(--c-danger-bg);
+}
+
+.slotReason {
+  flex-basis: 100%;
+  color: var(--c-danger-700);
+}
+
+.slot:has(.slotReason) {
+  flex-wrap: wrap;
+}
+
+.hours {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .pair {
+    grid-template-columns: 1fr;
+  }
+
+  .slots {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .results[aria-busy='true'] {
+    transition: none;
+  }
+}
