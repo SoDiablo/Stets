@@ -277,7 +277,7 @@ def test_the_page_lists_late_ones_first_with_totals_and_filters(teknik, yonetici
         "collected_today": 1300,
         "collected_month": 1300,
         "outstanding_total": 3700,
-        "late_count": 2,
+        "late_count": 3,  # late, later and the closed one
     }
 
 

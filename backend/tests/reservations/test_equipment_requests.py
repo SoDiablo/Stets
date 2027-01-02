@@ -312,7 +312,8 @@ def test_depo_changes_an_assigned_request_with_a_note(
 ):
     book(client, court, (racket, 2), equipment_note=NOTE)
     (request,) = requests(db_session)
-    (row,) = depo_client.get(REQUESTS).json()["items"]
+    assert depo_client.get(REQUESTS).json()["total"] == 0  # a note is no pending request
+    (row,) = depo_client.get(REQUESTS, params={"open_only": False}).json()["items"]
     assert (row["note"], row["status"], row["available_qty"]) == (NOTE, "ATANDI", 5)
 
     assert decide(depo_client, request, "approve", quantity=4).status_code == 204
@@ -320,7 +321,6 @@ def test_depo_changes_an_assigned_request_with_a_note(
     old, new = zimmets(db_session)
     assert (old.status, new.status, new.quantity) == ("KAPANDI", "ACIK", 4)
     assert stock(db_session, racket) == 1
-    assert depo_client.get(REQUESTS).json()["total"] == 0
 
 
 def test_keeping_the_quantity_only_marks_the_note_as_seen(
@@ -331,7 +331,7 @@ def test_keeping_the_quantity_only_marks_the_note_as_seen(
     assert decide(depo_client, requests(db_session)[0], "approve", quantity=2).status_code == 204
 
     assert (len(zimmets(db_session)), stock(db_session, racket)) == (1, 3)
-    assert depo_client.get(REQUESTS).json()["total"] == 0
+    assert requests(db_session)[0].decided_at is not None
 
 
 @pytest.mark.parametrize("assigned", [True, False])

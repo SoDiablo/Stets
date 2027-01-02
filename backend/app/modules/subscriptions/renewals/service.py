@@ -11,9 +11,8 @@ The new period (#175, `pricing.next_period`): the same plan from the day after t
 month for a monthly plan, at the plan's price of today or the price staff set for the next period.
 That price is used once: the new period starts without one. Unused hours are not carried over.
 
-PROVISIONAL, waiting for the team (SORULAR – #127):
-- `RENEWAL_OPENS_DAYS`: a renewal can be asked for from the notice day (5 days before the end)
-  until the last grace day, the same window Aboneliğim shows.
+`RENEWAL_OPENS_DAYS`: a renewal can be asked for from the notice day (5 days before the end) until
+the last grace day, the same window Aboneliğim shows (#127).
 
 Fixed-hour (SABIT_SAAT): the new period's reservations are booked in the same transaction, all or
 nothing, exactly like a new fixed-hour subscription. This module may not import reservations, so
@@ -48,7 +47,7 @@ from app.modules.subscriptions.periods import grace_ends_on
 from app.modules.subscriptions.pricing import next_period
 from app.modules.subscriptions.schemas import FixedSubscriptionCreate, SubscriptionCreate
 
-RENEWAL_OPENS_DAYS = 5  # PROVISIONAL: from the renewal notice day on
+RENEWAL_OPENS_DAYS = 5  # from the renewal notice day on
 
 NOT_FOUND = "Abonelik bulunamadı."
 ALREADY_REQUESTED = "Bu abonelik için yenileme zaten alındı."
