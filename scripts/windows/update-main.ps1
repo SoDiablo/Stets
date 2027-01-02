@@ -4,6 +4,8 @@
 #             11 = updated, but a package install failed
 # This file is UTF-8 with BOM: Windows PowerShell 5.1 needs it for the Turkish messages.
 
+. "$PSScriptRoot\install-changed.ps1"
+
 $oldEncoding = [Console]::OutputEncoding
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
@@ -56,26 +58,8 @@ function Update-Main {
     Write-Host "      Eski: $(git log -1 --format='%h %s' $old)"
     Write-Host "      Yeni: $(git log -1 --format='%h %s' $new)"
 
-    # Install only what changed, the same way as setup.bat.
     $files = @(git diff --name-only $old $new)
-    $failed = @()
-    $python = Join-Path $PWD 'backend\.venv\Scripts\python.exe'
-    if (($files -like 'backend/requirements*.txt') -and (Test-Path $python)) {
-        Write-Host '    Backend paketleri değişti, kuruluyor...'
-        Push-Location backend
-        & $python -m pip install -r requirements-dev.txt | Out-Host
-        if ($LASTEXITCODE -ne 0) {
-            $failed += 'cd backend && .venv\Scripts\python -m pip install -r requirements-dev.txt'
-        }
-        Pop-Location
-    }
-    if ($files -match '^frontend/package(-lock)?\.json$') {
-        Write-Host '    Frontend paketleri değişti, kuruluyor...'
-        Push-Location frontend
-        npm.cmd ci | Out-Host
-        if ($LASTEXITCODE -ne 0) { $failed += 'cd frontend && npm ci' }
-        Pop-Location
-    }
+    $failed = @(Install-ChangedPackages $files)
     if ($files -match '^backend/app/(demo/|seed\.py$)') {
         Write-Host '    Demo verisi değişti. Yeni demo verisi için scripts\windows\reset-demo.bat çalıştırın (yerel veriyi siler).'
     }
