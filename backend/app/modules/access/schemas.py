@@ -1,12 +1,13 @@
 """QR entry/exit — request and response schemas (P3-K4). Owner: Kusai."""
 
+import enum
 from datetime import UTC, datetime, timedelta
 from typing import Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.time import UtcDateTime
-from app.modules.access.models import AccessDirection
+from app.modules.access.models import AccessDirection, AccessMethod
 
 PASS_MAX_WINDOW = timedelta(hours=24)
 PASS_MAX_USES = 10
@@ -34,6 +35,25 @@ class InsideOut(BaseModel):
     user_id: int
     facility_name: str
     entered_at: UtcDateTime
+
+
+class ExitMethod(enum.StrEnum):
+    QR_OKUT = "QR_OKUT"
+    QR_OLUSTUR = "QR_OLUSTUR"
+    ERISIM_QR = "ERISIM_QR"
+    PERSONEL = "PERSONEL"
+    OTOMATIK = "OTOMATIK"
+
+
+class VisitOut(BaseModel):
+    """One entry of the member and the exit that belongs to it (None = still inside)."""
+
+    visit_id: int
+    facility_name: str
+    entered_at: UtcDateTime
+    entry_method: AccessMethod
+    exited_at: UtcDateTime | None
+    exit_method: ExitMethod | None
 
 
 class PointCreate(BaseModel):

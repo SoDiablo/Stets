@@ -188,6 +188,7 @@ describe('sidebar and route guards (FR-03, system-architecture §5)', () => {
     const mock = mockApi({
       'GET /api/v1/auth/me': sessionUser('UYE'),
       'GET /api/v1/me/reservations': { upcoming: [], past: [] },
+      'GET /api/v1/access/my-history': [],
     })
 
     openApp('/', 'UYE')

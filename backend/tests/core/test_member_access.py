@@ -27,6 +27,7 @@ MEMBER_ENDPOINTS = {
     ("GET", "/api/v1/notifications"),
     ("PATCH", "/api/v1/notifications/read-all"),
     ("GET", "/api/v1/access/my-qr"),
+    ("GET", "/api/v1/access/my-history"),  # own entries and exits
     ("POST", "/api/v1/access/scan"),
     ("GET", "/api/v1/me/reservations"),
     ("POST", "/api/v1/me/reservations/{reservation_id}/cancel"),

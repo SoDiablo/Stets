@@ -384,6 +384,7 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 ### Bildirimler
 
 - Üst çubuktaki zil okunmamış bildirimleri gösterir; üyede aynı liste **Bildirimlerim** ekranındadır. Erteleme, iptal, ödeme, yenileme ve ekipman kararları bildirim üretir.
+- Her kabul edilen girişte üyeye bildirim gider; üye son 48 saatteki giriş ve çıkışlarını **Randevularım** ekranındaki **Giriş geçmişim** kartında görür. Hesabını başkası kullanırsa hemen fark eder.
 - Bildirimler yalnızca sistem içindedir; e-posta veya SMS gönderilmez.
 
 ### Yüklenebilir uygulama (PWA)

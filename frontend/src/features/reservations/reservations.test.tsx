@@ -61,6 +61,7 @@ function open(role: string, path: string, routes: Record<string, unknown> = {}) 
     'GET /api/v1/reservations/areas/:id/slots': ({ params, query }: ApiCall) =>
       table(Number(params.id), query.get('start') ?? TODAY),
     'GET /api/v1/me/reservations': { upcoming: [], past: [] },
+    'GET /api/v1/access/my-history': [],
     'GET /api/v1/reservations/areas/:id/equipment': [],
     ...routes,
   } as unknown as Record<string, RouteHandler>)

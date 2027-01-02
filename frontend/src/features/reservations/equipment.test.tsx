@@ -51,6 +51,7 @@ describe('equipment in the booking form (P3-H3)', () => {
       { equipment_id: 4, name: 'Tenis Topu', unit: 'adet', max_qty: 6 },
     ],
     'GET /api/v1/me/reservations': { upcoming: [], past: [] },
+    'GET /api/v1/access/my-history': [],
     'POST /api/v1/reservations': jsonResponse(
       { reservation_id: 5, equipment: [{ equipment_id: 3, status }] },
       201,

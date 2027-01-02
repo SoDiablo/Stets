@@ -1,7 +1,7 @@
 """P3-H4 (#124): who may enter and leave, the no-show job and the "inside" count."""
 
 import threading
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import Engine, text
@@ -10,9 +10,11 @@ from sqlalchemy.orm import sessionmaker
 from app.core.models import AuditLog, RoleName
 from app.core.time import frozen_time, to_iso_utc
 from app.modules.access import entry_rules, jobs, service, stats
-from app.modules.access.models import AccessDirection, AccessMethod, AccessResult
+from app.modules.access.models import AccessDirection, AccessMethod, AccessPass, AccessResult
+from app.modules.access.schemas import PassCreate
 from app.modules.assignments.jobs import mark_overdue
 from app.modules.facilities.facilities.models import AreaType, FacilityStatus
+from app.modules.notifications.models import Notification
 from app.modules.reservations.models import EquipmentRequestStatus, ReservationStatus
 from app.modules.subscriptions import service as subscriptions
 from tests.factories import (
@@ -265,6 +267,115 @@ def test_entries_open_at_the_end_of_the_day_are_closed_once(scan, db_session, co
     assert stats.count_inside(db_session) == 1  # the one who entered after midnight
 
 
+# --- Entry notification and "Giriş geçmişim" ---------------------------------------------------
+
+
+def notices(session) -> list[tuple]:
+    rows = session.query(Notification).order_by(Notification.notification_id).all()
+    return [(row.user_id, row.title) for row in rows]
+
+
+def test_only_an_accepted_entry_notifies_the_member_once(scan, db_session, court, member, booked):
+    scan("in", court, START - HOUR)  # refused: too early
+    assert notices(db_session) == []
+
+    scan("in", court, START + 2 * MINUTE)
+    scan("in", court, START + 3 * MINUTE)  # refused: already inside
+    scan("out", court, START + 20 * MINUTE)
+    scan("out", court, START + 21 * MINUTE)  # refused: not inside
+    assert notices(db_session) == [(member.user_id, "Giriş yapıldı: Kort 1 – 18:02")]
+
+    scan("in", court, START + 30 * MINUTE)
+    with frozen_time(START + timedelta(hours=12)):
+        assert jobs.close_open_entries(db_session) == 1
+    assert len(notices(db_session)) == 2
+
+
+def test_an_access_qr_entry_notifies_the_member_not_the_staff(
+    teknik_client, db_session, court, member
+):
+    now = service.utc_now().replace(microsecond=0)
+    make_reservation(db_session, court, member, starts_at=now, ends_at=now + HOUR)
+    made = service.create_pass(
+        db_session,
+        teknik_client.user,
+        PassCreate(
+            member_user_id=member.user_id,
+            valid_from=now.replace(tzinfo=UTC),
+            valid_until=(now + HOUR).replace(tzinfo=UTC),
+        ),
+    )
+    code = db_session.get(AccessPass, made.pass_id).code
+    body = {"facility_id": court.facility_id, "direction": "GIRIS", "code": code}
+
+    assert teknik_client.post("/api/v1/access/reader/scan", json=body).json()["accepted"]
+
+    [(user_id, title)] = notices(db_session)
+    assert (user_id, title[:22]) == (member.user_id, "Giriş yapıldı: Kort 1 ")
+
+
+def history(client, at: datetime) -> list[tuple]:
+    with frozen_time(at):
+        response = client.get("/api/v1/access/my-history")
+    assert response.status_code == 200
+    return [
+        (row["facility_name"], row["entered_at"], row["entry_method"], row["exit_method"])
+        for row in response.json()
+    ]
+
+
+def test_history_shows_only_the_members_own_last_48_hours(client_as, db_session, court, gym):
+    at = service.utc_now().replace(microsecond=0)
+    client = client_as(RoleName.UYE)
+
+    def log(who, hours_ago: float, direction="GIRIS", area=court, **values):
+        return make_access_log(
+            db_session,
+            who,
+            facility_id=area.facility_id,
+            direction=direction,
+            created_at=at - timedelta(hours=hours_ago),
+            **values,
+        )
+
+    assert history(client, at) == []
+    log(client.user, 60)
+    log(client.user, 59, "CIKIS")
+    log(client.user, 49)  # before the window, its exit is inside it
+    log(client.user, 47, "CIKIS", method="QR_OLUSTUR")
+    log(client.user, 3, result="RED")
+    log(client.user, 2, area=gym, method="ERISIM_QR")
+    log(make_member(db_session), 1)
+
+    assert history(client, at) == [
+        ("Fitness", to_iso_utc(at - 2 * HOUR), "ERISIM_QR", None),
+        ("Kort 1", to_iso_utc(at - 49 * HOUR), "QR_OKUT", "QR_OLUSTUR"),
+    ]
+    assert history(client_as(user=make_member(db_session)), at) == []
+
+
+@pytest.mark.parametrize("by_staff", [True, False])
+def test_history_names_an_exit_without_a_scan(client_as, db_session, court, by_staff: bool):
+    member = client_as(RoleName.UYE)
+    teknik = client_as(RoleName.TEKNIK_PERSONEL)
+    now = service.utc_now().replace(microsecond=0)
+    make_access_log(
+        db_session,
+        member.user,
+        facility_id=court.facility_id,
+        method="QR_OLUSTUR",
+        reader_user_id=teknik.user.user_id,
+        created_at=now - HOUR,
+    )
+    if by_staff:
+        service.staff_exit(db_session, teknik.user, member.user.user_id)
+    else:
+        assert service.close_entries_before(db_session, now) == 1
+
+    [(*_, exit_method)] = history(member, now + MINUTE)
+    assert exit_method == ("PERSONEL" if by_staff else "OTOMATIK")
+
+
 # --- The job ----------------------------------------------------------------------------------
 
 
@@ -439,6 +550,7 @@ def test_simultaneous_entries(migrated_engine: Engine, same_member: bool):
     finally:
         with migrated_engine.begin() as connection:
             for statement, values in (
+                ("DELETE FROM notifications WHERE user_id IN :ids", ids),
                 ("DELETE FROM access_logs WHERE facility_id IN :ids", [area_id]),
                 ("DELETE FROM reservations WHERE facility_id IN :ids", [area_id]),
                 ("DELETE FROM facilities WHERE facility_id IN :ids", [area_id]),

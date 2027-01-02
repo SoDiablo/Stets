@@ -74,7 +74,11 @@ const card = async (name: string) =>
 
 describe('Randevularım', () => {
   const openWith = (upcoming: MyReservation[], past: MyReservation[] = [], extra: object = {}) =>
-    open('/randevularim', { 'GET /api/v1/me/reservations': { upcoming, past }, ...extra })
+    open('/randevularim', {
+      'GET /api/v1/me/reservations': { upcoming, past },
+      'GET /api/v1/access/my-history': [],
+      ...extra,
+    })
 
   it('guides a member without reservations', async () => {
     openWith([])
@@ -145,6 +149,7 @@ describe('Randevularım', () => {
     let rows = [booking({ free_cancel_until: until })]
     const mock = open('/randevularim', {
       'GET /api/v1/me/reservations': () => ({ upcoming: rows, past: [] }),
+      'GET /api/v1/access/my-history': [],
       'POST /api/v1/me/reservations/:id/cancel': () => {
         rows = []
         return { credit_returned }
@@ -174,6 +179,36 @@ describe('Randevularım', () => {
 
     expect(await screen.findByText('Randevu başladı.')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('shows the own entries and exits of the last 48 hours', async () => {
+    const visit = {
+      visit_id: 1,
+      facility_name: 'Fitness',
+      entered_at: '2027-01-05T15:02:00Z',
+      entry_method: 'QR_OLUSTUR',
+      exited_at: null,
+      exit_method: null,
+    }
+    openWith([], [], {
+      'GET /api/v1/access/my-history': [
+        visit,
+        { ...visit, visit_id: 2, exited_at: '2027-01-05T16:00:00Z', exit_method: 'PERSONEL' },
+      ],
+    })
+
+    const history = await card('Giriş geçmişim')
+    const [inside, left] = await history.findAllByRole('listitem')
+    expect(inside).toHaveTextContent('Giriş: 05.01.2027 18:02 (QR Oluştur)')
+    expect(inside).toHaveTextContent('İçeride')
+    expect(left).toHaveTextContent('Çıkış: 05.01.2027 19:00 (Personel çıkışı)')
+    expect(left).not.toHaveTextContent('İçeride')
+  })
+
+  it('tells when there was no entry in the last 48 hours', async () => {
+    openWith([])
+
+    expect(await screen.findByText('Son 48 saatte girişiniz yok')).toBeInTheDocument()
   })
 
   it('has a page for "Randevu Al"', async () => {
