@@ -11,6 +11,7 @@ import {
   faultStatusLabel,
   maintenanceTypeLabel,
   movementTypeLabel,
+  paymentStatusLabel,
   personTypeLabel,
   returnConditionLabel,
   roleLabel,
@@ -63,6 +64,7 @@ export const ACTION_LABELS: Record<string, string> = {
   ACCESS_PASS_USED: "Erişim QR'ı kullanıldı",
   ACCESS_ENTRY_CLOSED: 'Çıkış okutulmadan yapıldı',
   SUBSCRIPTION_CREATED: 'Abonelik tanımlandı',
+  SUBSCRIPTION_PAYMENT_MARKED: 'Abonelik ödemesi alındı',
 }
 
 export function actionLabel(action: string): string {
@@ -81,6 +83,7 @@ export function actionKind(log: Pick<AuditLog, 'action' | 'details'>): ActionKin
   if (action.startsWith('FAULT_SCRAP') || details?.movement_type === 'HURDA') return 'scrap'
   if (action === 'EQUIPMENT_STATUS_CHANGED' && details?.new === 'HURDA') return 'scrap'
   if (action.endsWith('_STATUS_CHANGED') || action === 'USER_ROLE_CHANGED') return 'status'
+  if (action === 'SUBSCRIPTION_PAYMENT_MARKED') return 'status'
   if (action === 'STOCK_MOVEMENT_CREATED' || action.startsWith('EQUIPMENT_')) return 'stock'
   if (action.startsWith('ASSIGNMENT_') || action.startsWith('PERSON_')) return 'assignment'
   return 'neutral'
@@ -280,6 +283,7 @@ const CHANGE_LABELS: Record<string, { label: string; values: Record<string, stri
   FAULT_STATUS_CHANGED: { label: 'Durum', values: faultStatusLabel },
   EQUIPMENT_STATUS_CHANGED: { label: 'Durum', values: equipmentStatusLabel },
   USER_ROLE_CHANGED: { label: 'Rol', values: roleLabel },
+  SUBSCRIPTION_PAYMENT_MARKED: { label: 'Ödeme', values: paymentStatusLabel },
 }
 
 const ID_KEYS = new Set(['fault_id', 'assignment_id', 'plan_id', 'request_id', 'category_id'])

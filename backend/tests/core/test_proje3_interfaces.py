@@ -8,23 +8,15 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy.orm import Session
-
 from app.modules.facilities.facilities import service as facilities
-from app.modules.subscriptions import service as subscriptions
-from app.modules.subscriptions import stats as subscription_stats
 
 APP_DIR = Path(__file__).resolve().parents[2] / "app"
 START = datetime(2027, 1, 5, 18)
 END = datetime(2027, 1, 5, 19)
 
 # Every stub F0 left, with the issue that fills it. Owners remove their line when they do.
-EXPECTED_STUBS = {
-    # Dashboard counts (P3-K5)
-    ("modules/subscriptions/stats.py", "P3-L2 (#126)"),
-    # Services
-    ("modules/subscriptions/service.py", "P3-L2 (#126)"),
-}
+# P3-L1 (#125) and P3-L2 (#126) filled the last subscription stubs.
+EXPECTED_STUBS: set[tuple[str, str]] = set()
 
 
 def stub_markers() -> set[tuple[str, str]]:
@@ -37,17 +29,6 @@ def stub_markers() -> set[tuple[str, str]]:
 
 def test_every_stub_marker_is_listed():
     assert stub_markers() == EXPECTED_STUBS
-
-
-def test_stubs_allow_by_default(db_session: Session):
-    assert (
-        subscriptions.get_payment_status(db_session, 1)
-        is subscriptions.PaymentStatus.ODEME_BEKLENIYOR
-    )
-
-
-def test_unfilled_dashboard_counts_are_none_not_zero(db_session: Session):
-    assert subscription_stats.count_payment_pending(db_session) is None
 
 
 def test_area_types_are_shared_through_the_facilities_service():

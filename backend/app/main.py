@@ -40,6 +40,7 @@ from app.modules.notifications.router import router as notifications_router
 from app.modules.reports.router import router as reports_router
 from app.modules.reservations import room_faults
 from app.modules.reservations.router import router as reservations_router
+from app.modules.subscriptions.payments.router import router as subscription_payments_router
 from app.modules.subscriptions.router import router as subscriptions_router
 from app.modules.users.router import router as users_router
 
@@ -63,6 +64,7 @@ MODULE_ROUTERS = (
     member_panel_router,  # Kusai — P3-K2
     reservations_router,  # Hussam - P3-H1
     subscriptions_router,  # Lina - P3-L1
+    subscription_payments_router,  # Lina — P3-L2
 )
 
 # Every module with scheduled jobs (architecture §4.7). Their register_jobs() adds the jobs.

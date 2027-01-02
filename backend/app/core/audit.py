@@ -69,6 +69,8 @@ class AuditAction(enum.StrEnum):
     ACCESS_ENTRY_CLOSED = "ACCESS_ENTRY_CLOSED"
     # Lina - subscriptions (P3-L1)
     SUBSCRIPTION_CREATED = "SUBSCRIPTION_CREATED"
+    # Lina - subscriptions (P3-L2)
+    SUBSCRIPTION_PAYMENT_MARKED = "SUBSCRIPTION_PAYMENT_MARKED"
 
 
 _client_ip: ContextVar[str | None] = ContextVar("audit_client_ip", default=None)

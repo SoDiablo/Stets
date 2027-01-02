@@ -1,5 +1,10 @@
 /** Search and filters above the subscription table; filters apply at once. */
-import { subscriptionTypeLabel, type SubscriptionType } from '../../shared/labels/tr'
+import {
+  paymentStatusLabel,
+  subscriptionTypeLabel,
+  type PaymentStatus,
+  type SubscriptionType,
+} from '../../shared/labels/tr'
 import { Select } from '../../shared/ui/Field'
 import { SearchInput, Toolbar } from '../../shared/ui/Toolbar'
 import { subscriptionStatusLabel } from './labels'
@@ -7,6 +12,7 @@ import type { SubscriptionFilters as Filters, SubscriptionStatus } from './types
 
 const TYPES: readonly SubscriptionType[] = ['SINIRSIZ', 'PAKET', 'SABIT_SAAT']
 const STATUSES: readonly SubscriptionStatus[] = ['AKTIF', 'KAPANDI']
+const PAYMENTS: readonly PaymentStatus[] = ['ODEME_BEKLENIYOR', 'ODENDI']
 
 export interface SubscriptionFiltersProps {
   value: Filters
@@ -48,6 +54,20 @@ export function SubscriptionFilters({ value, onChange, searchKey }: Subscription
         {STATUSES.map((status) => (
           <option key={status} value={status}>
             {subscriptionStatusLabel[status]}
+          </option>
+        ))}
+      </Select>
+      <Select
+        aria-label="Ödeme durumu"
+        value={value.payment}
+        onChange={(event) =>
+          onChange({ ...value, payment: event.target.value as Filters['payment'] })
+        }
+      >
+        <option value="">Tüm Ödemeler</option>
+        {PAYMENTS.map((payment) => (
+          <option key={payment} value={payment}>
+            {paymentStatusLabel[payment]}
           </option>
         ))}
       </Select>

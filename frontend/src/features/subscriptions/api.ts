@@ -26,13 +26,14 @@ export const subscriptionKeys = {
 }
 
 export const subscriptionsApi = {
-  list: ({ q, type, status }: SubscriptionFilters, page: number, signal?: AbortSignal) =>
+  list: ({ q, type, status, payment }: SubscriptionFilters, page: number, signal?: AbortSignal) =>
     api.get<Page<SubscriptionListItem>>(
       '/subscriptions',
       {
         q: q || undefined,
         subscription_type: type || undefined,
         status: status || undefined,
+        payment_status: payment || undefined,
         page,
         page_size: PAGE_SIZE,
       },

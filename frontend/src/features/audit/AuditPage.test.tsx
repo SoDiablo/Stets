@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { App } from '../../app/App'
 import { apiError, mockApi } from '../../test/api-mock'
 import type { AuditLog } from './api'
-import { actionKind, detailParts, entityText } from './audit-labels'
+import { actionKind, actionLabel, detailParts, entityText } from './audit-labels'
 
 const SESSION = {
   user_id: 1,
@@ -387,5 +387,22 @@ describe('audit labels', () => {
         ),
       ).toEqual(['Saha: Ana Saha', 'Not: —'])
     })
+  })
+
+  it('shows a subscription payment as a Turkish status change (P3-L2)', () => {
+    const row = log({
+      action: 'SUBSCRIPTION_PAYMENT_MARKED',
+      entity_type: 'subscription',
+      entity_id: 25,
+      entity_label: null,
+      details: { old: 'ODEME_BEKLENIYOR', new: 'ODENDI', member: 'Elif Şahin' },
+    })
+
+    expect(actionLabel(row.action)).toBe('Abonelik ödemesi alındı')
+    expect(actionKind(row)).toBe('status')
+    expect(detailParts(row).map((part) => `${part.label}: ${part.value}`)).toEqual([
+      'Ödeme: Ödeme bekleniyor → Ödendi',
+      'Üye: Elif Şahin',
+    ])
   })
 })
