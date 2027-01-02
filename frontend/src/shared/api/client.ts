@@ -8,7 +8,8 @@
  * - Errors arrive as `ApiError` with the contract `code`, Turkish `message`, `rule`, `details`.
  * - A 401 UNAUTHENTICATED anywhere ends the session: the app returns to the login page with
  *   "Oturumunuz sona erdi" (system-architecture §4.4).
- * - There is deliberately no `delete` method (BR-15, BR-16, P-04).
+ * - `delete` is only for records that were never used (#178, /records); everything else is made
+ *   passive (BR-15, BR-16, P-04).
  */
 
 export const API_BASE = '/api/v1'
@@ -111,7 +112,7 @@ function failure(response: Response, payload: unknown, options: RequestOptions):
 }
 
 async function request<T>(
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   path: string,
   { body, query, ...options }: RequestOptions & { body?: unknown; query?: Query } = {},
 ): Promise<T> {
@@ -162,6 +163,7 @@ export const api = {
     request<T>('POST', path, { body, ...options }),
   patch: <T>(path: string, body?: unknown, options?: RequestOptions) =>
     request<T>('PATCH', path, { body, ...options }),
+  delete: (path: string) => request<void>('DELETE', path),
   download: (
     path: string,
     query: Query | undefined,

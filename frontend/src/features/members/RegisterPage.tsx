@@ -1,15 +1,17 @@
 /** /kayit — a visitor opens their own member account (P3-K1). The role is always Üye. */
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, Navigate } from 'react-router'
 import { ApiError } from '../../shared/api/client'
 import { useAuth } from '../../shared/hooks/useAuth'
 import { Button } from '../../shared/ui/Button'
-import { Field, Input } from '../../shared/ui/Field'
+import { Checkbox, Field, Input } from '../../shared/ui/Field'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { AuthLayout } from '../auth/AuthLayout'
 import styles from '../auth/LoginPage.module.css'
+import { noticeQuery } from '../privacy/api'
 import { membersApi } from './api'
 import { registerSchema, type RegisterInput, type RegisterValues } from './member-schema'
 
@@ -17,6 +19,7 @@ const SERVER_FIELDS = ['full_name', 'email', 'phone', 'password'] as const
 
 export function RegisterPage() {
   const { status, login } = useAuth()
+  const queryClient = useQueryClient()
   const [problem, setProblem] = useState<string | null>(null)
   /** The account exists but the automatic login failed: do not register a second time. */
   const [registered, setRegistered] = useState(false)
@@ -28,7 +31,7 @@ export function RegisterPage() {
     formState: { errors, isSubmitting },
   } = useForm<RegisterInput, unknown, RegisterValues>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { full_name: '', email: '', phone: '', password: '', repeat: '' },
+    defaultValues: { full_name: '', email: '', phone: '', password: '', repeat: '', notice: false },
   })
 
   // Also the way out after a successful registration: login() sets the session.
@@ -37,7 +40,14 @@ export function RegisterPage() {
   const onSubmit = async ({ full_name, email, phone, password }: RegisterValues) => {
     setProblem(null)
     try {
-      await membersApi.register({ full_name, email, phone, password })
+      const { version } = await queryClient.ensureQueryData(noticeQuery)
+      await membersApi.register({
+        full_name,
+        email,
+        phone,
+        password,
+        privacy_notice_version: version,
+      })
     } catch (error) {
       const fields = error instanceof ApiError ? error.fieldErrors : {}
       const invalid = SERVER_FIELDS.filter((name) => fields[name])
@@ -113,6 +123,28 @@ export function RegisterPage() {
               {...register('repeat')}
             />
           </Field>
+
+          <div>
+            {/* A new tab: what was typed here stays. */}
+            <Checkbox
+              label={
+                <span>
+                  <Link className={styles.link} to="/kvkk" target="_blank">
+                    Aydınlatma Metni
+                  </Link>
+                  ’ni okudum
+                </span>
+              }
+              aria-invalid={errors.notice ? true : undefined}
+              aria-describedby={errors.notice ? 'notice-error' : undefined}
+              {...register('notice')}
+            />
+            {errors.notice ? (
+              <p id="notice-error" className={styles.error}>
+                {errors.notice.message}
+              </p>
+            ) : null}
+          </div>
 
           <Button type="submit" size="lg" block busy={isSubmitting} busyText="Hesap oluşturuluyor…">
             Hesap Oluştur

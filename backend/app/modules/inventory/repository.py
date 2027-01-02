@@ -4,8 +4,8 @@ Owner: Lina (Linassar). Filled by: M2-LIN-02 (categories), M2-LIN-03 (equipment)
 (stock movements), M2-LIN-06 (list, search, filters).
 
 Queries only, no business rules. Only this module's service.py imports it.
-No delete function exists: categories, equipment and movements are never deleted (FR-06, BR-15,
-team policy P-04).
+No delete function here (see core/deletion.py): used records and movements are never deleted
+(FR-06, BR-15, team policy P-04).
 """
 
 from datetime import datetime

@@ -62,6 +62,8 @@ export interface EquipmentFilters {
   q: string
   category_id: string
   stock_state: StockState | ''
+  /** Passive and scrapped products too. */
+  passive: boolean
 }
 
 /** Order of the stock states in the "Tüm Durumlar" filter (design reference 9.3). */
@@ -144,7 +146,7 @@ export const categoriesApi = {
 }
 
 export const equipmentApi = {
-  list: ({ page, q, category_id, stock_state }: EquipmentFilters, signal?: AbortSignal) =>
+  list: ({ page, q, category_id, stock_state, passive }: EquipmentFilters, signal?: AbortSignal) =>
     api.get<Page<Equipment>>(
       '/equipment',
       {
@@ -153,6 +155,7 @@ export const equipmentApi = {
         q: q || undefined,
         category_id: category_id || undefined,
         stock_state: stock_state || undefined,
+        status: passive ? undefined : 'AKTIF',
       },
       { signal },
     ),

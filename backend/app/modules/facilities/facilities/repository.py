@@ -3,7 +3,8 @@
 Owner: Hilana (hilananassar). Filled by: M2-HIL-01.
 
 Queries only, no business rules. Only this module's service.py imports it.
-No delete function exists: facilities are closed with the status KAPALI (team policy P-04).
+No delete function here (see core/deletion.py): facilities are closed with the
+status KAPALI (team policy P-04).
 """
 
 from datetime import date, datetime

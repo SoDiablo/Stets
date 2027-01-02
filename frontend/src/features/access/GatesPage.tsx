@@ -10,6 +10,8 @@ import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
 import { useToast } from '../../shared/ui/toast-context'
 import { saveFile } from '../reports/api'
+import { useDeletable } from '../records/deletable'
+import { DeleteRecord } from '../records/DeleteRecord'
 import { accessApi, accessKeys, directionLabel, type AccessDirection, type GateArea } from './api'
 import styles from './Access.module.css'
 
@@ -30,6 +32,12 @@ export function GatesPage() {
     queryKey: accessKeys.areas,
     queryFn: ({ signal }) => accessApi.areas(signal),
   })
+  const deletable = useDeletable(
+    'gates',
+    areas.data?.flatMap((area) =>
+      [area.entry, area.exit].flatMap((point) => point?.point_id ?? []),
+    ),
+  )
   const onError = (error: Error) =>
     toast.show(error instanceof ApiError ? error.message : 'İşlem tamamlanamadı.', 'error')
   const create = useMutation({
@@ -91,6 +99,15 @@ export function GatesPage() {
                   <LinkButton to={`/kapilar/okuyucu/${area.facility_id}/${direction}`}>
                     Kapı Okuyucu
                   </LinkButton>
+                  {point ? (
+                    <DeleteRecord
+                      kind="gates"
+                      id={point.point_id}
+                      name={`${area.name} ${name}`}
+                      listKey={accessKeys.areas}
+                      deletable={deletable}
+                    />
+                  ) : null}
                 </div>
               </section>
             )

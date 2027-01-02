@@ -163,11 +163,8 @@ describe('Randevular (personel)', () => {
   it('books for the chosen active member', async () => {
     const api = open('TEKNIK_PERSONEL', '/randevular/yeni', {
       'GET /api/v1/members': {
-        items: [
-          { ...MEMBER, is_active: true },
-          { ...MEMBER, user_id: 43, full_name: 'Pasif Üye', is_active: false },
-        ],
-        total: 2,
+        items: [{ ...MEMBER, is_active: true }],
+        total: 1,
         page: 1,
         page_size: 20,
       },
@@ -186,7 +183,8 @@ describe('Randevular (personel)', () => {
     const search = within(dialog).getByRole('combobox', { name: 'Üye' })
     await userEvent.type(search, 'eli')
     await within(dialog).findByRole('option', { name: /Elif Şahin/ })
-    expect(within(dialog).queryByRole('option', { name: /Pasif Üye/ })).not.toBeInTheDocument()
+    const search_call = api.calls.find((call) => call.path === '/api/v1/members')
+    expect(search_call?.query.get('is_active')).toBe('true')
     await userEvent.click(within(dialog).getByRole('option', { name: /Elif Şahin/ }))
     const card = await within(dialog).findByRole('region', { name: 'Seçilen üye' })
     expect(card).toHaveTextContent('Elif Şahin')

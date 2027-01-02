@@ -13,6 +13,8 @@ export interface SessionUser {
   full_name: string
   email: string
   role: Role
+  /** A member must read and confirm the Aydınlatma Metni first (#178). */
+  privacy_notice_required?: boolean
 }
 
 /** User object (login response, user management). */
@@ -20,6 +22,8 @@ export interface User extends SessionUser {
   is_active: boolean
   locked_until: string | null
   created_at: string
+  /** Set after an approved KVKK request; the account cannot be edited any more. */
+  anonymized_at?: string | null
 }
 
 export const authApi = {

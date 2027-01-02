@@ -21,7 +21,7 @@ import { formatDate } from '../../shared/format'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
-import { DateInput, Field, Input, Select } from '../../shared/ui/Field'
+import { Checkbox, DateInput, Field, Input, Select } from '../../shared/ui/Field'
 import { NumberField } from '../../shared/ui/NumberField'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
@@ -39,7 +39,12 @@ const PAGE_SIZE = 20
 /** Suggested return date of a new zimmet: this many days from today. */
 const DEFAULT_DUE_DAYS = 7
 
-const NO_PERSON_FILTERS = { q: '', person_type: '' as PersonType | '', team_unit: '' }
+const NO_PERSON_FILTERS = {
+  q: '',
+  person_type: '' as PersonType | '',
+  team_unit: '',
+  passive: false,
+}
 
 type FormTarget = { mode: 'create' } | { mode: 'edit'; person: Person }
 
@@ -103,6 +108,7 @@ export function AssignmentsPage() {
           q: filters.q || undefined,
           person_type: filters.person_type || undefined,
           team_unit: filters.team_unit.trim() || undefined,
+          is_active: filters.passive ? undefined : true,
           page: peoplePage,
           page_size: PAGE_SIZE,
         })
@@ -111,7 +117,7 @@ export function AssignmentsPage() {
           setPeopleTotal(r.total)
         })
         .catch(() => undefined),
-    [filters.person_type, filters.q, filters.team_unit, peoplePage],
+    [filters.passive, filters.person_type, filters.q, filters.team_unit, peoplePage],
   )
   useEffect(() => {
     void load()
@@ -181,11 +187,14 @@ export function AssignmentsPage() {
     setFormError(null)
   }
 
+  /** Depo Sorumlusu sees a member's phone masked and cannot change it (#178). */
+  const phoneHidden = phone.includes('*')
+
   const savePerson = async () => {
     const errors: typeof personFieldErrors = {}
     if (!name.trim()) errors.name = 'Ad Soyad zorunludur.'
     if (!type) errors.type = 'Kişi türü zorunludur.'
-    errors.phone = phoneSchema.safeParse(phone).error?.issues[0].message
+    if (!phoneHidden) errors.phone = phoneSchema.safeParse(phone).error?.issues[0].message
     if (Object.values(errors).some(Boolean)) {
       setPersonFieldErrors(errors)
       return
@@ -201,7 +210,10 @@ export function AssignmentsPage() {
         phone: phone.trim(),
       }
       if (isEditing && formTarget?.mode === 'edit') {
-        await personsApi.update(formTarget.person.person_id, body)
+        await personsApi.update(
+          formTarget.person.person_id,
+          phoneHidden ? { ...body, phone: undefined } : body,
+        )
       } else {
         await personsApi.create(body)
       }
@@ -530,6 +542,11 @@ export function AssignmentsPage() {
                 onChange={(event) => updateFilters({ team_unit: event.target.value })}
                 onKeyDown={key}
               />
+              <Checkbox
+                label="Pasifleri göster"
+                checked={filters.passive}
+                onChange={(event) => updateFilters({ passive: event.target.checked })}
+              />
             </div>
             {people.length === 0 && filtersActive ? (
               <NoResults query={filters.q || undefined} noun="kişi" onClear={clearFilters} />
@@ -835,8 +852,13 @@ export function AssignmentsPage() {
             onChange={change(setTeam)}
           />
         </Field>
-        <Field label="Telefon" error={personFieldErrors.phone}>
+        <Field
+          label="Telefon"
+          error={personFieldErrors.phone}
+          hint={phoneHidden ? 'Üye telefonunu Yönetici veya Teknik Personel düzenler.' : undefined}
+        >
           <Input
+            disabled={phoneHidden}
             type="tel"
             aria-label="Telefon"
             placeholder="ör. 0532 000 00 00"

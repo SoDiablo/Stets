@@ -105,18 +105,19 @@ describe('Kullanıcı Yönetimi list (FR-04, 9.8)', () => {
     expect(within(mine).getByRole('switch')).toBeDisabled()
   })
 
-  it('searches after typing stops and filters by role and status', async () => {
+  it('searches after typing stops, filters by role and shows passive accounts on request', async () => {
     const api = openUsers()
     await table()
 
+    expect(listCalls(api.calls)[0].query.get('is_active')).toBe('true')
     await userEvent.type(screen.getByRole('searchbox', { name: 'Kullanıcı ara' }), 'ışık')
     await waitFor(() => expect(listCalls(api.calls).at(-1)?.query.get('q')).toBe('ışık'))
     const typed = listCalls(api.calls).length
 
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Rol' }), 'TEKNIK_PERSONEL')
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Durum' }), 'pasif')
+    await userEvent.click(screen.getByLabelText('Pasifleri göster'))
 
-    await waitFor(() => expect(listCalls(api.calls).at(-1)?.query.get('is_active')).toBe('false'))
+    await waitFor(() => expect(listCalls(api.calls).at(-1)?.query.has('is_active')).toBe(false))
     const last = listCalls(api.calls).at(-1)!.query
     expect(last.get('role')).toBe('TEKNIK_PERSONEL')
     expect(last.get('q')).toBe('ışık')

@@ -34,6 +34,13 @@ function open(path: string, routes: Record<string, unknown>, session = false) {
   return api
 }
 
+const NOTICE = {
+  version: '1.0',
+  controller_name: 'Örnek Tesis',
+  controller_address: 'Kocaeli',
+  controller_email: 'kvkk@ornek.local',
+}
+
 const posts = (calls: ApiCall[]) => calls.filter((call) => call.method === 'POST')
 
 describe('Hesap oluştur (/kayit)', () => {
@@ -49,6 +56,7 @@ describe('Hesap oluştur (/kayit)', () => {
     for (const [label, value] of Object.entries(values)) {
       if (value) await userEvent.type(screen.getByLabelText(label), value)
     }
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Aydınlatma Metni’ni okudum' }))
     await userEvent.click(screen.getByRole('button', { name: 'Hesap Oluştur' }))
   }
 
@@ -62,6 +70,7 @@ describe('Hesap oluştur (/kayit)', () => {
 
   it('registers without a role, logs in and opens the member area', async () => {
     const api = open('/kayit', {
+      'GET /api/v1/privacy/notice': NOTICE,
       'POST /api/v1/members/register': jsonResponse(member(9, 'Elif Şahin'), 201),
       'POST /api/v1/auth/login': member(9, 'Elif Şahin'),
     })
@@ -76,6 +85,7 @@ describe('Hesap oluştur (/kayit)', () => {
         email: 'elif@test.com',
         phone: '05321112233',
         password: 'Uye-Parola-2026',
+        privacy_notice_version: '1.0',
       },
       { email: 'elif@test.com', password: 'Uye-Parola-2026' },
     ])
@@ -106,6 +116,7 @@ describe('Hesap oluştur (/kayit)', () => {
   it('accepts an international number and shows the registration limit message', async () => {
     const message = 'Bu ağdan çok fazla kayıt denemesi yapıldı. 60 dakika sonra tekrar deneyin.'
     const api = open('/kayit', {
+      'GET /api/v1/privacy/notice': NOTICE,
       'POST /api/v1/members/register': apiError(429, 'TOO_MANY_REQUESTS', message),
     })
     await screen.findByRole('heading', { name: 'Üye hesabı oluşturun' })
@@ -116,9 +127,24 @@ describe('Hesap oluştur (/kayit)', () => {
     expect(posts(api.calls)[0].body).toMatchObject({ phone: '+49 151 23456789' })
   })
 
+  it('needs the Aydınlatma Metni to be marked as read; no other consent is asked', async () => {
+    const api = open('/kayit', {})
+    await screen.findByRole('heading', { name: 'Üye hesabı oluşturun' })
+
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'Aydınlatma Metni' })).toHaveAttribute('href', '/kvkk')
+    await userEvent.click(screen.getByRole('button', { name: 'Hesap Oluştur' }))
+
+    expect(
+      await screen.findByText('Devam etmek için metni okuyup işaretleyin.'),
+    ).toBeInTheDocument()
+    expect(api.calls).toEqual([])
+  })
+
   it('shows a taken e-mail at the field', async () => {
     const message = 'Bu e-posta adresi başka bir kullanıcıda kayıtlı.'
     open('/kayit', {
+      'GET /api/v1/privacy/notice': NOTICE,
       'POST /api/v1/members/register': apiError(409, 'CONFLICT', message, {
         details: { fields: { email: message } },
       }),
@@ -133,6 +159,7 @@ describe('Hesap oluştur (/kayit)', () => {
 
   it('does not offer to register again when only the login failed', async () => {
     open('/kayit', {
+      'GET /api/v1/privacy/notice': NOTICE,
       'POST /api/v1/members/register': jsonResponse(member(9, 'Elif Şahin'), 201),
       'POST /api/v1/auth/login': apiError(500, 'INTERNAL_ERROR', 'Hata'),
     })

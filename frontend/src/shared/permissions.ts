@@ -25,6 +25,7 @@ export const PAGE_ROLES = {
   kapilar: ['YONETICI', 'TEKNIK_PERSONEL'], // gate codes and gate reader (P3-K4)
   kullanicilar: ['YONETICI'],
   denetim: ['YONETICI'],
+  kvkkTalepleri: ['YONETICI'], // erasure requests (#178)
   ayarlar: [...STAFF_ROLES, 'UYE'],
   // Member screens (P3-K2)
   randevularim: ['UYE'],
@@ -32,6 +33,7 @@ export const PAGE_ROLES = {
   qrOkut: ['UYE'],
   qrOlustur: ['UYE'],
   bildirimlerim: ['UYE'],
+  verilerim: ['UYE'], // own data (#178)
 } as const satisfies Record<string, readonly RoleName[]>
 
 export type PageKey = keyof typeof PAGE_ROLES

@@ -52,6 +52,7 @@ class UserOut(BaseModel):
     is_active: bool
     locked_until: UtcDateTime | None
     created_at: UtcDateTime
+    privacy_notice_required: bool  # as in MeOut
 
 
 class MeOut(BaseModel):

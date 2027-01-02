@@ -72,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         full_name: user.full_name,
         email: user.email,
         role: user.role,
+        privacy_notice_required: user.privacy_notice_required,
       })
       setSessionExpired(false)
       setLoggedOut(false)
@@ -92,6 +93,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [queryClient])
 
+  const noticeConfirmed = useCallback(() => {
+    queryClient.setQueryData<SessionUser | null>(ME_QUERY_KEY, (current) =>
+      current ? { ...current, privacy_notice_required: false } : current,
+    )
+  }, [queryClient])
+
   const user = me.data ?? null
   // A failed session check (server unreachable) is treated as "not logged in"; the login page
   // then reports the connection problem when the user tries to log in.
@@ -102,8 +109,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       : 'anonymous'
 
   const value = useMemo<AuthState>(
-    () => ({ status, user, sessionExpired, loggedOut, login, logout }),
-    [status, user, sessionExpired, loggedOut, login, logout],
+    () => ({ status, user, sessionExpired, loggedOut, login, logout, noticeConfirmed }),
+    [status, user, sessionExpired, loggedOut, login, logout, noticeConfirmed],
   )
 
   return <AuthContext value={value}>{children}</AuthContext>

@@ -9,7 +9,7 @@ names):
 Other modules import only this file — never repository.py or models.py.
 
 - Only the Yönetici defines and edits facilities (FR-23, BR-17); the router enforces the role.
-- Facilities are never deleted; they are closed with the status KAPALI (team policy P-04).
+- A used facility is never deleted (#178); it is closed with the status KAPALI (team policy P-04).
 - A status change needs a reason and writes one history row (D-05) and one audit row (FR-25).
 - Reopening (BR-12, team policy D-13), checked on every change to ACIK whatever the current
   status (#50 — e.g. BAKIMDA → KAPALI → ACIK must not bypass it): no open fault on the facility,

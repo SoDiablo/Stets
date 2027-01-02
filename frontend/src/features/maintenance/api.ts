@@ -29,8 +29,8 @@ export interface MaintenancePlan {
 export interface PlanFilters {
   facilityId: number | ''
   maintenanceType: MaintenanceType | ''
-  /** '' = all plans. */
-  active: 'true' | 'false' | ''
+  /** '' = the passive plans too. */
+  active: 'true' | ''
   page: number
 }
 

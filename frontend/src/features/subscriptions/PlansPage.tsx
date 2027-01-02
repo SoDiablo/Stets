@@ -1,16 +1,19 @@
-/** Abonelik Planları — /abonelik-planlari (#175). Yönetici and Teknik Personel; no delete: a plan
- * becomes Pasif and its subscriptions stay as they are. */
+/** Abonelik Planları — /abonelik-planlari (#175). Yönetici and Teknik Personel. A used
+ * plan becomes Pasif and its subscriptions stay as they are; an unused one can be deleted (#178). */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { formatDate, todayIso } from '../../shared/format'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
+import { Checkbox } from '../../shared/ui/Field'
 import { PlusIcon } from '../../shared/ui/icons'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
 import type { Tone } from '../../shared/ui/tone'
 import { useToast } from '../../shared/ui/toast-context'
+import { useDeletable } from '../records/deletable'
+import { DeleteRecord } from '../records/DeleteRecord'
 import { planKeys, plansApi, type Plan } from './plan-api'
 import { PlanFace, PlanGrid } from './PlanCards'
 import styles from './PlanCards.module.css'
@@ -35,10 +38,15 @@ export function PlansPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState<Plan | 'new' | null>(null)
+  const [passive, setPassive] = useState(false)
   const plans = useQuery({
     queryKey: planKeys.list(false),
     queryFn: ({ signal }) => plansApi.list(false, signal),
   })
+  const deletable = useDeletable(
+    'plans',
+    plans.data?.map((plan) => plan.plan_id),
+  )
   const change = useMutation({
     mutationFn: (run: () => Promise<unknown>) => run(),
     onSuccess: () => toast.show('Planlar güncellendi.'),
@@ -75,9 +83,13 @@ export function PlansPage() {
     )
   } else {
     const list = plans.data
+    const shown = list.filter((plan) => passive || plan.is_active)
+    // The order is kept for the whole list: move next to the neighbour that is on the screen.
+    const moveNextTo = (plan: Plan, neighbour: Plan) =>
+      move(list, list.indexOf(plan), list.indexOf(neighbour))
     body = (
       <PlanGrid>
-        {list.map((plan, index) => {
+        {shown.map((plan, index) => {
           const [text, tone] = state(plan, today)
           return (
             <article
@@ -106,20 +118,33 @@ export function PlansPage() {
                 >
                   {plan.is_active ? 'Pasife Al' : 'Aktif Et'}
                 </Button>
+                <DeleteRecord
+                  kind="plans"
+                  id={plan.plan_id}
+                  name={plan.name}
+                  listKey={planKeys.all}
+                  deletable={deletable}
+                  onPassive={
+                    plan.is_active
+                      ? () =>
+                          change.mutate(() => plansApi.update(plan.plan_id, { is_active: false }))
+                      : undefined
+                  }
+                />
                 <span className={styles.order}>
                   <Button
                     variant="ghost"
                     aria-label={`${plan.name}: öne al`}
                     disabled={index === 0 || change.isPending}
-                    onClick={() => move(list, index, index - 1)}
+                    onClick={() => moveNextTo(plan, shown[index - 1])}
                   >
                     ←
                   </Button>
                   <Button
                     variant="ghost"
                     aria-label={`${plan.name}: sona doğru al`}
-                    disabled={index === list.length - 1 || change.isPending}
-                    onClick={() => move(list, index, index + 1)}
+                    disabled={index === shown.length - 1 || change.isPending}
+                    onClick={() => moveNextTo(plan, shown[index + 1])}
                   >
                     →
                   </Button>
@@ -136,9 +161,16 @@ export function PlansPage() {
       title="Abonelik Planları"
       breadcrumb={[{ label: 'Abonelikler' }, { label: 'Abonelik Planları' }]}
       actions={
-        <Button icon={<PlusIcon />} onClick={() => setEditing('new')}>
-          Yeni Plan
-        </Button>
+        <>
+          <Checkbox
+            label="Pasifleri göster"
+            checked={passive}
+            onChange={(event) => setPassive(event.target.checked)}
+          />
+          <Button icon={<PlusIcon />} onClick={() => setEditing('new')}>
+            Yeni Plan
+          </Button>
+        </>
       }
     >
       {body}

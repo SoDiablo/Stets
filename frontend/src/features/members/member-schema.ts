@@ -17,7 +17,10 @@ const memberFields = z.object({
 export const memberEditSchema = memberFields.pick({ full_name: true, phone: true })
 
 export const registerSchema = memberFields
-  .extend({ repeat: z.string().min(1, 'Parolayı tekrar girin.') })
+  .extend({
+    repeat: z.string().min(1, 'Parolayı tekrar girin.'),
+    notice: z.boolean().refine((read) => read, 'Devam etmek için metni okuyup işaretleyin.'),
+  })
   .refine((values) => values.repeat === values.password, {
     path: ['repeat'],
     message: 'Parolalar eşleşmiyor.',

@@ -147,6 +147,7 @@ export function signedInAs(role_name: RoleName): AuthState {
     sessionExpired: false,
     loggedOut: false,
     login: () => Promise.reject(new Error('not used')),
+    noticeConfirmed: () => undefined,
     logout: () => Promise.resolve(),
   }
 }

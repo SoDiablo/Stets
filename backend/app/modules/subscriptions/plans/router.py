@@ -67,8 +67,8 @@ def reorder(
     response_model=PlanOut,
     summary="Abonelik planını düzenle",
     description=(
-        "Yalnızca gönderilen alanlar değişir. Plan silinmez, pasife alınır. Mevcut aboneliklerin "
-        "fiyatı değişmez; eski ve yeni fiyat denetim kaydına yazılır."
+        "Yalnızca gönderilen alanlar değişir. Kullanılmış plan silinmez, pasife alınır. "
+        "Mevcut aboneliklerin fiyatı değişmez; eski ve yeni fiyat denetim kaydına yazılır."
     ),
     responses={400: {}, 401: {}, 403: {}, 404: {}},
 )

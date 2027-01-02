@@ -4,7 +4,8 @@
  * passivate), M2-LIN-04 (stock entry / exit actions), M2-LIN-06 (search and filters).
  *
  * Every role reads the list (Teknik Personel read-only); only the Depo Sorumlusu adds, edits and
- * makes products passive (FR-06). No delete: "Pasife Al" replaces the trash icon (D-14).
+ * makes products passive (FR-06). "Pasife Al" replaces the trash icon (D-14); the
+ * Yönetici may delete a product that was never used (#178).
  * The stock figures are the usable warehouse stock and the faulty units; quantities assigned to
  * people are not part of this screen (integration-map §1).
  */
@@ -18,12 +19,14 @@ import { usePermission } from '../../shared/hooks/useAuth'
 import { stockStateLabel } from '../../shared/labels/tr'
 import { Button, IconButton } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
-import { Select } from '../../shared/ui/Field'
+import { Checkbox, Select } from '../../shared/ui/Field'
 import { EditIcon, EmptyBoxIcon, PlusIcon } from '../../shared/ui/icons'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, NoResults, Skeleton } from '../../shared/ui/States'
 import { CellText, Pagination, Table, type Column } from '../../shared/ui/Table'
 import { SearchInput, Toolbar } from '../../shared/ui/Toolbar'
+import { useDeletable } from '../records/deletable'
+import { DeleteRecord } from '../records/DeleteRecord'
 import {
   PAGE_SIZE,
   STOCK_STATES,
@@ -44,7 +47,13 @@ import styles from './Inventory.module.css'
 type FormTarget = { mode: 'create' } | { mode: 'edit'; equipment: Equipment }
 type MovementTarget = { equipment: Equipment; movementType: ManualMovementType }
 
-const NO_FILTERS: EquipmentFilters = { page: 1, q: '', category_id: '', stock_state: '' }
+const NO_FILTERS: EquipmentFilters = {
+  page: 1,
+  q: '',
+  category_id: '',
+  stock_state: '',
+  passive: false,
+}
 
 export function InventoryPage() {
   const { hasRole } = usePermission()
@@ -61,6 +70,10 @@ export function InventoryPage() {
     queryFn: ({ signal }) => equipmentApi.list(filters, signal),
     placeholderData: keepPreviousData,
   })
+  const deletable = useDeletable(
+    'equipment',
+    equipment.data?.items.map((item) => item.equipment_id),
+  )
   // Every role may read categories (api-contracts §4); used for the "Tüm Kategoriler" filter.
   const categories = useQuery({
     queryKey: inventoryKeys.categories,
@@ -147,6 +160,23 @@ export function InventoryPage() {
           ) : null}
           <StatusAction equipment={item} onPassivate={setPassivating} compact />
         </span>
+      ),
+    })
+  }
+
+  if (deletable.size > 0) {
+    columns.push({
+      key: 'delete',
+      header: 'İşlemler',
+      align: 'actions',
+      render: (item) => (
+        <DeleteRecord
+          kind="equipment"
+          id={item.equipment_id}
+          name={item.name}
+          listKey={inventoryKeys.all}
+          deletable={deletable}
+        />
       ),
     })
   }
@@ -247,6 +277,11 @@ export function InventoryPage() {
                 </option>
               ))}
             </Select>
+            <Checkbox
+              label="Pasif ve hurdaları göster"
+              checked={filters.passive}
+              onChange={(event) => update({ passive: event.target.checked })}
+            />
           </Toolbar>
           {body}
         </InventoryTabs>

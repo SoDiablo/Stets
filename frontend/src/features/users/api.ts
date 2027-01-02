@@ -1,6 +1,7 @@
 /**
  * /roles and /users (api-contracts §3). Owner: Kusai — M2-KUS-01.
- * Yönetici only; there is no delete (BR-16) — users are made passive with `setStatus`.
+ * Yönetici only. Users are made passive with `setStatus` (BR-16); only an account that was never
+ * used can be deleted (#178, features/records).
  */
 import type { User as SessionUser } from '../../shared/api/auth'
 import { api, type Page } from '../../shared/api/client'
@@ -16,12 +17,11 @@ export interface RoleOption {
   description: string | null
 }
 
-export type UserStatusFilter = '' | 'aktif' | 'pasif'
-
 export interface UserFilters {
   q: string
   role: RoleName | ''
-  status: UserStatusFilter
+  /** The passive accounts too. */
+  passive: boolean
   page: number
 }
 
@@ -45,13 +45,13 @@ export const userKeys = {
 
 export const usersApi = {
   roles: (signal?: AbortSignal) => api.get<RoleOption[]>('/roles', undefined, { signal }),
-  list: ({ q, role, status, page }: UserFilters, signal?: AbortSignal) =>
+  list: ({ q, role, passive, page }: UserFilters, signal?: AbortSignal) =>
     api.get<Page<User>>(
       '/users',
       {
         q,
         role,
-        is_active: status === '' ? undefined : status === 'aktif',
+        is_active: passive ? undefined : true,
         page,
         page_size: PAGE_SIZE,
       },

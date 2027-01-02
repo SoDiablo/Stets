@@ -61,11 +61,7 @@ const SERVER_FIELDS = [
 /** Weeks already past are simply not booked; they are not a conflict. */
 const PAST = 'Geçmiş saat'
 
-const searchActive = async (text: string, signal: AbortSignal) => {
-  const page = await membersApi.list(text, 1, signal)
-  const items = page.items.filter((member) => member.is_active)
-  return { ...page, items, total: page.total - (page.items.length - items.length) }
-}
+const searchActive = (text: string, signal: AbortSignal) => membersApi.list(text, 1, false, signal)
 
 export interface SubscriptionFormModalProps {
   /** Called when the dialog closes, saved or not. */

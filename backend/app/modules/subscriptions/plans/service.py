@@ -1,6 +1,7 @@
 """Subscription plans - the cards staff choose from (#175). Owner: Kusai.
 
-A plan is never deleted: it becomes Pasif, or its offer period ends, and it is no longer offered.
+A used plan is never deleted (#178): it becomes Pasif, or its offer period ends, and it is no longer
+offered.
 Subscriptions keep the price they were created with, so a change here never touches them.
 """
 

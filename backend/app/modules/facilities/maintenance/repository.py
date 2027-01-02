@@ -3,8 +3,8 @@
 Owner: Hilana (hilananassar). Filled by: M2-HIL-02 (plans), M2-HIL-03 (records).
 
 Queries only, no business rules. Only this module's service.py imports it.
-No delete function exists: plans are deactivated (is_active=false) and maintenance records are
-never edited or deleted (BR-15).
+No delete function here (see core/deletion.py): plans are deactivated (is_active=false)
+and maintenance records are never edited or deleted (BR-15).
 """
 
 from datetime import date

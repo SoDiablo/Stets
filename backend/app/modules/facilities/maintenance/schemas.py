@@ -52,7 +52,7 @@ class MaintenancePlanCreate(BaseModel):
 
 class MaintenancePlanUpdate(BaseModel):
     """`PATCH /maintenance-plans/{id}` - a new period recalculates `next_date` (FR-28);
-    `is_active=false` deactivates the plan (plans are never deleted)."""
+    `is_active=false` deactivates the plan (a used plan is never deleted)."""
 
     model_config = ConfigDict(extra="forbid")
 

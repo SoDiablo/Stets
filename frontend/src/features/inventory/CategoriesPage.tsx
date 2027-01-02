@@ -3,7 +3,8 @@
  * Owner: Lina (Linassar) - [L2] #10, M2-LIN-02.
  *
  * Depo Sorumlusu adds and edits categories; Yönetici only reads. Teknik Personel has no
- * category screen (the area route allows it to read the stock list only). No delete (P-04).
+ * category screen (the area route allows it to read the stock list only). The Yönetici
+ * may delete a category without products (#178).
  */
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -15,6 +16,8 @@ import { EditIcon, PlusIcon } from '../../shared/ui/icons'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, ForbiddenState, Skeleton } from '../../shared/ui/States'
 import { Table, type Column } from '../../shared/ui/Table'
+import { useDeletable } from '../records/deletable'
+import { DeleteRecord } from '../records/DeleteRecord'
 import { categoriesApi, inventoryKeys, type Category } from './api'
 import { CategoryFormModal } from './CategoryFormModal'
 import { InventoryTabs } from './InventoryTabs'
@@ -34,6 +37,11 @@ export function CategoriesPage() {
     queryFn: ({ signal }) => categoriesApi.list(signal),
     enabled: canRead,
   })
+
+  const deletable = useDeletable(
+    'categories',
+    categories.data?.map((category) => category.category_id),
+  )
 
   if (!canRead) {
     return (
@@ -67,6 +75,23 @@ export function CategoriesPage() {
         >
           <EditIcon />
         </IconButton>
+      ),
+    })
+  }
+
+  if (deletable.size > 0) {
+    columns.push({
+      key: 'delete',
+      header: 'İşlemler',
+      align: 'actions',
+      render: (category) => (
+        <DeleteRecord
+          kind="categories"
+          id={category.category_id}
+          name={category.category_name}
+          listKey={inventoryKeys.categories}
+          deletable={deletable}
+        />
       ),
     })
   }

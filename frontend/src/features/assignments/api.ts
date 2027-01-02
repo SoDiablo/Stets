@@ -60,7 +60,7 @@ export const personKeys = {
 }
 
 export const personsApi = {
-  list: (params: Record<string, string | number | undefined>, signal?: AbortSignal) =>
+  list: (params: Record<string, string | number | boolean | undefined>, signal?: AbortSignal) =>
     api.get<Page<Person>>('/persons', params, { signal }),
   create: (body: PersonBody) => api.post<Person>('/persons', body),
   update: (id: number, body: Partial<PersonBody>) => api.patch<Person>(`/persons/${id}`, body),

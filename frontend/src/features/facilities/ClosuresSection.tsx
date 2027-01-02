@@ -18,6 +18,8 @@ import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
 import { Pagination, Table, type Column } from '../../shared/ui/Table'
 import { useToast } from '../../shared/ui/toast-context'
 import { Toolbar } from '../../shared/ui/Toolbar'
+import { useDeletable } from '../records/deletable'
+import { DeleteRecord } from '../records/DeleteRecord'
 import {
   CLOSURE_PAGE_SIZE,
   CLOSURE_REASON_MAX,
@@ -33,7 +35,7 @@ import styles from './Facilities.module.css'
 
 const FORM_FIELDS = ['starts_at', 'ends_at', 'reason'] as const
 
-const columns: Column<Closure>[] = [
+const baseColumns: Column<Closure>[] = [
   { key: 'start', header: 'Başlangıç', render: (row) => formatDateTime(row.starts_at) },
   { key: 'end', header: 'Bitiş', render: (row) => formatDateTime(row.ends_at) },
   { key: 'reason', header: 'Gerekçe', render: (row) => row.reason },
@@ -48,6 +50,31 @@ export function ClosuresSection({ facilityId }: { facilityId: number }) {
     queryFn: ({ signal }) => closuresApi.list(facilityId, page, signal),
     placeholderData: keepPreviousData,
   })
+  // Only a closure that has not started and postponed nothing.
+  const deletable = useDeletable(
+    'closures',
+    closures.data?.items.map((row) => row.closure_id),
+  )
+  const columns =
+    deletable.size === 0
+      ? baseColumns
+      : [
+          ...baseColumns,
+          {
+            key: 'actions',
+            header: 'İşlemler',
+            align: 'actions' as const,
+            render: (row: Closure) => (
+              <DeleteRecord
+                kind="closures"
+                id={row.closure_id}
+                name={row.reason}
+                listKey={closureKeys.all}
+                deletable={deletable}
+              />
+            ),
+          },
+        ]
 
   let body
   if (closures.isPending) {

@@ -13,6 +13,7 @@ import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
 import { LogoutIcon } from '../../shared/ui/icons'
 import { Page } from '../../shared/ui/Page'
+import { ControllerCard } from '../privacy/ControllerCard'
 import { PasswordChangeCard } from './PasswordChangeCard'
 import { APP_VERSION, SESSION_IDLE_MINUTES, SYSTEM_RULES } from './system-info'
 import styles from './SettingsPage.module.css'
@@ -25,6 +26,7 @@ export function SettingsPage() {
         <div className={styles.column}>
           <ProfileCard />
           <PasswordChangeCard />
+          {hasRole('YONETICI') ? <ControllerCard /> : null}
         </div>
         <div className={styles.column}>
           <SessionCard />

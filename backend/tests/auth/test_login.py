@@ -55,6 +55,7 @@ def test_each_role_logs_in_and_gets_the_user_object(
         "role",
         "is_active",
         "locked_until",
+        "privacy_notice_required",
         "created_at",
     }
     assert body["user_id"] == user.user_id

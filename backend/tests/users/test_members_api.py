@@ -269,6 +269,20 @@ def test_member_list_holds_no_staff(yonetici_client: ApiClient, db_session: Sess
     assert [item["user_id"] for item in items] == [member.user_id]
 
 
+def test_passive_members_can_be_left_out(yonetici_client: ApiClient, db_session: Session):
+    active = make_member(db_session)
+    passive = make_member(db_session)
+    passive.is_active = False
+    db_session.commit()
+
+    def ids(**params) -> set[int]:
+        items = yonetici_client.get(MEMBERS, params=params).json()["items"]
+        return {item["user_id"] for item in items}
+
+    assert ids(is_active=True) == {active.user_id}
+    assert ids() == {active.user_id, passive.user_id}
+
+
 # --- Linking an existing person -------------------------------------------------------------------
 
 

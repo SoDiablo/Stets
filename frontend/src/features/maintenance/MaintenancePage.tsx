@@ -14,7 +14,7 @@ import { usePermission } from '../../shared/hooks/useAuth'
 import { maintenanceTypeLabel } from '../../shared/labels/tr'
 import { Button } from '../../shared/ui/Button'
 import { Card } from '../../shared/ui/Card'
-import { Select } from '../../shared/ui/Field'
+import { Checkbox, Select } from '../../shared/ui/Field'
 import { PlusIcon } from '../../shared/ui/icons'
 import { Page } from '../../shared/ui/Page'
 import { TabPanel, Tabs } from '../../shared/ui/Tabs'
@@ -164,16 +164,11 @@ function PlansTab({ emptyAction }: { emptyAction?: ReactNode }) {
             </option>
           ))}
         </Select>
-        <Select
-          aria-label="Plan durumu"
-          name="is_active"
-          value={filters.active}
-          onChange={(event) => update({ active: event.target.value as PlanFilters['active'] })}
-        >
-          <option value="true">Aktif planlar</option>
-          <option value="false">Pasif planlar</option>
-          <option value="">Tüm planlar</option>
-        </Select>
+        <Checkbox
+          label="Pasifleri göster"
+          checked={filters.active === ''}
+          onChange={(event) => update({ active: event.target.checked ? '' : 'true' })}
+        />
       </Toolbar>
       <PlanList
         filters={filters}
