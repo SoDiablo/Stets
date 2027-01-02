@@ -1,6 +1,6 @@
 # STETS - Spor Tesisi ve Ekipman Takip Sistemi
 
-Tek bir spor tesisi kompleksinin ekipman, stok, zimmet, saha, bakım ve arıza işlerini tek yerden yöneten web tabanlı bir uygulama.
+Tek bir spor tesisi kompleksinin ekipman, stok, zimmet, saha, bakım ve arıza işlerini; üye randevularını, aboneliklerini ve QR ile girişini tek yerden yöneten web tabanlı bir uygulama.
 
 [![CI](https://github.com/SoDiablo/Stets/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SoDiablo/Stets/actions/workflows/ci.yml)
 
@@ -8,24 +8,26 @@ Tek bir spor tesisi kompleksinin ekipman, stok, zimmet, saha, bakım ve arıza i
 
 ## Çevrim içi demo
 
-Sistemin çalışan bir sürümü, demo verisiyle birlikte çevrim içi olarak denenebilir:
+Sistemin çalışan bir sürümü, demo verisiyle birlikte **geçici olarak** çevrim içi denenebilir:
 
 **Adres:** https://stets.up.railway.app
 
-| Rol             | E-posta                | Ne görülebilir                                                   |
-| --------------- | ---------------------- | ---------------------------------------------------------------- |
-| Yönetici        | `yonetici@stets.local` | Tüm ekranlar, kullanıcı yönetimi, denetim kayıtları              |
-| Depo Sorumlusu  | `depo@stets.local`     | Ürünler, stok hareketleri, kişiler, zimmet ve iade, hurda onayı  |
-| Teknik Personel | `teknik@stets.local`   | Sahalar, bakım planları ve kayıtları, arıza takibi, hurda talebi |
+| Rol             | E-posta                | Ne görülebilir                                                                     |
+| --------------- | ---------------------- | ---------------------------------------------------------------------------------- |
+| Yönetici        | `yonetici@stets.local` | Tüm ekranlar, kullanıcı yönetimi, denetim kayıtları, KVKK talepleri                |
+| Depo Sorumlusu  | `depo@stets.local`     | Ürünler, stok hareketleri, kişiler, zimmet ve iade, ekipman talepleri, hurda onayı |
+| Teknik Personel | `teknik@stets.local`   | Sahalar, bakım, arıza, randevular, üyeler, abonelikler, ödemeler, QR kapıları      |
+| Üye             | `uye@stets.local`      | Randevularım, Aboneliğim, QR ile giriş, Bildirimlerim, Verilerim                   |
 
-**Parola:** Üç hesap aynı parolayı kullanır. Parola güvenlik nedeniyle depoda paylaşılmaz; ders sorumlularına ve müşteri grubuna ayrıca iletilmiştir.
+**Parola:** Bütün demo hesapları aynı parolayı kullanır. Parola güvenlik nedeniyle depoda paylaşılmaz; ders sorumlularına ve müşteri grubuna ayrıca iletilmiştir.
 
 **Önerilen kısa tur (5 dakika):**
 
-1. **Yönetici** ile giriş yapın: dashboard'daki altı göstergeyi ve uyarıları görün.
-2. **Depo Sorumlusu** ile: Stok Yönetimi → bir ürüne stok girişi yapın; Zimmet / İade → bir kişiye zimmet verin ve sağlam iade alın.
-3. **Teknik Personel** ile: Arıza Takibi → onarımdaki arızayı "Çözüldü" yapın; Bakım & Onarım → gecikmiş plana bakım kaydı girin.
-4. **Yönetici** ile: Raporlar → bir raporu PDF veya Excel olarak indirin; Denetim Kayıtları → yaptığınız işlemleri görün.
+1. **Yönetici** ile giriş yapın: dashboard göstergelerini ve uyarıları görün; Ödemeler ekranında geciken ve kısmi ödemeleri inceleyin.
+2. **Üye** ile: Randevu Al → boş bir saat seçin; Aboneliğim → bitmek üzere olan aboneliği yenileyin.
+3. **Teknik Personel** ile: Ödemeler → yeni dönemin ödemesini kaydedin; Arıza Takibi → onarımdaki arızayı "Çözüldü" yapın.
+4. **Depo Sorumlusu** ile: Ekipman Talepleri → bekleyen raket talebini inceleyin; Zimmet / İade → bir zimmetin iadesini alın.
+5. **Yönetici** ile: Raporlar → Tahsilat raporunu indirin; Denetim Kayıtları → yaptığınız işlemleri görün.
 
 **Bilinmesi gerekenler:**
 
@@ -34,7 +36,7 @@ Sistemin çalışan bir sürümü, demo verisiyle birlikte çevrim içi olarak d
 - Demo verisindeki tarihler yüklendiği güne göre oluşturulur (ör. "yarın teslim" olan zimmet ertesi gün gecikmiş görünür).
 - API belgeleri: https://stets.up.railway.app/api/docs
 - Barındırma: Railway (tek servis: API + arayüz, MySQL veritabanı). Kurulum adımları: [docs/DEPLOY.md](docs/DEPLOY.md).
-- Bu ortam geçicidir ve ders değerlendirmesinden sonra kapatılabilir.
+- Bu ortam geçicidir; 08.01.2027 sunumundan ve ders değerlendirmesinden sonra kapatılacaktır.
 
 <a id="icindekiler"></a>
 
@@ -43,7 +45,7 @@ Sistemin çalışan bir sürümü, demo verisiyle birlikte çevrim içi olarak d
 1. [Çevrim içi demo](#cevrimici-demo)
 2. [Proje hakkında](#proje-hakkinda)
 3. [Ekip ve sorumluluklar](#ekip)
-4. [Kapsam (MVP)](#kapsam)
+4. [Kapsam](#kapsam)
 5. [Roller ve yetkiler](#roller)
 6. [Özellikler](#ozellikler)
 7. [İş süreçleri](#is-surecleri)
@@ -76,13 +78,15 @@ Sistemin çalışan bir sürümü, demo verisiyle birlikte çevrim içi olarak d
 
 **Amaç.** STETS bu bilgileri tek bir sistemde toplar: stok hareketleri, kişilere verilen zimmetler ve iadeleri, sahaların durumu, periyodik bakımlar ve arıza/onarım süreci. Kritik durumlar (düşük stok, gecikmiş iade, yaklaşan veya geciken bakım) sistem içinde otomatik uyarı olarak gösterilir.
 
+**Proje 3.** MATRİS SRS v2.0 ile sisteme **Üye** rolü eklendi. Üyeler çevrim içi randevu alır, ekipman ister, aboneliklerini izler ve QR ile girip çıkar. Tesis; abonelik planlarını, ödemeleri, kapanışları ve KVKK taleplerini aynı sistemden yönetir.
+
 **Kapsam bilgileri:**
 
 - Tek bir spor tesisi kompleksi için tasarlanmıştır (çoklu tesis yoktur).
-- Web tabanlıdır; tarayıcıdan kullanılır.
+- Web tabanlıdır; tarayıcıdan kullanılır, istenirse telefona veya bilgisayara uygulama olarak yüklenir.
 - Arayüz Türkçedir.
 
-**Gereksinimler ve geliştirme.** Yazılım gereksinim belirtimi (SRS) **MATRİS** grubu tarafından hazırlanmıştır; sistem **Diamond Code** ekibi tarafından geliştirilmiştir. SRS bu depoda bulunmaz; gereksinim kodları (FR-xx, BR-xx, NFR-xx) bu belgedeki numaralandırmayı izler. Kapsam, 10.12.2026 tarihli Kapsam Onay Dokümanı ve 14.12.2026 toplantısındaki değişiklik talepleriyle belirlenmiştir.
+**Gereksinimler ve geliştirme.** Yazılım gereksinim belirtimi (SRS) **MATRİS** grubu tarafından hazırlanmıştır; sistem **Diamond Code** ekibi tarafından geliştirilmiştir. SRS bu depoda bulunmaz; gereksinim kodları (FR-xx, BR-xx, NFR-xx) bu belgedeki numaralandırmayı izler. Proje 2 kapsamı 10.12.2026 tarihli Kapsam Onay Dokümanı ve 14.12.2026 toplantısındaki değişiklik talepleriyle, Proje 3 kapsamı 30.12.2026 toplantısıyla belirlenmiştir ([docs/proje3/KAPSAM.md](docs/proje3/KAPSAM.md)).
 
 ---
 
@@ -99,6 +103,15 @@ Sistemin çalışan bir sürümü, demo verisiyle birlikte çevrim içi olarak d
 | Hussam Alsharif           | [@HUSSAM-ALSHARIF](https://github.com/HUSSAM-ALSHARIF) | Kişiler, zimmet ve iade, değişiklik talepleri CR-1–CR-4, test senaryoları (T1)                                                                                            | FR-16–FR-22, BR-04–BR-09, FR-36, FR-37, FR-42                                  |
 | Hilana Nassar             | [@hilananassar](https://github.com/hilananassar)       | Sahalar, bakım planları ve kayıtları, arıza ve onarım                                                                                                                     | FR-23–FR-35, FR-36 (onarım sonrası stoğa dönüş), BR-10–BR-14                   |
 
+**Proje 3 görevleri:**
+
+| Üye             | İşler                                                                                                                                                     |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kusai Aksoy     | Üye rolü ve paneli, bildirim merkezi, QR ile giriş-çıkış, abonelik planları ve ödemeler, KVKK, güvenli silme, yedekleme, PWA, Windows betikleri, belgeler |
+| Hussam Alsharif | Randevu çekirdeği, iptal ve gecikme kuralları, ekipman talepleri, giriş kuralları ve gelmeme, randevu ve abonelik raporları                               |
+| Lina Nassar     | Abonelik türleri ve saat hakkı, ödeme durumu, hurda onayının Depo Sorumlusuna geçmesi                                                                     |
+| Hilana Nassar   | Çok branşlı alanlar ve soyunma odaları, alan türüne göre bakım, kapanış ve erteleme, soyunma odası arızaları                                              |
+
 **Müşteri grubu: MATRİS**
 
 | Ad Soyad          | Rol                                   |
@@ -112,11 +125,33 @@ Sistemin çalışan bir sürümü, demo verisiyle birlikte çevrim içi olarak d
 
 <a id="kapsam"></a>
 
-## Kapsam (MVP)
+## Kapsam
+
+### Proje 3 (MATRİS SRS v2.0)
+
+30.12.2026 toplantısında onaylanan işlerin listesi ve toplantı kararları [docs/proje3/KAPSAM.md](docs/proje3/KAPSAM.md) dosyasındadır; güncel durum [issue #113](https://github.com/SoDiablo/Stets/issues/113) üzerinden izlenir.
+
+| Konu                                                                              | Issue                  |
+| --------------------------------------------------------------------------------- | ---------------------- |
+| Üye rolü, kayıt, üye paneli, bildirim merkezi                                     | #114–#117              |
+| QR ile giriş-çıkış, kapı okuyucu, giriş kuralları, otomatik "Gelmedi"             | #118, #124             |
+| Randevu, iptal, gecikme kuralı, ekipman talepleri                                 | #121–#123              |
+| Çok branşlı alanlar, soyunma odaları, alan türüne göre bakım, kapanış ve erteleme | #130–#133              |
+| Abonelik türleri, planlar, fiyat ve indirim, ödemeler, yenileme ve ek süre        | #125–#127, #175, #180  |
+| Dashboard, randevu / abonelik / tahsilat raporları, hurda onayı                   | #119, #128, #129, #182 |
+| KVKK, güvenli silme, yedekleme                                                    | #178                   |
+| Yüklenebilir uygulama (PWA), Windows betikleri, hızlı formlar                     | #164–#166              |
+
+Online ödeme, SMS / e-posta bildirimi, takım yapısı ve mağaza uygulaması kapsam dışıdır.
+
+### Proje 2 (MVP)
 
 MVP **39 gereksinimden** oluşur: Kapsam Onay Dokümanında (10.12.2026) onaylanan 35 gereksinim ve 14.12.2026 toplantısında MVP'ye geri alınan 4 madde (CR-1–CR-4). Tüm maddelerin durumu **Tamamlandı**'dır. PR ve issue numaraları GitHub deposundaki kayıtlardır.
 
-### Kimlik doğrulama ve yetkilendirme
+<details>
+<summary>Gereksinim listesi (FR / BR kodları, PR ve issue numaraları)</summary>
+
+#### Kimlik doğrulama ve yetkilendirme
 
 | Kod   | Gereksinim                                                           | Durum      | PR / Issue |
 | ----- | -------------------------------------------------------------------- | ---------- | ---------- |
@@ -125,7 +160,7 @@ MVP **39 gereksinimden** oluşur: Kapsam Onay Dokümanında (10.12.2026) onaylan
 | FR-03 | Her ekran ve işlemin role göre yetkilendirilmesi                     | Tamamlandı | PR #4      |
 | FR-04 | Yöneticinin kullanıcı oluşturması, rol ataması, hesabı pasife alması | Tamamlandı | PR #8      |
 
-### Stok yönetimi
+#### Stok yönetimi
 
 | Kod   | Gereksinim                                                         | Durum      | PR / Issue           |
 | ----- | ------------------------------------------------------------------ | ---------- | -------------------- |
@@ -140,7 +175,7 @@ MVP **39 gereksinimden** oluşur: Kapsam Onay Dokümanında (10.12.2026) onaylan
 | FR-14 | Stok minimumun üstüne çıkınca uyarının "Çözüldü" olması            | Tamamlandı | PR #74 (#13)         |
 | FR-15 | Aynı ürün için ikinci açık uyarı üretilmemesi                      | Tamamlandı | PR #74 (#13)         |
 
-### Zimmet ve iade
+#### Zimmet ve iade
 
 | Kod   | Gereksinim                                                                              | Durum      | PR / Issue                 |
 | ----- | --------------------------------------------------------------------------------------- | ---------- | -------------------------- |
@@ -153,7 +188,7 @@ MVP **39 gereksinimden** oluşur: Kapsam Onay Dokümanında (10.12.2026) onaylan
 | FR-22 | Kişi bazında zimmet geçmişi                                                             | Tamamlandı | PR #65 (#27)               |
 | BR-09 | Gecikmiş zimmeti olan kişiye yeni zimmet yapılamaz; yönetici istisna tanıyabilir (CR-1) | Tamamlandı | PR #88 (#84)               |
 
-### Saha yönetimi
+#### Saha yönetimi
 
 | Kod   | Gereksinim                                                                    | Durum      | PR / Issue           |
 | ----- | ----------------------------------------------------------------------------- | ---------- | -------------------- |
@@ -162,7 +197,7 @@ MVP **39 gereksinimden** oluşur: Kapsam Onay Dokümanında (10.12.2026) onaylan
 | FR-25 | Saha durumunun gerekçeyle değiştirilmesi ve geçmişin saklanması               | Tamamlandı | PR #41 (#17)         |
 | FR-26 | Bakımda veya arızalı sahaların kullanıma uygun listelenmemesi                 | Tamamlandı | PR #41, PR #77 (#50) |
 
-### Bakım
+#### Bakım
 
 | Kod   | Gereksinim                                                             | Durum      | PR / Issue     |
 | ----- | ---------------------------------------------------------------------- | ---------- | -------------- |
@@ -173,7 +208,7 @@ MVP **39 gereksinimden** oluşur: Kapsam Onay Dokümanında (10.12.2026) onaylan
 | FR-31 | Bakım geçmişinin tarih aralığı ve türe göre filtrelenmesi              | Tamamlandı | PR #73 (#19)   |
 | FR-32 | Saha dışı tesisler ve seri numaralı ekipmanlar için bakım/onarım kaydı | Tamamlandı | PR #73, PR #81 |
 
-### Arıza ve onarım
+#### Arıza ve onarım
 
 | Kod   | Gereksinim                                                            | Durum      | PR / Issue                 |
 | ----- | --------------------------------------------------------------------- | ---------- | -------------------------- |
@@ -183,7 +218,7 @@ MVP **39 gereksinimden** oluşur: Kapsam Onay Dokümanında (10.12.2026) onaylan
 | FR-36 | Onarımda stoğa geri alma, hurda kararında stoktan düşme (CR-4)        | Tamamlandı | PR #76 (#22), PR #91 (#87) |
 | FR-37 | Arızalı ve kullanılamaz ekipmanların güncel listesi (CR-2)            | Tamamlandı | PR #89 (#85)               |
 
-### Dashboard ve denetim
+#### Dashboard ve denetim
 
 | Kod   | Gereksinim                                               | Durum      | PR / Issue                 |
 | ----- | -------------------------------------------------------- | ---------- | -------------------------- |
@@ -192,7 +227,7 @@ MVP **39 gereksinimden** oluşur: Kapsam Onay Dokümanında (10.12.2026) onaylan
 
 > **CR (14.12):** Kapsam Onay Dokümanında BR-09, FR-36, FR-37 ve FR-42 sonraki sürüme bırakılmıştı. MATRİS 14.12.2026'daki ilk toplantıda bu ertelemeyi kabul etmedi. Bu dört madde CR-1–CR-4 olarak MVP'ye alındı ve aynı gün `main` dalına birleştirildi (PR #88–#91). Ayrıntılar: [Müşteri toplantıları ve değişiklik talepleri](#toplantilar).
 
-### MVP dışında olup tamamlananlar
+#### MVP dışında olup tamamlananlar
 
 Kapsam Onay Dokümanında sonraki sürüme bırakılan bazı maddeler teslimden önce tamamlandı:
 
@@ -203,11 +238,13 @@ Kapsam Onay Dokümanında sonraki sürüme bırakılan bazı maddeler teslimden 
 | FR-41            | Raporların PDF ve Excel (.xlsx) olarak dışa aktarılması                       | Tamamlandı | PR #100 (#96)  |
 | FR-05 (1. kısım) | Kullanıcının kendi parolasını değiştirmesi                                    | Tamamlandı | PR #102 (#101) |
 
-### Ertelenen
+#### Ertelenen
 
 | Kod              | Gereksinim                              | Gerekçe                                                                                                           |
 | ---------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | FR-05 (2. kısım) | E-posta bağlantısı ile parola sıfırlama | E-posta sunucusu kurulumu ve yapılandırması gerektirir. Şimdilik parolasını unutan kullanıcı yöneticiye başvurur. |
+
+</details>
 
 ---
 
@@ -215,10 +252,11 @@ Kapsam Onay Dokümanında sonraki sürüme bırakılan bazı maddeler teslimden 
 
 ## Roller ve yetkiler
 
-Sistemde üç rol vardır: **Yönetici**, **Depo Sorumlusu** ve **Teknik Personel**.
+Sistemde dört rol vardır: **Yönetici**, **Depo Sorumlusu**, **Teknik Personel** ve **Üye**. Ayrı bir resepsiyon rolü yoktur; danışma işlerini Teknik Personel yapar.
 
-- Zimmet alan personel ve sporcular sistemde **kişi** olarak kayıtlıdır; giriş yapmazlar.
-- Kendi kendine kayıt (self sign-up) yoktur. Kullanıcıları yalnızca Yönetici oluşturur (FR-04, BR-17).
+- Zimmet alan personel ve sporcular sistemde **kişi** olarak kayıtlıdır; giriş yapmazlar. Üye hesabı da bir kişi kaydına bağlıdır, böylece kiraladığı ekipman zimmet olarak izlenir.
+- Üye hesabını ziyaretçi kendisi (giriş ekranındaki "Hesap oluştur") ya da Yönetici / Teknik Personel açar. Personel hesaplarını yalnızca Yönetici oluşturur (FR-04, BR-17).
+- Üye yalnızca kendi kayıtlarını görür; personel ekranlarının ve uç noktalarının tamamı üyeye kapalıdır.
 - Yetki kontrolü her uç noktada sunucu tarafında yapılır. Menü, rolün açamayacağı ekranları gizler; adres çubuğundan açılmaya çalışılırsa "Bu sayfaya erişim yetkiniz yok" ekranı gösterilir.
 
 ![Yetkisiz erişim ekranı](docs/images/screenshots/29-yetkisiz-erisim-403.png)
@@ -250,6 +288,29 @@ Kısaltmalar: **G** = görüntüleme, **İ** = işlem (ekleme, değiştirme), **
 | Denetim Kayıtları                                              | G        | -              | -               |
 | Ayarlar (profil, parola değiştirme)                            | G, İ     | G, İ           | G, İ            |
 
+**Proje 3 ekranları** (K = yalnızca kendi kaydı):
+
+| Ekran / işlem                                           | Yönetici | Depo Sorumlusu | Teknik Personel | Üye |
+| ------------------------------------------------------- | -------- | -------------- | --------------- | --- |
+| Randevu alma ve iptal etme                              | İ        | -              | İ               | K   |
+| Randevular listesi                                      | G        | -              | G               | -   |
+| Kapanış ekleme (saha detayı)                            | İ        | -              | İ               | -   |
+| Ekipman Talepleri: görüntüleme, reddetme, azami adetler | İ        | İ              | -               | -   |
+| Ekipman Talepleri: onaylama                             | -        | İ              | -               | -   |
+| QR Kapıları: kapı kodları, Kapı Okuyucu, erişim QR'ı    | İ        | -              | İ               | -   |
+| QR Okut / QR Oluştur                                    | -        | -              | -               | K   |
+| Üyeler: liste, ekleme, düzenleme                        | İ        | -              | İ               | -   |
+| Abonelikler: tanımlama, fiyat ve indirim, not           | İ        | -              | İ               | -   |
+| Abonelik yenileme                                       | İ        | -              | İ               | K   |
+| Aboneliği erken kapatma                                 | İ        | -              | -               | -   |
+| Abonelik Planları                                       | İ        | -              | İ               | -   |
+| Ödemeler: ödeme kaydetme                                | İ        | -              | İ               | -   |
+| Ödemeler: düzeltme                                      | İ        | -              | -               | -   |
+| Raporlar: Randevular, Abonelikler, Tahsilat             | G        | -              | G               | -   |
+| Aboneliğim, Bildirimlerim, Verilerim                    | -        | -              | -               | K   |
+| KVKK Talepleri, KVKK Bilgileri                          | İ        | -              | -               | -   |
+| Güvenli silme (hiç kullanılmamış kayıt)                 | İ        | -              | -               | -   |
+
 ---
 
 <a id="ozellikler"></a>
@@ -257,6 +318,82 @@ Kısaltmalar: **G** = görüntüleme, **İ** = işlem (ekleme, değiştirme), **
 ## Özellikler
 
 Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
+
+### Randevular
+
+- Üye, **Randevu Al** ekranında branşı, alanı ve boş saati seçer; randevu 1 saattir ve en fazla 14 gün sonrasına alınır. Haftalık tabloda dolu, kapalı ve geçmiş saatler ayrı görünür, başka üyelerin adı görünmez.
+- Yönetici ve Teknik Personel **Üye İçin Randevu** ile üye adına randevu alır; ekranda üyenin telefonu, aboneliği ve kalan saatleri gösterilir.
+- Aynı alan ve saat iki kişiye verilemez; kural veritabanı düzeyinde de korunur.
+- Durumlar: Aktif, Tamamlandı, Gelmedi, İptal, Ertelendi.
+
+![Randevu Al](docs/images/screenshots/33-randevu-al.png)
+
+### QR ile giriş-çıkış
+
+- QR açık alanlarda (ör. tenis kortu, havuz, fitness) üye kapıdaki kodu telefonuyla okutur (**QR Okut**) ya da ekranında 30 saniyede bir yenilenen kodu kapı kamerasına gösterir (**QR Oluştur**).
+- Kortlara randevuyla, havuz ve fitness gibi açık alanlara geçerli sınırsız abonelikle girilir.
+- **QR Kapıları** ekranında giriş ve çıkış kodları oluşturulur, yenilenir ve PDF olarak yazdırılır. **Kapı Okuyucu** sayfası, dizüstü kamerasıyla turnikeyi temsil eder. Telefonu olmayan üye için süreli **erişim QR'ı** hazırlanır.
+- Gelinmeyen randevu kendiliğinden "Gelmedi" olur. QR kapısı olmayan alanlarda randevu, saati bitince "Tamamlandı" sayılır.
+
+![QR Kapıları](docs/images/screenshots/36-qr-kapilari.png)
+
+### Ekipman talepleri
+
+- Randevu alınırken alan türüne göre izin verilen ekipman, azami adede kadar istenebilir ve Depo'ya not yazılabilir.
+- Stokta varsa talep hemen zimmete dönüşür; yoksa Depo Sorumlusunun kararını bekler. Randevu iptal edilir veya ertelenirse talep kapanır ve kullanılmamış ekipman stoğa döner.
+
+### Kapanışlar ve erteleme
+
+- Yönetici veya Teknik Personel, saha detayındaki **Kapanışlar** sekmesinden bir zaman aralığını gerekçesiyle kapatır.
+- O aralıktaki randevular "Ertelendi" olur; her üyeye 1 saat telafi hakkı ve aynı saatte boş alanları öneren bir bildirim gider.
+
+### Soyunma odaları
+
+- Soyunma odası, duş ve ortak alanlar bir spor alanına bağlanır ve o alanın detayında görünür.
+- Küçük arızada oda açık kalır, büyük arızada kapanır. Aynı alanın açık başka odası varsa ilgililere bildirilir; yoksa alan gün sonuna kadar kapanır ve randevular ertelenir.
+
+### Abonelikler
+
+- Üç tür vardır: **Sınırsız**, **Paket** (saat hakkı, her randevu 1 saat düşer) ve **Sabit Saat** (her hafta aynı gün ve saat; dönemin bütün randevuları tek seferde oluşur, bir saat bile doluysa hiçbiri oluşmaz).
+- Abonelik Ayrıntısı ekranında dönem, fiyat, ödemeler, saat hareketleri, personel notları ve geçmiş bir aradadır. Üye, personel notlarını görmez.
+
+### Abonelik planları
+
+- Planlar kart olarak tanımlanır: tür, süre, fiyat, açıklama, satış tarihleri ve sıra. Kampanya planı yalnızca belirlenen tarihlerde satılır.
+- Abonelik tanımlanırken plan fiyatına yüzde indirim veya özel fiyat, sonraki dönem için ayrı bir yenileme fiyatı verilebilir.
+
+### Ödemeler
+
+- Online ödeme yoktur; tesiste alınan nakit, kart ve havale kaydedilir. Kısmi ödeme yapılabilir, kalan tutar hesaplanır.
+- Ödeme silinmez; Yönetici gerekçe yazarak düzeltme kaydı ekler.
+- **Ödemeler** ekranı bugün ve bu ay alınan tutarı, kalan alacağı ve geciken abonelikleri gösterir; liste PDF veya Excel olarak indirilir. Kutusuna sığmayan tutar kısalır ("339 Bin TL"), tam tutar ipucunda görünür.
+
+![Ödemeler](docs/images/screenshots/34-odemeler.png)
+
+### Yenileme ve ek süre
+
+- Bitişe 5 gün kala üyeye bildirim gider ve yenileme açılır. Üye **Aboneliği Yenile** ile, personel Abonelik Ayrıntısı'ndaki **Yenile** ile aynı kurallarla yeni dönemi oluşturur.
+- Bitişten sonra 5 gün ek süre vardır; yenilenmeyen abonelik kendiliğinden kapanır.
+
+### Üye paneli
+
+- **Randevularım:** yaklaşan ve geçmiş randevular, iptal. **Aboneliğim:** dönem, kalan saat, telafi hakkı, ödemeler, yenileme ve geçmiş. **Verilerim:** kişisel verileri indirme ve silme talebi.
+
+![Aboneliğim](docs/images/screenshots/35-aboneligim.png)
+
+### Bildirimler
+
+- Üst çubuktaki zil okunmamış bildirimleri gösterir; üyede aynı liste **Bildirimlerim** ekranındadır. Erteleme, iptal, ödeme, yenileme ve ekipman kararları bildirim üretir.
+- Bildirimler yalnızca sistem içindedir; e-posta veya SMS gönderilmez.
+
+### Yüklenebilir uygulama (PWA)
+
+- STETS, giriş ekranındaki **Uygulamayı yükle** düğmesiyle (iPhone'da Paylaş → Ana Ekrana Ekle) telefona veya bilgisayara uygulama gibi yüklenir. Yükleme için HTTPS veya `localhost` gerekir.
+- Çevrim dışıyken yalnızca arayüz açılır; veriler cihazda saklanmaz.
+
+### Türkçe tarih ve saat alanları
+
+- Tarih ve saat alanları, tarayıcının dilinden bağımsız olarak GG.AA.YYYY ve 24 saat biçimindedir; elle yazılabilir veya Türkçe takvimden seçilir.
 
 ### Stok Yönetimi
 
@@ -312,7 +449,7 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 
 ### Bakım & Onarım
 
-- Teknik Personel bakım türü (biçme, havalandırma, gübreleme, sulama, çim ekimi, ilaçlama) ve periyodu içeren bakım planları oluşturur.
+- Teknik Personel bakım türü ve periyodu içeren bakım planları oluşturur. Bakım türleri alan türüne göre değişir (ör. çim alanda biçme, havuzda su analizi, soyunma odasında hijyen).
 - Periyot 1 ile 365 gün arasındadır; sonraki bakım tarihi = son bakım tarihi + periyot (BR-11).
 - Yapılan bakım tarih, işlem, kullanılan malzeme, süre ve notlarla kaydedilir. Kayıt tarihi gelecekte olamaz; kayıt ya bir sahaya ya bir ekipmana bağlanır, ikisine birden bağlanamaz (BR-13).
 - Seri numaralı ekipmanlar için de bakım/onarım kaydı girilebilir.
@@ -339,13 +476,13 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 
 ![Hurda talepleri](docs/images/screenshots/23-hurda-talepleri.png)
 
-### Dashboard ve Bildirimler
+### Dashboard
 
-- Genel Bakış ekranında altı gösterge vardır: Toplam Ürün, Düşük Stok, Aktif Zimmet, Gecikmiş İade, Açık Arıza, Yaklaşan Bakım.
+- Genel Bakış ekranında her personel rolü altı ortak göstergeyi görür: Toplam Ürün, Düşük Stok, Aktif Zimmet, Gecikmiş İade, Açık Arıza, Yaklaşan Bakım.
+- Yönetici ve Teknik Personel ayrıca Bugünkü Randevular, Şu An İçeride, Ödeme Bekleyen Abonelikler ve Ertelenen Randevular göstergelerini; Yönetici ve Depo Sorumlusu Bekleyen Ekipman Talepleri göstergesini görür.
 - "Son Bildirimler" kartı, rolün görebildiği açık uyarıları (düşük stok, gecikmiş iade, yaklaşan ve geciken bakım) gösterir.
 - Göstergeler her 60 saniyede bir yenilenir.
 - Gecikmiş zimmet ve bakım kontrolleri her gün otomatik çalışır; uygulama başlarken de bir kez çalıştırılır.
-- Bildirimler yalnızca sistem içindedir; e-posta veya SMS gönderilmez.
 
 ![Dashboard - Yönetici](docs/images/screenshots/02-dashboard-yonetici.png)
 
@@ -355,7 +492,8 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 
 ### Raporlar
 
-- Dört rapor türü vardır: Stok Durumu, Stok Hareketleri, Zimmetler, Bakım. Her rol yalnızca kendi rapor türlerini görür.
+- Yedi rapor türü vardır: Stok Durumu, Stok Hareketleri, Zimmetler, Bakım, Randevular, Abonelikler, Tahsilat. Her rol yalnızca kendi rapor türlerini görür.
+- **Tahsilat**, her ay için nakit, kart ve havale toplamını ve o ay başlayan açık aboneliklerin kalan alacağını gösterir.
 - Filtreler: tarih aralığı, kategori, ürün, stok durumu, hareket türü, kişi, zimmet durumu, saha (rapor türüne göre).
 - "PDF indir" ve "Excel indir", seçili filtrelere uyan tüm satırları dosya olarak indirir.
 - "Yazdır" açık raporu menü ve filtreler olmadan yazdırır.
@@ -417,6 +555,25 @@ Yalnızca Yönetici ve yalnızca **hiç kullanılmamış** kayıt silinebilir: a
 **S3 - Saha ve bakım.** Yönetici sahaları tanımlar. Teknik Personel periyodik bakım planları oluşturur; sistem sonraki bakım tarihini hesaplar, 3 gün kala "Bakım Yaklaşıyor", tarih geçince "Bakım Gecikti" uyarısı üretir. Yapılan bakım kaydedilince plan bir sonraki tarihe ilerler ve uyarı kapanır. Bakımda veya arızalı saha, bakım kaydı girilmeden ya da arıza kapanmadan kullanıma açılamaz.
 
 **S4 - Yönetim ve izleme.** Yönetici kullanıcıları oluşturur ve rollerini belirler. Her kullanıcı giriş yaptığında rolüne uygun dashboard'u ve açık uyarıları görür. Yönetici raporları ve denetim kayıtlarını inceler.
+
+**S5 - Randevu ve giriş.** Üye boş saati seçer, isterse ekipman ekler. Zamanı gelince QR ile girer ve çıkar; ekipman zimmetini Depo Sorumlusu iade alır. Alan kapanırsa randevu ertelenir ve telafi hakkı tanımlanır.
+
+**S6 - Abonelik ve ödeme.** Teknik Personel planı seçip aboneliği tanımlar ve ödemeyi kaydeder. Bitişe 5 gün kala yenileme açılır; yeni dönem ödeme bekler.
+
+**Proje 3 iş kuralları:**
+
+| Konu                    | Kural                                                                                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Randevu zamanı          | Saat başında başlar, 1 saat sürer, alanın çalışma saatleri içindedir, en fazla 14 gün sonrasına alınır                                    |
+| Telefon                 | Randevu alacak üyenin kayıtlı telefonu olmalıdır                                                                                          |
+| İptal                   | Üye başlangıca 6 saatten fazla kala iptal ederse saat hakkı geri verilir; daha geç iptalde verilmez. Personel iptalinde her zaman verilir |
+| Giriş                   | Başlangıçtan en erken 30 dakika önce. İçerideki üye çıkış yapmadan yeniden giremez (anti-passback)                                        |
+| Gecikmiş zimmet (BR-09) | Gecikmiş iadesi olan üye randevu alamaz; Yönetici gerekçeyle tek kullanımlık istisna tanıyabilir                                          |
+| Saat hakkı              | Saat düşülecekse önce telafi hakkı, sonra önce bitecek paket kullanılır. Sınırsız abonelikte saat düşmez                                  |
+| Aylık dönem             | Gelecek ayın aynı gününden bir gün önce biter (02.01 → 01.02), 30 günden kısa olmaz (01.02 → 02.03)                                       |
+| Ek süre                 | Bitişten sonra 5 gün; ardından abonelik kapanır ve yeni kayıt gerekir                                                                     |
+| Ödeme gecikmesi         | Borcu olan abonelik, başlangıcından 3 gün geçince "Gecikti" olur                                                                          |
+| Yenileme                | Dönem ertesi günden başlar; yenileme fiyatı bir kez kullanılır, yoksa planın güncel fiyatı geçerlidir. Kalan paket saati devretmez        |
 
 ![Şekil 11 - S1-S4 iş akışı](docs/images/diagrams/d11-is-akisi-s1-s4.png)
 
@@ -494,7 +651,7 @@ Sürümler `backend/requirements*.txt` ve `frontend/package.json` dosyalarından
 - **Katmanlı yapı.** Sunucu tarafında her modül aynı katmanlara ayrılır: `router.py` (HTTP uç noktaları), `service.py` (iş kuralları), `repository.py` (veritabanı sorguları), `schemas.py` (istek/yanıt modelleri), `models.py` (tablolar).
 - **Modüller arası iletişim.** Modüller birbirinin tablolarına doğrudan erişmez; yalnızca birbirinin service fonksiyonlarını çağırır. Örneğin zimmet modülü stoğu, envanter modülünün service fonksiyonuyla düşer. Bu kural `backend/tests/core/test_import_graph.py` ile her test çalıştırmasında denetlenir.
 - **Tek işlem (transaction).** Her işlem tek bir veritabanı işleminde yapılır: zimmet, stok düşümü, hareket kaydı, uyarı ve denetim kaydı birlikte kaydedilir ya da hiçbiri kaydedilmez.
-- **Zamanlayıcı.** Günlük işler (gecikmiş zimmetlerin işaretlenmesi, bakım uyarıları) API süreci içinde APScheduler ile Europe/Istanbul saatine göre çalışır ve uygulama başlarken bir kez daha çalıştırılır. Bu nedenle API **tek süreç** (tek worker) olarak çalıştırılmalıdır.
+- **Zamanlayıcı.** Zamanlanmış işler (gecikmiş zimmetler, bakım uyarıları, biten randevular, abonelik bildirimleri ve kapanışı) API süreci içinde APScheduler ile Europe/Istanbul saatine göre çalışır ve uygulama başlarken bir kez daha çalıştırılır. Bu nedenle API **tek süreç** (tek worker) olarak çalıştırılmalıdır.
 - **Oturum.** Giriş başarılı olunca JWT, `stets_session` adlı httpOnly çerezde saklanır. Her istek oturumu 30 dakika uzatır.
 - **Geliştirme proxy'si.** Vite geliştirme sunucusu (5173) `/api` isteklerini `http://127.0.0.1:8000` adresine yönlendirir; tarayıcı yalnızca tek bir adresle konuşur.
 
@@ -523,11 +680,11 @@ Stets/
 │   ├── app/
 │   │   ├── core/                Ortak altyapı: ayarlar, veritabanı, güvenlik, RBAC, uyarılar, denetim, zamanlayıcı
 │   │   ├── models/              Tüm tabloların tek yerden yüklenmesi
-│   │   ├── modules/             İş modülleri: auth, users, inventory, assignments, facilities, dashboard, reports, audit
+│   │   ├── modules/             İş modülleri: auth, users, inventory, assignments, facilities, reservations, subscriptions, access, privacy, reports ...
 │   │   ├── demo/                Sunum için demo verisi (python -m app.demo)
 │   │   ├── seed.py              Roller, demo kullanıcıları ve kategoriler (python -m app.seed)
 │   │   └── main.py              Uygulama girişi, modüllerin ve zamanlayıcının kaydı
-│   ├── migrations/              Alembic şema geçişleri (0001-0003)
+│   ├── migrations/              Alembic şema geçişleri (0001-0007)
 │   ├── tests/                   pytest testleri (modül başına bir klasör + integration)
 │   ├── alembic.ini              Alembic ayarı
 │   ├── pyproject.toml           Ruff ve pytest ayarları
@@ -536,12 +693,14 @@ Stets/
 ├── frontend/                    React / TypeScript arayüzü
 │   ├── src/
 │   │   ├── app/                 Kabuk: yönlendirme, menü, üst çubuk, oturum ve rol korumaları
-│   │   ├── features/            Ekranlar: auth, dashboard, inventory, assignments, facilities, maintenance, faults, reports, audit, users, settings
+│   │   ├── features/            Ekranlar: her modül için bir klasör (ör. reservations, subscriptions, access, members, privacy)
 │   │   ├── shared/              Ortak UI bileşenleri, API istemcisi, Türkçe etiketler, yetki tablosu
 │   │   └── test/                Test yardımcıları
 │   ├── package.json             Bağımlılıklar ve npm komutları
 │   └── vite.config.ts           Vite ayarı ve /api proxy'si
 ├── docker/mysql/init/           MySQL ilk açılışta test veritabanını oluşturan betik
+├── docs/proje3/KAPSAM.md              Proje 3 onaylı kapsamı ve işleri
+├── docs/DEPLOY.md                     Railway dağıtım rehberi
 ├── docs/images/                 README ekran görüntüleri ve diyagramları
 ├── scripts/                     Yedekleme ve geri yükleme betikleri (backup-db.sh, restore-db.sh)
 ├── scripts/windows/             Windows yardımcı betikleri (setup/start/update/reset-demo/backup-db/restore-db)
@@ -574,7 +733,19 @@ Komutlar aksi belirtilmedikçe deponun kök klasöründe (`Stets`) çalıştır�
 
 > Not: `.env` dosyasındaki gerçek değerleri (parola, gizli anahtar vb.) betiklere yazmayın ve paylaşmayın.
 
-Aşağıdaki elle kurulum adımları ana yöntem olarak geçerlidir; betikler aynı adımları otomatikleştirir.
+Yedekleme için `backup-db.bat` ve `restore-db.bat` vardır: [Yedekleme ve geri yükleme](#yedekleme-ve-geri-yükleme).
+
+**Linux / macOS karşılıkları** (sanal ortam etkin, aksi yazılmadıkça depo kökünde):
+
+| Windows betiği                    | Komutlar                                                                                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setup.bat`                       | Aşağıdaki 1–5. adımlar                                                                                                                                  |
+| `start.bat`                       | `docker compose up -d`; `backend/` içinde `alembic upgrade head` ve `uvicorn app.main:app --reload --port 8000`; `frontend/` içinde `npm run dev`       |
+| `update.bat`                      | `git switch main && git pull --ff-only`; `backend/` içinde `pip install -r requirements-dev.txt` ve `alembic upgrade head`; `frontend/` içinde `npm ci` |
+| `reset-demo.bat`                  | [6. Demo verisini temiz sıfırlama](#6-demo-verisini-temiz-sıfırlama)                                                                                    |
+| `backup-db.bat`, `restore-db.bat` | `bash scripts/backup-db.sh`, `bash scripts/restore-db.sh <dosya>`                                                                                       |
+
+Aşağıdaki elle kurulum adımları her ortamda geçerlidir; betikler aynı adımları otomatikleştirir.
 
 ### Gereksinimler
 
@@ -675,12 +846,12 @@ python -m app.demo
 uvicorn app.main:app --reload --port 8000
 ```
 
-| Komut                                       | Ne yapar                                                                                                                  |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `alembic upgrade head`                      | Veritabanı şemasını oluşturur veya günceller                                                                              |
-| `python -m app.seed`                        | Rolleri, üç demo kullanıcısını ve kategorileri ekler; tekrar çalıştırılabilir                                             |
-| `python -m app.demo`                        | Sunum için demo verisini yükler (yalnızca ürün olmayan bir veritabanında); `python -m app.demo --check` adımları listeler |
-| `uvicorn app.main:app --reload --port 8000` | API'yi 8000 portunda başlatır; terminal açık kalır                                                                        |
+| Komut                                       | Ne yapar                                                                                                                                                        |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alembic upgrade head`                      | Veritabanı şemasını oluşturur veya günceller                                                                                                                    |
+| `python -m app.seed`                        | Rolleri, üç personel hesabını ve kategorileri ekler; tekrar çalıştırılabilir                                                                                    |
+| `python -m app.demo`                        | Sunum için demo verisini yükler (yalnızca ürün olmayan bir veritabanında); `--check` adımları listeler, `--base-date 2027-01-08` tarihleri o güne göre hesaplar |
+| `uvicorn app.main:app --reload --port 8000` | API'yi 8000 portunda başlatır; terminal açık kalır                                                                                                              |
 
 `alembic` veya `uvicorn` komutu bulunamazsa aynı komutları Python üzerinden çalıştırın:
 
@@ -689,7 +860,7 @@ python -m alembic upgrade head
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
-Denetim: http://localhost:8000/api/v1/health adresi `{"status":"ok"}` döndürmelidir. Swagger arayüzü: http://localhost:8000/api/docs.
+Denetim: http://localhost:8000/api/v1/health yanıtında `"status":"ok"` görünmelidir. Swagger arayüzü: http://localhost:8000/api/docs.
 
 ### 5. Arayüz (frontend)
 
@@ -745,38 +916,50 @@ Docker Compose ile çalışan MySQL içindir; `mysql` servisi açık olmalıdır
 
 ## Demo hesapları ve demo verisi
 
-Hesaplar kurgusaldır ve yalnızca geliştirme ve sunum içindir. Üç hesabın parolası, `.env` dosyanızdaki **`APP_DEMO_PASSWORD`** değeridir.
+Hesaplar kurgusaldır ve yalnızca geliştirme ve sunum içindir. Bütün hesapların parolası, `.env` dosyanızdaki **`APP_DEMO_PASSWORD`** değeridir.
 
-| Rol             | E-posta                | Ad Soyad      |
-| --------------- | ---------------------- | ------------- |
-| Yönetici        | `yonetici@stets.local` | Ayşe Yılmaz   |
-| Depo Sorumlusu  | `depo@stets.local`     | Ahmet Demir   |
-| Teknik Personel | `teknik@stets.local`   | Zeynep Arslan |
+| Rol             | E-posta                | Ad Soyad                                                                              |
+| --------------- | ---------------------- | ------------------------------------------------------------------------------------- |
+| Yönetici        | `yonetici@stets.local` | Ayşe Yılmaz                                                                           |
+| Depo Sorumlusu  | `depo@stets.local`     | Ahmet Demir                                                                           |
+| Teknik Personel | `teknik@stets.local`   | Zeynep Arslan                                                                         |
+| Üye             | `uye@stets.local`      | Burak Tan: sınırsız abonelik, yenilemesi açık, ertelenmiş randevu, telafi hakkı       |
+| Üye             | `uye2@stets.local`     | Selin Ateş: 8 saatlik paket, kısmi ödeme, bekleyen ekipman talebi, gelinmeyen randevu |
+| Üye             | `uye3@stets.local`     | Onur Yıldız: geciken ödeme, gecikmiş zimmet (BR-09)                                   |
+| Üye             | `uye4@stets.local`     | Derya Koç: indirimli abonelik, ödendi; aydınlatma metnini ilk girişte görür           |
+| Üye             | `uye5@stets.local`     | Emre Şahin: özel fiyat, ödeme bekliyor; aydınlatma metnini ilk girişte görür          |
+| Üye             | `uye6@stets.local`     | Kerem Doğan: Sabit Saat (voleybol), dönemi yenilendi, yeni dönem ödeme bekliyor       |
 
 `python -m app.demo` tüm kayıtları uygulamanın kendi service fonksiyonlarıyla oluşturur; stok rakamları, hareketler, uyarılar ve denetim kayıtları bir kullanıcının yapacağı işlemlerle aynıdır. İkinci kez çalıştırıldığında yeni kayıt eklemez.
 
-| Kayıt       | Adet | Ayrıntı                                                                                               |
-| ----------- | ---- | ----------------------------------------------------------------------------------------------------- |
-| Kullanıcı   | 3    | Her rol için bir hesap                                                                                |
-| Kategori    | 6    | Krampon, Top, Forma, Antrenman Malzemesi, Aksesuar, Tekstil                                           |
-| Ürün        | 8    | Biri minimum stokta (Voleybol Topu), biri seri numaralı (Kaleci Eldiveni), biri stoksuz (Maç Forması) |
-| Kişi        | 5    | 3 sporcu, 2 personel                                                                                  |
-| Saha        | 3    |                                                                                                       |
-| Bakım planı | 3    | Biri 2 gün içinde, biri gecikmiş                                                                      |
-| Bakım kaydı | 2    |                                                                                                       |
-| Zimmet      | 6    | 3 açık (1'i gecikmiş), 3 kapalı (Sağlam, Hasarlı, Kayıp iade)                                         |
-| Arıza       | 3    | Depoda 2 arıza (Onarımda, Çözüldü) ve hasarlı iadenin açtığı 1 arıza (Açık)                           |
+| Kayıt     | Adet            | Ayrıntı                                                                                               |
+| --------- | --------------- | ----------------------------------------------------------------------------------------------------- |
+| Kullanıcı | 9               | 3 personel, 6 üye                                                                                     |
+| Kategori  | 6               | Krampon, Top, Forma, Antrenman Malzemesi, Aksesuar, Tekstil                                           |
+| Ürün      | 9               | Biri minimum stokta (Voleybol Topu), biri seri numaralı (Kaleci Eldiveni), biri stoksuz (Maç Forması) |
+| Kişi      | 11              | 3 sporcu, 2 personel, 6 üye                                                                           |
+| Saha      | 10              | Halı saha (2), basketbol, tenis, voleybol, havuz, fitness ve bunlara bağlı 3 soyunma odası            |
+| QR kapısı | 6               | Tenis kortu, havuz ve fitness için giriş ve çıkış kodu                                                |
+| Bakım     | 5               | 3 plan (biri 2 gün içinde, biri gecikmiş), 2 kayıt                                                    |
+| Arıza     | 3               | Açık, Onarımda, Çözüldü                                                                               |
+| Zimmet    | 10              | 5 açık (2'si gecikmiş), 5 kapalı; 4'ü randevu ekipmanı                                                |
+| Abonelik  | 7               | Sınırsız, Paket ve Sabit Saat; ödendi, kısmi, geciken, bekleyen; 1 yenilenmiş dönem; kampanya planı   |
+| Randevu   | 12 + Sabit Saat | Aktif, tamamlanan, gelinmeyen ve 1 kapanış nedeniyle ertelenen 2 randevu                              |
 
-Temiz bir sıfırlamadan sonra dashboard şu değerleri gösterir (15.12.2026'da test veritabanında doğrulandı):
+Temiz bir sıfırlamadan sonra Yönetici dashboard'u şu değerleri gösterir (02.01.2027'de doğrulandı):
 
-| Gösterge       | Değer          |
-| -------------- | -------------- |
-| Toplam Ürün    | 8              |
-| Düşük Stok     | 2              |
-| Aktif Zimmet   | 3              |
-| Gecikmiş İade  | 1              |
-| Açık Arıza     | 2              |
-| Yaklaşan Bakım | 2 (1 gecikmiş) |
+| Gösterge                   | Değer          |
+| -------------------------- | -------------- |
+| Toplam Ürün                | 9              |
+| Düşük Stok                 | 2              |
+| Aktif Zimmet               | 5              |
+| Gecikmiş İade              | 2              |
+| Açık Arıza                 | 2              |
+| Yaklaşan Bakım             | 2 (1 gecikmiş) |
+| Bugünkü Randevular         | 3              |
+| Ödeme Bekleyen Abonelikler | 4              |
+| Ertelenen Randevular       | 2              |
+| Bekleyen Ekipman Talepleri | 1              |
 
 Demo tarihleri yükleme gününe göre hesaplanır; demo verisi yüklendikten sonraki günlerde gecikme ve bakım sayıları değişebilir.
 
@@ -788,7 +971,49 @@ Demo tarihleri yükleme gününe göre hesaplanır; demo verisi yüklendikten so
 
 ## Kullanım kılavuzu
 
-Adımlar, sağ sütundaki rolle giriş yapıldığını varsayar.
+Adımlar, başlıkta yazan rolle giriş yapıldığını varsayar.
+
+### Randevu alma (Üye)
+
+1. **Randevularım** ekranında **Randevu Al** düğmesine basın; branşı ve alanı seçin.
+2. Tabloda **Boş** bir saate tıklayın, isterseniz ekipman ekleyin ve onaylayın.
+3. Randevu **Yaklaşan randevular** altında görünür; oradan **İptal Et** ile iptal edilir.
+
+### Üye adına randevu (Yönetici, Teknik Personel)
+
+1. **Randevular** ekranında **Üye İçin Randevu** düğmesine basın; branşı, alanı ve boş saati seçin.
+2. Açılan pencerede üyeyi ad veya telefonla arayın, kartındaki abonelik ve saat bilgisini kontrol edin.
+3. Gerekirse ekipman ekleyip onaylayın. Üyeye bildirim gider.
+
+### Abonelik tanımlama ve ödeme alma (Yönetici, Teknik Personel)
+
+1. **Abonelikler** ekranında **Yeni Abonelik** düğmesine basın, üyeyi ve plan kartını seçin.
+2. Başlangıç tarihini girin (Sabit Saat için alan, gün ve saat de); gerekirse indirim veya özel fiyat yazıp kaydedin.
+3. Aboneliğin satırındaki **Ödeme Kaydet** düğmesine basın; tutarı ve yöntemi girin. Kısmi ödemede kalan tutar görünür.
+4. Yanlış girilen ödemeyi Yönetici **Düzelt** ile gerekçe yazarak düzeltir.
+
+### Yenileme (Üye, Yönetici, Teknik Personel)
+
+1. Üye **Aboneliğim** ekranında **Aboneliği Yenile**, personel Abonelik Ayrıntısı'nda **Yenile** düğmesine basar. Düğme bitişe 5 gün kala görünür.
+2. Yeni dönemi ve tutarı kontrol edip onaylayın.
+3. Ödeme alınınca personel yeni döneme ödemeyi kaydeder; durum "Ödendi" olur.
+
+### Kapanış ekleme (Yönetici, Teknik Personel)
+
+1. **Saha Yönetimi** ekranında sahayı açın ve **Kapanışlar** sekmesinde **Kapanış ekle** düğmesine basın.
+2. Başlangıç ve bitişi, kapanış gerekçesini yazıp kaydedin.
+3. Aralıktaki randevular ertelenir, üyelere bildirim ve telafi hakkı gider.
+
+### QR ile giriş (Üye; kapıda Yönetici, Teknik Personel)
+
+1. Üye **QR Okut** ile kapıda asılı kodu okutur ya da **QR Oluştur** ekranındaki kodu kapı kamerasına gösterir.
+2. Kapı kamerası için personel **QR Kapıları** ekranında **Kapı Okuyucu** düğmesine, ardından **Okuyucuyu Başlat** düğmesine basar.
+3. Ekranda onay veya ret nedeni görünür. Çıkışta aynı adımlar çıkış kapısında tekrarlanır.
+
+### KVKK talebi (Üye, Yönetici)
+
+1. Üye **Verilerim** ekranından verilerini indirir veya silme talebi gönderir.
+2. Yönetici **KVKK Talepleri** ekranında talebi onaylar (üye anonimleştirilir, geri alınamaz) ya da gerekçeyle reddeder. Açık zimmet önce iade alınmalıdır.
 
 ### Stok girişi (Depo Sorumlusu)
 
@@ -833,7 +1058,7 @@ Adımlar, sağ sütundaki rolle giriş yapıldığını varsayar.
 
 ### Rapor alma ve dışa aktarma (Yönetici, Depo Sorumlusu, Teknik Personel)
 
-1. **Raporlar** ekranını açın ve rapor türünü seçin (Stok Durumu, Stok Hareketleri, Zimmetler, Bakım).
+1. **Raporlar** ekranını açın ve rapor türünü seçin.
 2. Filtreleri seçin (tarih aralığı, kategori, kişi, saha vb.).
 3. **PDF indir** veya **Excel indir** ile filtrelere uyan tüm satırları indirin; **Yazdır** ile raporu yazdırın.
 
@@ -853,27 +1078,33 @@ Adımlar, sağ sütundaki rolle giriş yapıldığını varsayar.
 - Temel yol: `/api/v1`
 - Kimlik doğrulama: `POST /api/v1/auth/login` başarılı olunca `stets_session` httpOnly çerezi gelir; sonraki istekler bu çerezle yapılır. Swagger'dan denemek için önce aynı tarayıcıda giriş yapın.
 - Tek silme uç noktası `DELETE /records/{tür}/{no}`: yalnızca Yönetici, yalnızca hiç kullanılmamış kayıt ([Güvenli silme](#güvenli-silme)). Diğer kayıtlar pasife alınır.
-- Toplam 45 yol (path) vardır.
+- Toplam 115 yol (path) vardır.
 
-| Grup             | Yol                                                                          | Başlıca işlemler                                                                 |
-| ---------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Kimlik doğrulama | `/auth`                                                                      | `login`, `logout`, `me`, `password/change`                                       |
-| Kullanıcılar     | `/roles`, `/users`                                                           | Rol listesi, kullanıcı ekleme, düzenleme, durum (pasife alma)                    |
-| Kategoriler      | `/categories`                                                                | Liste, ekleme, ad değiştirme                                                     |
-| Ürünler          | `/equipment`                                                                 | Liste, ekleme, düzenleme, durum, ürünün hareketleri                              |
-| Stok hareketleri | `/stock-movements`                                                           | Hareket listesi, giriş / çıkış / düzeltme                                        |
-| Kişiler          | `/persons`                                                                   | Liste, ekleme, düzenleme, durum, kişinin zimmetleri, yönetici istisnası          |
-| Zimmetler        | `/assignments`                                                               | Liste, detay, zimmet verme, iade (`/returns`)                                    |
-| Sahalar          | `/facilities`                                                                | Liste, detay, ekleme, düzenleme, durum değiştirme, durum geçmişi                 |
-| Bakım planları   | `/maintenance-plans`                                                         | Liste, ekleme, düzenleme                                                         |
-| Bakım kayıtları  | `/maintenance-records`                                                       | Liste, ekleme                                                                    |
-| Arızalar         | `/faults`                                                                    | Liste, bildirme, durum geçişi, kullanılamaz ekipmanlar, hurda talebi, onay / ret |
-| Dashboard        | `/dashboard/summary`                                                         | Altı gösterge ve açık uyarılar                                                   |
-| Raporlar         | `/reports/{stock-status,stock-movements,equipment-usage,maintenance,collections}/export` | PDF veya Excel dosyası                                                           |
-| Denetim          | `/audit-logs`                                                                | Denetim kayıtları (yalnızca Yönetici)                                            |
-| Sağlık           | `/health`                                                                    | Sürüm, veritabanı ve zamanlayıcı durumu (oturum gerekmez; `/api/health` de olur) |
-| KVKK             | `/privacy`, `/me/data`, `/me/erasure-requests`                               | Metin sürümü, verilerim, silme talebi, onay / ret                                |
-| Güvenli silme    | `/records`                                                                   | Silinebilecek kayıtlar, kullanılmamış kaydı silme (yalnızca Yönetici)            |
+| Grup              | Yol                                                                                                                          | Başlıca işlemler                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Kimlik doğrulama  | `/auth`                                                                                                                      | `login`, `logout`, `me`, `password/change`                                       |
+| Kullanıcılar      | `/roles`, `/users`                                                                                                           | Rol listesi, kullanıcı ekleme, düzenleme, durum (pasife alma)                    |
+| Kategoriler       | `/categories`                                                                                                                | Liste, ekleme, ad değiştirme                                                     |
+| Ürünler           | `/equipment`                                                                                                                 | Liste, ekleme, düzenleme, durum, ürünün hareketleri                              |
+| Stok hareketleri  | `/stock-movements`                                                                                                           | Hareket listesi, giriş / çıkış / düzeltme                                        |
+| Kişiler           | `/persons`                                                                                                                   | Liste, ekleme, düzenleme, durum, kişinin zimmetleri, yönetici istisnası          |
+| Zimmetler         | `/assignments`                                                                                                               | Liste, detay, zimmet verme, iade (`/returns`)                                    |
+| Sahalar           | `/facilities`                                                                                                                | Liste, detay, ekleme, düzenleme, durum değiştirme, durum geçmişi                 |
+| Bakım planları    | `/maintenance-plans`                                                                                                         | Liste, ekleme, düzenleme                                                         |
+| Bakım kayıtları   | `/maintenance-records`                                                                                                       | Liste, ekleme                                                                    |
+| Arızalar          | `/faults`                                                                                                                    | Liste, bildirme, durum geçişi, kullanılamaz ekipmanlar, hurda talebi, onay / ret |
+| Dashboard         | `/dashboard/summary`                                                                                                         | Göstergeler ve açık uyarılar                                                     |
+| Üyeler            | `/members`                                                                                                                   | Kayıt olma, liste, ekleme, düzenleme                                             |
+| Randevular        | `/reservations`, `/me/reservations`                                                                                          | Alanlar ve boş saatler, randevu, iptal, kapanış, ekipman talepleri, Sabit Saat   |
+| Abonelikler       | `/subscriptions`, `/me/subscriptions`                                                                                        | Liste, tanımlama, fiyat, not, yenileme, kapatma, ödeme ve düzeltme               |
+| Planlar, ödemeler | `/subscription-plans`, `/subscription-payments`, `/subscription-history`                                                     | Plan kartları, ödeme listesi ve özeti, geçmiş                                    |
+| QR ile giriş      | `/access`                                                                                                                    | Kapı kodları, QR okutma, kapı okuyucu, erişim QR'ı, içeridekiler                 |
+| Bildirimler       | `/notifications`                                                                                                             | Liste, okundu yapma                                                              |
+| Raporlar          | `/reports/{stock-status,stock-movements,equipment-usage,maintenance,reservations,subscriptions,payments,collections}/export` | PDF veya Excel dosyası                                                           |
+| Denetim           | `/audit-logs`                                                                                                                | Denetim kayıtları (yalnızca Yönetici)                                            |
+| Sağlık            | `/health`                                                                                                                    | Sürüm, veritabanı ve zamanlayıcı durumu (oturum gerekmez; `/api/health` de olur) |
+| KVKK              | `/privacy`, `/me/data`, `/me/erasure-requests`                                                                               | Metin sürümü, verilerim, silme talebi, onay / ret                                |
+| Güvenli silme     | `/records`                                                                                                                   | Silinebilecek kayıtlar, kullanılmamış kaydı silme (yalnızca Yönetici)            |
 
 ---
 
@@ -894,12 +1125,12 @@ Sunucu testleri gerçek bir MySQL test veritabanında (`DB_TEST_NAME`, varsayıl
 | Tür denetimi   | -                                      | `npm run typecheck`    |
 | Derleme        | -                                      | `npm run build`        |
 
-### Sonuçlar (16.12.2026)
+### Sonuçlar (02.01.2027)
 
 | Kısım           | Sonuç                             |
 | --------------- | --------------------------------- |
-| Sunucu (pytest) | 965 test, 965 başarılı            |
-| Arayüz (Vitest) | 29 dosyada 308 test, 308 başarılı |
+| Sunucu (pytest) | 2250 test, 2250 başarılı          |
+| Arayüz (Vitest) | 52 dosyada 669 test, 669 başarılı |
 
 Her test çalıştırmasıyla iki yapı denetimi de çalışır: `backend/tests/core/test_import_graph.py` (modül sınırları) ve `backend/tests/core/test_no_delete.py` (izin verilen tek silme yolu dışında silme uç noktası veya silme kodu olmaması).
 
@@ -1072,9 +1303,12 @@ _Şekil 13 - Git akışı_
 ## Bilinen sınırlamalar
 
 - **E-posta ile parola sıfırlama (FR-05, 2. kısım) ertelendi.** Giriş ekranındaki parola sıfırlama sayfası, kullanıcıyı yöneticisine yönlendirir.
-- **E-posta ve SMS bildirimi yoktur.** Bildirimler yalnızca sistem içindedir (dashboard ve "Son Bildirimler" kartı).
-- **Üst çubuktaki zil simgesi ve genel arama kutusu henüz çalışmaz;** tıklandığında "henüz kullanılamıyor" mesajı gösterilir. Açık uyarılar dashboard'da görülür.
-- **Dashboard grafikleri** MVP dışında bırakıldı; dashboard altı gösterge ve uyarı listesinden oluşur.
+- **E-posta ve SMS bildirimi yoktur.** Bildirimler yalnızca sistem içindedir (zil, Bildirimlerim ve dashboard).
+- **Üst çubuktaki genel arama kutusu henüz çalışmaz;** kullanıldığında "Genel arama henüz kullanılamıyor" mesajı gösterilir. Her listenin kendi araması çalışır.
+- **Online ödeme yoktur;** tesiste alınan ödeme elle kaydedilir.
+- **Kamera** (QR Okut, Kapı Okuyucu) yalnızca HTTPS veya `localhost` adresinde açılır.
+- **KVKK metinleri örnektir;** gerçek kullanımdan önce tesis tarafından gözden geçirilmelidir.
+- **Dashboard grafikleri** MVP dışında bırakıldı; dashboard göstergelerden ve uyarı listesinden oluşur.
 - **Tek tesis kompleksi** desteklenir; birden çok kompleks yoktur.
 - **Yerel kurulum:** sistem geliştirme ortamında yerel olarak çalışır; HTTPS yapılandırılmamıştır, yedek elle alınır ([Yedekleme ve geri yükleme](#yedekleme-ve-geri-yükleme)). Çevrimiçi demo, HTTPS sağlayan Railway üzerinde çalışır; orada da otomatik yedek yoktur.
 - **Tek API süreci:** zamanlayıcı API süreci içinde çalıştığı için API birden çok worker ile çalıştırılmamalıdır.
@@ -1123,6 +1357,8 @@ _Şekil 13 - Git akışı_
 | ![Kullanıcı yönetimi](docs/images/screenshots/27-kullanici-yonetimi.png)                               | ![Ayarlar](docs/images/screenshots/28-ayarlar.png)                                                |
 | ![Yetkisiz erişim ekranı](docs/images/screenshots/29-yetkisiz-erisim-403.png)                          | ![GitHub Projects panosu](docs/images/screenshots/30-github-projects.png)                         |
 | ![Trello panosu](docs/images/screenshots/31-trello.png)                                                | ![CI başarılı](docs/images/screenshots/32-ci-green.png)                                           |
+| ![Randevu Al](docs/images/screenshots/33-randevu-al.png)                                               | ![Ödemeler](docs/images/screenshots/34-odemeler.png)                                              |
+| ![Aboneliğim](docs/images/screenshots/35-aboneligim.png)                                               | ![QR Kapıları](docs/images/screenshots/36-qr-kapilari.png)                                        |
 
 ---
 
@@ -1153,7 +1389,7 @@ Bu projede yapay zekâ araçları, ekip üyelerinin denetimi ve sorumluluğu alt
 
 Yapay zekâ ile üretilen her çıktı birleştirilmeden önce şu yollarla denetlenmiştir:
 
-- Otomatik testler: 965 sunucu testi ve 308 arayüz testi (29 dosya, 16.12.2026), uçtan uca akış testleri dahil.
+- Otomatik testler: 2250 sunucu testi ve 669 arayüz testi (52 dosya, 02.01.2027), uçtan uca akış testleri dahil.
 - Sürekli entegrasyon: her pull request'te üç CI işi (Python 3.12, Python 3.14, Frontend) başarılı olmadan birleştirme yapılmamıştır.
 - Kod incelemesi: her PR en az bir ekip üyesi tarafından incelenmiştir.
 - Elle test: TC-01–TC-08 senaryoları modül sahibi olmayan bir üye tarafından çalıştırılmış, 8/8 başarılı olmuştur.
