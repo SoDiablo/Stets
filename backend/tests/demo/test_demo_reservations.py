@@ -11,12 +11,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.models import User
+from app.core.pagination import PageParams
 from app.core.time import frozen_time, to_local, today_local
 from app.demo import __main__ as demo
 from app.demo import reservations as part
 from app.modules.access.models import AccessDirection, AccessLog, AccessResult
 from app.modules.assignments.models import Assignment, AssignmentStatus
 from app.modules.inventory.models import StockMovement
+from app.modules.notifications.models import Notification
 from app.modules.reservations import equipment
 from app.modules.reservations.models import (
     EquipmentRequestStatus,
@@ -24,6 +26,8 @@ from app.modules.reservations.models import (
     ReservationEquipmentRequest,
     ReservationStatus,
 )
+from app.modules.subscriptions import service as subscriptions
+from app.modules.subscriptions.models import Subscription, SubscriptionPayment
 
 PASSWORD = "Demo-Parola-2026"
 
@@ -67,9 +71,33 @@ def test_only_onur_is_overdue_and_the_others_have_nothing_open(db_session: Sessi
     }
 
 
+def test_every_payment_state_is_in_the_data(db_session: Session):
+    """#175: a campaign, one subscription per payment state, hours used by Selin's bookings."""
+    demo.run(db_session, PASSWORD)
+
+    page = subscriptions.payment_overview(db_session, PageParams(), subscriptions.PaymentFilters())
+    rows = {
+        row.member_email: (row.payment_state.value, row.price, row.paid_total) for row in page.items
+    }
+    assert rows == {
+        "uye@stets.local": ("ODENDI", 1000, 1000),
+        "uye2@stets.local": ("KISMI", 600, 300),
+        "uye3@stets.local": ("GECIKTI", 1000, 0),
+        "uye4@stets.local": ("ODENDI", 900, 900),
+        "uye5@stets.local": ("ODEME_BEKLENIYOR", 450, 0),
+    }
+    selin = next(row for row in page.items if row.member_email == part.SELIN)
+    detail = subscriptions.get_subscription(db_session, selin.subscription_id)
+    booked = sum(1 for booking in part.BOOKINGS if booking.member == part.SELIN)
+    assert (detail.remaining_hours, len(detail.notes)) == (8 - booked, 1)
+    titles = Counter(db_session.scalars(select(Notification.title)))
+    assert titles["Aboneliğinizin ödemesi gecikti"] == 1
+
+
 def test_a_run_on_a_later_day_adds_nothing(db_session: Session):
     def counts() -> list[int | None]:
         tables = (User, Reservation, ReservationEquipmentRequest, AccessLog, StockMovement)
+        tables += (Subscription, SubscriptionPayment)
         return [db_session.scalar(select(func.count()).select_from(t)) for t in tables]
 
     demo.run(db_session, PASSWORD)

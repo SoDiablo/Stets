@@ -20,6 +20,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app.core.money import format_money
 from app.core.pdf_fonts import BOLD, REGULAR, register_fonts
 from app.core.time import format_date, format_datetime, to_local
 from app.modules.reports.service import EXPORT_LIMIT, Column, ExportFormat, Report
@@ -37,6 +38,7 @@ BORDER = "DDE2EA"
 STRIPE = "F5F7FA"
 
 EMPTY = "—"
+NUMERIC = ("number", "money")  # aligned right
 NO_ROWS = "Seçilen ölçütlere uyan kayıt yok."
 
 
@@ -69,6 +71,8 @@ def cell_text(column: Column, value: Any) -> str:
         return EMPTY
     if column.kind == "number" and isinstance(value, int | float):
         return f"{value:,}".replace(",", ".")
+    if column.kind == "money":
+        return format_money(value)
     if isinstance(value, datetime):
         return format_datetime(value)
     if isinstance(value, date):
@@ -112,7 +116,7 @@ def to_pdf(report: Report) -> bytes:
     story.append(Spacer(1, 5 * mm))
 
     if report.rows:
-        numeric = [column.kind == "number" for column in report.columns]
+        numeric = [column.kind in NUMERIC for column in report.columns]
         data = [
             [
                 Paragraph(escape(column.header), head_number_style if num else head_style)
@@ -176,6 +180,8 @@ def _excel_value(column: Column, value: Any) -> tuple[Any, str | None]:
         return value, "DD.MM.YYYY"
     if column.kind == "number" and isinstance(value, int | float):
         return value, "#,##0"
+    if column.kind == "money":
+        return value, '#,##0.00 "TL"'
     return str(value), None
 
 
@@ -197,7 +203,7 @@ def to_xlsx(report: Report) -> bytes:
         cell = sheet.cell(header_row, index, column.header)
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor=NAVY)
-        if column.kind == "number":
+        if column.kind in NUMERIC:
             cell.alignment = Alignment(horizontal="right")
 
     widths = [len(column.header) for column in report.columns]

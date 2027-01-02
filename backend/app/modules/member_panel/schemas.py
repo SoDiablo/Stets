@@ -6,7 +6,11 @@ from pydantic import BaseModel
 
 from app.core.time import UtcDateTime
 from app.modules.reservations.service import EquipmentRequestStatus, ReservationStatus
-from app.modules.subscriptions.service import PaymentStatus, SubscriptionType
+from app.modules.subscriptions.service import (
+    MemberSubscriptionMoney,
+    PaymentStatus,
+    SubscriptionType,
+)
 
 
 class EquipmentRequestOut(BaseModel):
@@ -38,7 +42,7 @@ class CancelResult(BaseModel):
     credit_returned: bool
 
 
-class MySubscription(BaseModel):
+class MySubscription(MemberSubscriptionMoney):
     subscription_id: int
     subscription_type: SubscriptionType
     facility_name: str | None

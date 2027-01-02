@@ -21,8 +21,10 @@ from app.core import audit
 from app.core.audit import AuditAction
 from app.core.errors import ConflictError
 from app.core.models import AuditLog, RoleName, User
+from app.modules.subscriptions import repository
 from app.modules.subscriptions.models import PaymentStatus, Subscription
 from app.modules.subscriptions.payments import service as payments
+from app.modules.subscriptions.payments.schemas import PaymentCreate
 from tests.factories import make_member, make_subscription, make_user
 
 STILL_WAITING_AFTER = 1.5  # without the lock B finishes in milliseconds
@@ -61,6 +63,10 @@ def committed_subscription(migrated_engine: Engine) -> Iterator[SimpleNamespace]
             text("DELETE FROM audit_logs WHERE entity_type = 'subscription' AND entity_id = :sub"),
             ids,
         )
+        connection.execute(
+            text("DELETE FROM subscription_payments WHERE subscription_id = :sub"), ids
+        )
+        connection.execute(text("DELETE FROM notifications WHERE user_id = :m"), ids)
         connection.execute(text("DELETE FROM subscriptions WHERE subscription_id = :sub"), ids)
         connection.execute(text("DELETE FROM users WHERE user_id IN (:m, :c, :a, :b)"), ids)
         connection.execute(text("DELETE FROM persons WHERE person_id = :p"), ids)
@@ -129,3 +135,37 @@ def test_two_confirmations_at_once_record_the_payment_once(committed_subscriptio
     status, paid_at, marked_by, audits = saved_payment(rows)
     assert (status, marked_by, audits) == (PaymentStatus.ODENDI, rows.first_id, 1)
     assert paid_at is not None
+
+
+def test_two_payments_at_once_cannot_exceed_the_price(committed_subscription):
+    """#175: both staff see 1.000 TL open and record 600 TL; one of them must be refused."""
+    rows = committed_subscription
+    with rows.make_session() as session:
+        session.get(Subscription, rows.subscription_id).price = 1000
+        session.commit()
+    start = threading.Barrier(2)
+    results: list[str] = []
+
+    def run(user_id: int) -> None:
+        with rows.make_session() as session:
+            user = session.get(User, user_id)  # the snapshot is taken before the other commits
+            start.wait(JOIN_TIMEOUT)
+            try:
+                payments.record_payment(
+                    session, user, rows.subscription_id, PaymentCreate(amount=600, method="KART")
+                )
+                results.append("saved")
+            except ConflictError as error:
+                results.append(error.message)
+
+    threads = [threading.Thread(target=run, args=(key,)) for key in (rows.first_id, rows.second_id)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(JOIN_TIMEOUT)
+
+    assert sorted(results) == sorted(["saved", payments.TOO_MUCH.format(remaining="400,00 TL")])
+    with rows.make_session() as session:
+        assert repository.paid_totals(session, [rows.subscription_id]) == {
+            rows.subscription_id: 600
+        }

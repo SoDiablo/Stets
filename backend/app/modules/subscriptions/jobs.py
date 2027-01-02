@@ -50,11 +50,20 @@ from sqlalchemy.orm import Session, aliased, sessionmaker
 from app.core import audit
 from app.core.audit import AuditAction
 from app.core.models import User
+from app.core.money import format_money
 from app.core.scheduler import add_daily_job
 from app.core.time import format_date, today_local, utc_now
 from app.modules.notifications import service as notifications
-from app.modules.subscriptions.models import Subscription, SubscriptionStatus, SubscriptionType
+from app.modules.subscriptions import repository
+from app.modules.subscriptions.models import (
+    PaymentStatus,
+    Subscription,
+    SubscriptionStatus,
+    SubscriptionType,
+)
+from app.modules.subscriptions.payments.service import paid_total
 from app.modules.subscriptions.periods import SubscriptionPeriod, grace_ends_on, period_on
+from app.modules.subscriptions.pricing import PAYMENT_LATE_AFTER_DAYS
 
 # KAPSAM decision 7: "Abonelik bitişine 5 gün kala yenileme bildirimi".
 RENEWAL_NOTICE_DAYS = 5
@@ -202,7 +211,6 @@ def close_expired(session: Session) -> int:
         .execution_options(populate_existing=True)
     ).all()
     closed = 0
-    now = utc_now()
     for item in candidates:
         if item.status != SubscriptionStatus.AKTIF:
             continue  # another run closed it while this one waited for the lock
@@ -211,34 +219,98 @@ def close_expired(session: Session) -> int:
             != SubscriptionPeriod.BITTI
         ):
             continue
-        grace_end = grace_ends_on(item.ends_on, item.grace_days)
-        item.status = SubscriptionStatus.KAPANDI
-        item.closed_at = now
-        session.flush()
-        details: dict[str, object] = {
-            "member": _member_name(session, item.member_user_id),
-            "grace_ends_on": grace_end,
-            "reason": CLOSE_REASON,
-        }
-        if item.subscription_type == SubscriptionType.SABIT_SAAT and release is not None:
-            details["released_reservations"] = release(
-                session, subscription_id=item.subscription_id, reason=RELEASE_REASON
-            )
-        audit.log(
-            session,
-            None,
-            AuditAction.SUBSCRIPTION_CLOSED,
-            "subscription",
-            item.subscription_id,
-            details=details,
-        )
+        close(session, item, reason=CLOSE_REASON, actor_user_id=None)
         closed += 1
     session.flush()
     return closed
 
 
+def close(session: Session, item: Subscription, *, reason: str, actor_user_id: int | None) -> None:
+    """Close one locked subscription now and release its fixed-hour reservations that have not
+    started. Shared by the daily job (no user) and the early closing by Yönetici (#175)."""
+    item.status = SubscriptionStatus.KAPANDI
+    item.closed_at = utc_now()
+    session.flush()
+    details: dict[str, object] = {
+        "member": _member_name(session, item.member_user_id),
+        "grace_ends_on": grace_ends_on(item.ends_on, item.grace_days),
+        "reason": reason,
+    }
+    if item.subscription_type == SubscriptionType.SABIT_SAAT:
+        if _release_fixed_slots is None:
+            raise RuntimeError("no fixed-slot release registered (app/main.py)")
+        details["released_reservations"] = _release_fixed_slots(
+            session, subscription_id=item.subscription_id, reason=RELEASE_REASON
+        )
+    audit.log(
+        session,
+        actor_user_id,
+        AuditAction.SUBSCRIPTION_CLOSED,
+        "subscription",
+        item.subscription_id,
+        details=details,
+    )
+
+
 def _member_name(session: Session, member_user_id: int) -> str | None:
     return session.scalar(select(User.full_name).where(User.user_id == member_user_id))
+
+
+# --- Late payments (#175) ------------------------------------------------------------------------
+
+
+def notify_late_payments(session: Session) -> int:
+    """Tell the member once that the payment is late; return how many were told. The audit entry
+    is the record that it was sent. Same lock order as `notify_expiring`; what decides is read
+    again under the lock, so a payment or another run in between is seen."""
+    late = (
+        Subscription.status == SubscriptionStatus.AKTIF,
+        Subscription.payment_status == PaymentStatus.ODEME_BEKLENIYOR,
+        Subscription.price.is_not(None),
+        Subscription.starts_on < today_local() - timedelta(days=PAYMENT_LATE_AFTER_DAYS),
+    )
+    candidates = session.execute(
+        select(Subscription.subscription_id, Subscription.member_user_id)
+        .where(*late)
+        .order_by(Subscription.subscription_id)
+    ).all()
+    sent = 0
+    for subscription_id, member_user_id in candidates:
+        session.execute(
+            select(User.user_id).where(User.user_id == member_user_id).with_for_update(read=True)
+        )
+        item = session.scalars(
+            select(Subscription)
+            .where(Subscription.subscription_id == subscription_id, *late)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).one_or_none()
+        action = AuditAction.SUBSCRIPTION_PAYMENT_LATE
+        if item is None or repository.has_audit(session, subscription_id, action):
+            continue
+        remaining = item.price - paid_total(session, subscription_id)
+        notifications.notify_user(
+            session,
+            member_user_id,
+            "Aboneliğinizin ödemesi gecikti",
+            f"Aboneliğinizin ödemesi gecikti, kalan {format_money(remaining)}.",
+            entity_type="subscription",
+            entity_id=subscription_id,
+        )
+        audit.log(
+            session,
+            None,
+            action,
+            "subscription",
+            subscription_id,
+            details={
+                "member": _member_name(session, member_user_id),
+                "remaining": remaining,
+            },
+        )
+        sent += 1
+    session.flush()
+    return sent
 
 
 # --- Registration --------------------------------------------------------------------------------
@@ -264,5 +336,13 @@ def register_jobs(
         job_id="subscriptions.notify_expiring",
         hour=0,
         minute=10,
+        session_factory=session_factory,
+    )
+    add_daily_job(
+        scheduler,
+        notify_late_payments,
+        job_id="subscriptions.notify_late_payments",
+        hour=0,
+        minute=15,
         session_factory=session_factory,
     )

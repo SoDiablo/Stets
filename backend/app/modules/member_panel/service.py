@@ -9,6 +9,7 @@ from datetime import timedelta
 from sqlalchemy.orm import Session
 
 from app.core.models import User
+from app.core.pagination import Page, PageParams
 from app.core.time import today_local, utc_now
 from app.modules.facilities.facilities import service as facilities
 from app.modules.member_panel.schemas import (
@@ -47,10 +48,13 @@ def cancel_reservation(session: Session, member: User, reservation_id: int) -> C
 
 def list_subscriptions(session: Session, member: User) -> MySubscriptions:
     today = today_local()
+    items = subscriptions.get_active_for_user(session, member.user_id)
+    money = subscriptions.get_member_money(session, [item.subscription_id for item in items])
     return MySubscriptions(
         subscriptions=[
             MySubscription(
                 **asdict(item),
+                **dict(money[item.subscription_id]),
                 facility_name=(
                     facilities.get_facility(session, item.facility_id).name
                     if item.facility_id is not None
@@ -61,7 +65,13 @@ def list_subscriptions(session: Session, member: User) -> MySubscriptions:
                 payment_status=subscriptions.get_payment_status(session, item.subscription_id),
                 renewal_requested=item.renewal_requested_at is not None,
             )
-            for item in subscriptions.get_active_for_user(session, member.user_id)
+            for item in items
         ],
         makeup_hours=subscriptions.get_makeup_hours(session, member.user_id),
     )
+
+
+def list_subscription_history(
+    session: Session, member: User, params: PageParams, kind: subscriptions.HistoryKind | None
+) -> Page[subscriptions.HistoryEvent]:
+    return subscriptions.get_member_history(session, member.user_id, params, kind)

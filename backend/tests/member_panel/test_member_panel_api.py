@@ -18,7 +18,7 @@ from app.modules.reservations.service import (
 )
 from app.modules.subscriptions import service as subscriptions
 from app.modules.subscriptions.service import PaymentStatus, SubscriptionSummary, SubscriptionType
-from tests.factories import make_facility, make_member
+from tests.factories import make_facility, make_member, make_subscription
 
 URL = "/api/v1/me"
 NOW = datetime(2027, 1, 5, 12)
@@ -221,6 +221,11 @@ def test_subscriptions_with_area_payment_and_dates(client_as, db_session, member
     )
     paid = {1: PaymentStatus.ODEME_BEKLENIYOR, 2: PaymentStatus.ODENDI}
     monkeypatch.setattr(subscriptions, "get_payment_status", lambda _s, number: paid[number])
+    money = {number: make_subscription(db_session).subscription_id for number in paid}
+    real = subscriptions.get_member_money(db_session, money.values())
+    monkeypatch.setattr(
+        subscriptions, "get_member_money", lambda _s, ids: {i: real[money[i]] for i in ids}
+    )
 
     with frozen_time(NOW):
         body = client_as(user=member).get(f"{URL}/subscriptions").json()

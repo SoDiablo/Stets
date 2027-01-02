@@ -6,10 +6,11 @@ default); if it is not renewed by then, the subscription closes. Closing the row
 is the daily job of P3-L3 (#127); until that job runs, a subscription past its grace period may
 still have the status AKTIF, so readers must check the dates as well.
 
-This is plain date arithmetic: calendar dates, no "one month = 30 days" assumption. Whether a
-subscription may be *used* in each state is decided by the callers.
+This is plain date arithmetic on calendar dates. `month_end` is the one rule for the length of a
+monthly plan (#175). Whether a subscription may be *used* in each state is decided by the callers.
 """
 
+import calendar
 import enum
 from datetime import date, timedelta
 
@@ -19,6 +20,21 @@ class SubscriptionPeriod(enum.StrEnum):
     GECERLI = "GECERLI"  # starts_on <= day <= ends_on
     EK_SURE = "EK_SURE"  # in the grace period: ends_on < day <= ends_on + grace_days
     BITTI = "BITTI"  # past the grace period: closes (decision 7)
+
+
+MIN_MONTH_DAYS = 30
+
+
+def month_end(starts_on: date) -> date:
+    """The last day of a monthly period: the same day next month minus one (02.01 → 01.02), but
+    never shorter than 30 days (01.02 → 02.03). A day the next month does not have counts as its
+    last day."""
+    year, month = starts_on.year + starts_on.month // 12, starts_on.month % 12 + 1
+    day = min(starts_on.day, calendar.monthrange(year, month)[1])
+    return max(
+        date(year, month, day) - timedelta(days=1),
+        starts_on + timedelta(days=MIN_MONTH_DAYS - 1),
+    )
 
 
 def grace_ends_on(ends_on: date, grace_days: int) -> date:

@@ -42,7 +42,10 @@ from app.modules.reservations import fixed_slots, room_faults
 from app.modules.reservations import service as reservations_service
 from app.modules.reservations.router import router as reservations_router
 from app.modules.subscriptions import jobs as subscription_jobs
+from app.modules.subscriptions.management import history as subscription_history
+from app.modules.subscriptions.management.router import router as subscription_management_router
 from app.modules.subscriptions.payments.router import router as subscription_payments_router
+from app.modules.subscriptions.plans.router import router as subscription_plans_router
 from app.modules.subscriptions.renewals import service as subscription_renewals
 from app.modules.subscriptions.renewals.router import router as subscription_renewals_router
 from app.modules.subscriptions.router import router as subscriptions_router
@@ -70,6 +73,8 @@ MODULE_ROUTERS = (
     subscriptions_router,  # Lina - P3-L1
     subscription_payments_router,  # Lina — P3-L2
     subscription_renewals_router,  # Lina - P3-L3
+    subscription_plans_router,  # Kusai - #175
+    subscription_management_router,  # Kusai - #175
 )
 
 # Every module with scheduled jobs (architecture §4.7). Their register_jobs() adds the jobs.
@@ -88,6 +93,8 @@ faults_service.register_closed_room_handler(room_faults.handle_closed_room)
 subscription_jobs.register_fixed_slot_release(reservations_service.release_reservations)
 # ... and a renewed one books its next period through this (runs in the renewal's transaction).
 subscription_renewals.register_fixed_period_booking(fixed_slots.book_period)
+# ... and its history names the reservations that used an hour through this (#175).
+subscription_history.register_reservation_names(reservations_service.reservation_names)
 
 
 @asynccontextmanager

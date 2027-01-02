@@ -40,9 +40,14 @@ EXPECTED_TABLES = {
     "access_passes",
     "access_logs",
     "notifications",
+    # Plans, payments, notes (0006, #175)
+    "subscription_plans",
+    "subscription_payments",
+    "subscription_notes",
 }
+TABLES_OF_0006 = {"subscription_plans", "subscription_payments", "subscription_notes"}
 EXPECTED_ROLES = {"YONETICI", "DEPO_SORUMLUSU", "TEKNIK_PERSONEL", "UYE"}
-HEAD = "0005"
+HEAD = "0006"
 
 
 def table_names(connection: Connection) -> set[str]:
@@ -126,7 +131,7 @@ def test_0004_downgrade_refuses_to_run_while_members_exist(migrated_engine: Engi
             migrated_engine.begin() as connection,
         ):
             command.downgrade(alembic_config(connection), "0003")
-        assert set(inspect(migrated_engine).get_table_names()) >= EXPECTED_TABLES
+        assert set(inspect(migrated_engine).get_table_names()) >= (EXPECTED_TABLES - TABLES_OF_0006)
     finally:
         with migrated_engine.begin() as connection:
             connection.execute(text("DELETE FROM persons WHERE full_name = 'Üye M4'"))
@@ -201,6 +206,8 @@ def test_0005_downgrade_refuses_while_a_plan_uses_a_new_type(migrated_engine: En
                 text("INSERT INTO facilities (name, facility_type) VALUES ('M5', 'Havuz')")
             )
             connection.execute(ADD_PLAN, {"kind": "SU_ANALIZI"})
+            # Later migrations first (their DDL cannot be rolled back with the refused step).
+            command.downgrade(alembic_config(connection), "0005")
         with (
             pytest.raises(RuntimeError, match="use the new maintenance types"),
             migrated_engine.begin() as connection,
@@ -211,9 +218,80 @@ def test_0005_downgrade_refuses_while_a_plan_uses_a_new_type(migrated_engine: En
             version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
     finally:
         _remove_m5(migrated_engine)
+        with migrated_engine.begin() as connection:
+            command.upgrade(alembic_config(connection), "head")
 
     assert kept == ["SU_ANALIZI"]
-    assert version == HEAD
+    assert version == "0005"
+
+
+ADD_M6 = (
+    "INSERT INTO users (full_name, email, role_id, password_hash) "
+    "SELECT 'M6', 'm6@stets.test', role_id, 'x' FROM roles WHERE role_name = 'UYE'",
+    "INSERT INTO subscriptions (member_user_id, subscription_type, starts_on, ends_on, created_by)"
+    " SELECT user_id, 'SINIRSIZ', '2027-01-02', '2027-02-01', user_id FROM users"
+    " WHERE email = 'm6@stets.test'",
+)
+REMOVE_M6 = (
+    "DELETE p FROM subscription_payments p JOIN subscriptions USING (subscription_id)"
+    " JOIN users ON user_id = member_user_id WHERE email = 'm6@stets.test'",
+    "DELETE s FROM subscriptions s JOIN users ON user_id = member_user_id"
+    " WHERE email = 'm6@stets.test'",
+    "DELETE FROM users WHERE email = 'm6@stets.test'",
+)
+
+
+def test_0006_keeps_old_subscriptions_and_adds_the_default_plans(migrated_engine: Engine):
+    try:
+        with migrated_engine.begin() as connection:
+            command.downgrade(alembic_config(connection), "0005")
+            for statement in ADD_M6:
+                connection.execute(text(statement))
+            command.upgrade(alembic_config(connection), "head")
+        with migrated_engine.connect() as connection:
+            old = connection.execute(
+                text("SELECT plan_id, price, payment_status FROM subscriptions")
+            ).one()
+            plans = connection.execute(
+                text("SELECT name, price FROM subscription_plans ORDER BY sort_order")
+            ).all()
+    finally:
+        with migrated_engine.begin() as connection:
+            for statement in REMOVE_M6:
+                connection.execute(text(statement))
+
+    assert tuple(old) == (None, None, "ODEME_BEKLENIYOR")
+    assert [(name, str(price)) for name, price in plans] == [
+        ("Sınırsız Aylık", "1000.00"),
+        ("Sınırsız (tarih seçerek)", "1000.00"),
+        ("Paket 8 Saat", "600.00"),
+        ("Sabit Saat (haftalık)", "800.00"),
+    ]
+
+
+def test_0006_downgrade_refuses_while_a_payment_would_be_lost(migrated_engine: Engine):
+    try:
+        with migrated_engine.begin() as connection:
+            for statement in ADD_M6:
+                connection.execute(text(statement))
+            connection.execute(
+                text(
+                    "INSERT INTO subscription_payments"
+                    " (subscription_id, amount, method, paid_at, recorded_by)"
+                    " SELECT subscription_id, 100, 'NAKIT', '2027-01-02', created_by"
+                    " FROM subscriptions"
+                )
+            )
+        with (
+            pytest.raises(RuntimeError, match="payments, notes, priced subscriptions"),
+            migrated_engine.begin() as connection,
+        ):
+            command.downgrade(alembic_config(connection), "0005")
+        assert set(inspect(migrated_engine).get_table_names()) >= EXPECTED_TABLES
+    finally:
+        with migrated_engine.begin() as connection:
+            for statement in REMOVE_M6:
+                connection.execute(text(statement))
 
 
 def test_models_match_migrated_database(migrated_engine: Engine):

@@ -108,6 +108,7 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
     __table_args__ = (
         sa.Index("ix_audit_logs_created_at", "created_at"),
+        sa.Index("ix_audit_logs_entity_id_entity_type", "entity_id", "entity_type"),
         MYSQL_TABLE_OPTIONS,
     )
 

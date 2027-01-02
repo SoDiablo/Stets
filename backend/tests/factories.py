@@ -84,7 +84,12 @@ from app.modules.subscriptions.models import (
     CreditMovement,
     CreditMovementType,
     CreditPool,
+    DurationKind,
+    PaymentMethod,
     Subscription,
+    SubscriptionNote,
+    SubscriptionPayment,
+    SubscriptionPlan,
     SubscriptionType,
 )
 
@@ -536,6 +541,46 @@ def make_subscription(
     return _save(session, Subscription(**values))
 
 
+def make_plan(session: Session, **overrides: Any) -> SubscriptionPlan:
+    """Active monthly plan without an offer period."""
+    values: dict[str, Any] = {
+        "name": f"Plan {next(_numbers)}",
+        "subscription_type": SubscriptionType.SINIRSIZ,
+        "duration_kind": DurationKind.AYLIK,
+        "price": 1000,
+        "sort_order": 100,
+        "created_by": make_user(session, RoleName.YONETICI).user_id,
+    }
+    values.update(overrides)
+    return _save(session, SubscriptionPlan(**values))
+
+
+def make_payment(session: Session, **overrides: Any) -> SubscriptionPayment:
+    values: dict[str, Any] = {
+        "subscription_id": None,
+        "amount": 100,
+        "method": PaymentMethod.NAKIT,
+        "paid_at": utc_now(),
+        "recorded_by": make_user(session, RoleName.TEKNIK_PERSONEL).user_id,
+    }
+    values.update(overrides)
+    values["subscription_id"] = (
+        values["subscription_id"] or make_subscription(session, price=1000).subscription_id
+    )
+    return _save(session, SubscriptionPayment(**values))
+
+
+def make_note(session: Session, **overrides: Any) -> SubscriptionNote:
+    values: dict[str, Any] = {
+        "note": "Arandı.",
+        "created_by": make_user(session, RoleName.TEKNIK_PERSONEL).user_id,
+    }
+    values.update(overrides)
+    if "subscription_id" not in values:
+        values["subscription_id"] = make_subscription(session).subscription_id
+    return _save(session, SubscriptionNote(**values))
+
+
 def make_credit_movement(
     session: Session, member: User | None = None, **overrides: Any
 ) -> CreditMovement:
@@ -625,6 +670,9 @@ FACTORIES = {
     "reservation_equipment_requests": make_reservation_equipment_request,
     "area_equipment_limits": make_area_equipment_limit,
     "subscriptions": make_subscription,
+    "subscription_plans": make_plan,
+    "subscription_payments": make_payment,
+    "subscription_notes": make_note,
     "credit_movements": make_credit_movement,
     "access_points": make_access_point,
     "access_passes": make_access_pass,

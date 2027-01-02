@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.models import RoleName, User
 from app.core.time import frozen_time, to_local, today_local, utc_now
+from app.demo import subscriptions as subscriptions_part
 from app.modules.access import jobs as access_jobs
 from app.modules.access import service as access_service
 from app.modules.access.models import AccessMethod
@@ -36,8 +37,11 @@ MEMBERS: tuple[tuple[str, str, str], ...] = (
     ("Burak Tan", "uye@stets.local", "0532 000 00 21"),
     ("Selin Ateş", "uye2@stets.local", "0532 000 00 22"),
     ("Onur Yıldız", "uye3@stets.local", "0532 000 00 23"),
+    # No bookings, only a subscription with a discount or a special price (subscriptions.py).
+    ("Derya Koç", "uye4@stets.local", "0532 000 00 24"),
+    ("Emre Şahin", "uye5@stets.local", "0532 000 00 25"),
 )
-BURAK, SELIN, ONUR = (email for _, email, _ in MEMBERS)
+BURAK, SELIN, ONUR, *_ = (email for _, email, _ in MEMBERS)
 
 RACKET, RACKET_STOCK = "Tenis Raketi", 5
 
@@ -102,6 +106,8 @@ def loaded_base_date(session: Session) -> date | None:
 def load(session: Session, demo_password: str) -> None:
     with frozen_time(local_to_utc(today_local() - timedelta(days=7), time(9))):
         _members_and_equipment(session, demo_password)
+    subscriptions_part.load(session)
+    subscriptions_part.warnings(session)
     # shortcut: all bookings or none, because their days move with the loading day; after a run
     # that failed half-way, load into a clean database.
     if loaded_base_date(session):
@@ -158,7 +164,8 @@ def _book(session: Session, booking: Booking) -> None:
     items = []
     if booking.item:
         items = [EquipmentItem(equipment_id=_equipment_id(session, booking.item), quantity=2)]
-    with frozen_time(utc_now() - timedelta(days=4)):
+    # Selin books once the package has started (subscriptions.py), one day after the others.
+    with frozen_time(utc_now() - timedelta(days=3 if booking.member == SELIN else 4)):
         created = reservations_service.create_reservation(
             session,
             member,

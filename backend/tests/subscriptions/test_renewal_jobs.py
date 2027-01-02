@@ -421,6 +421,8 @@ def test_registering_adds_the_closing_and_the_notice_daily_and_at_start():
         "subscriptions.close_expired.startup",
         "subscriptions.notify_expiring",
         "subscriptions.notify_expiring.startup",
+        "subscriptions.notify_late_payments",
+        "subscriptions.notify_late_payments.startup",
     }
 
 
