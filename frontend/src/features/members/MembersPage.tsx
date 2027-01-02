@@ -23,9 +23,11 @@ import { DeleteRecord } from '../records/DeleteRecord'
 import { HistoryTimeline } from '../subscriptions/HistoryTimeline'
 import { NewSubscription } from '../subscriptions/NewSubscription'
 import styles from '../users/UsersPage.module.css'
-import { memberKeys, membersApi, PAGE_SIZE, type Member } from './api'
+import { memberKeys, membersApi, PAGE_SIZE, photoPath, type Member } from './api'
 import { MemberEditModal } from './MemberEditModal'
 import { MemberFormModal } from './MemberFormModal'
+import { MemberPhoto } from './MemberPhoto'
+import photoStyles from './MemberPhoto.module.css'
 
 export function MembersPage() {
   const [filter, setFilter] = useState({ q: '', page: 1, passive: false })
@@ -59,7 +61,10 @@ export function MembersPage() {
       render: (member) => {
         const entry = entryOf(member)
         return entry ? (
-          <CellText main={member.full_name} sub={`İçeride: ${entry.facility_name}`} />
+          <span className={photoStyles.withName}>
+            <MemberPhoto path={photoPath(member.user_id)} name={member.full_name} />
+            <CellText main={member.full_name} sub={`İçeride: ${entry.facility_name}`} />
+          </span>
         ) : (
           member.full_name
         )

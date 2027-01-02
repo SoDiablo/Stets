@@ -11,6 +11,7 @@ from app.core.database import Base
 from tests.conftest import alembic_config
 
 EXPECTED_TABLES = {
+    "member_photos",
     "roles",
     "users",
     "persons",
@@ -55,7 +56,8 @@ TABLES_OF_0006 = {
 }
 TABLES_OF_0007 = {"privacy_settings", "privacy_erasure_requests"}
 EXPECTED_ROLES = {"YONETICI", "DEPO_SORUMLUSU", "TEKNIK_PERSONEL", "UYE"}
-HEAD = "0007"
+TABLES_OF_0008 = {"member_photos"}
+HEAD = "0008"
 
 
 def table_names(connection: Connection) -> set[str]:
@@ -140,7 +142,7 @@ def test_0004_downgrade_refuses_to_run_while_members_exist(migrated_engine: Engi
         ):
             command.downgrade(alembic_config(connection), "0003")
         assert set(inspect(migrated_engine).get_table_names()) >= (
-            EXPECTED_TABLES - TABLES_OF_0006 - TABLES_OF_0007
+            EXPECTED_TABLES - TABLES_OF_0006 - TABLES_OF_0007 - TABLES_OF_0008
         )
     finally:
         with migrated_engine.begin() as connection:
@@ -317,6 +319,7 @@ def test_0007_downgrade_refuses_while_a_kvkk_confirmation_would_be_lost(migrated
                     " privacy_notice_at = '2027-01-02' WHERE email = 'm6@stets.test'"
                 )
             )
+            command.downgrade(alembic_config(connection), "0007")
         with (
             pytest.raises(RuntimeError, match="KVKK settings, requests, confirmations"),
             migrated_engine.begin() as connection,
@@ -324,6 +327,35 @@ def test_0007_downgrade_refuses_while_a_kvkk_confirmation_would_be_lost(migrated
             command.downgrade(alembic_config(connection), "0006")
     finally:
         with migrated_engine.begin() as connection:
+            for statement in REMOVE_M6:
+                connection.execute(text(statement))
+            command.upgrade(alembic_config(connection), "head")
+
+
+def test_0008_downgrade_refuses_while_there_is_a_photo(migrated_engine: Engine):
+    try:
+        with migrated_engine.begin() as connection:
+            connection.execute(text(ADD_M6[0]))
+            connection.execute(
+                text(
+                    "INSERT INTO member_photos"
+                    " SELECT user_id, 'x', 'image/jpeg', user_id, '2027-01-02' FROM users"
+                    " WHERE email = 'm6@stets.test'"
+                )
+            )
+        with (
+            pytest.raises(RuntimeError, match="while there are member photos"),
+            migrated_engine.begin() as connection,
+        ):
+            command.downgrade(alembic_config(connection), "0007")
+        with migrated_engine.begin() as connection:
+            connection.execute(text("DELETE FROM member_photos"))
+            command.downgrade(alembic_config(connection), "0007")
+            assert "member_photos" not in table_names(connection)
+    finally:
+        with migrated_engine.begin() as connection:
+            command.upgrade(alembic_config(connection), "head")
+            connection.execute(text("DELETE FROM member_photos"))
             for statement in REMOVE_M6:
                 connection.execute(text(statement))
 

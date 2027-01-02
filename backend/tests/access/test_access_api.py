@@ -207,6 +207,9 @@ def test_member_scans_the_gate(client_as, db_session, court, member, direction):
         "direction": direction,
         "facility_name": "Tenis Kortu 1",
         "member_name": "Elif Şahin",
+        # Photo and phone are for the staff at the gate reader only (#189).
+        "member_user_id": None,
+        "member_phone": None,
     }
     [log] = logs(db_session)
     assert (log.member_user_id, log.facility_id, log.point_id) == (
@@ -297,6 +300,22 @@ def test_member_qr_lives_30_seconds(teknik_client, court, member, age: int, acce
 
     assert body["accepted"] is accepted
     assert body["reason"] == (None if accepted else service.QR_EXPIRED)
+
+
+def test_the_reader_tells_staff_who_to_compare(teknik_client, db_session, court, member):
+    """Accepted and refused alike (#189); nothing for a code that names no member."""
+    member.phone = "0532 111 22 12"
+    db_session.flush()
+    with frozen_time(NOW - timedelta(days=30)):
+        old = member_code(member)
+
+    for code, accepted in ((member_code(member), True), (old, False)):
+        body = read(teknik_client, court, code)
+        assert body["accepted"] is accepted
+        assert body["member_user_id"] == member.user_id
+        assert body["member_phone"] == "0532 *** ** 12"
+    body = read(teknik_client, court, "K-1")
+    assert (body["member_user_id"], body["member_phone"]) == (None, None)
 
 
 def test_a_qr_cannot_be_changed_to_another_member(teknik_client, db_session, court, member):

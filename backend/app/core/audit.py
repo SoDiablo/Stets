@@ -90,6 +90,10 @@ class AuditAction(enum.StrEnum):
     ERASURE_REQUESTED = "ERASURE_REQUESTED"  # by the member
     ERASURE_REJECTED = "ERASURE_REJECTED"
     USER_ANONYMIZED = "USER_ANONYMIZED"
+    # Kusai - member photo (#189); the picture is never in the log
+    MEMBER_PHOTO_ADDED = "MEMBER_PHOTO_ADDED"
+    MEMBER_PHOTO_CHANGED = "MEMBER_PHOTO_CHANGED"
+    MEMBER_PHOTO_REMOVED = "MEMBER_PHOTO_REMOVED"
 
 
 _client_ip: ContextVar[str | None] = ContextVar("audit_client_ip", default=None)

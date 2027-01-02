@@ -2,6 +2,7 @@
 
 import enum
 import json
+from base64 import b64encode
 from collections.abc import Mapping
 from datetime import date, datetime
 from decimal import Decimal
@@ -13,7 +14,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.core.money import format_money
 from app.core.pdf_fonts import BOLD, REGULAR, register_fonts
@@ -134,6 +135,8 @@ def _plain(value: Any) -> Any:
         return to_iso_utc(value)
     if isinstance(value, date):
         return value.isoformat()
+    if isinstance(value, bytes):  # the photo, always a JPEG
+        return f"data:image/jpeg;base64,{b64encode(value).decode()}"
     return str(value)
 
 
@@ -156,6 +159,16 @@ def _text(value: Any) -> str:
     if isinstance(value, list):
         return ", ".join(f"{item['quantity']} {item['name']}" for item in value)
     return str(value)
+
+
+def _photo(image: bytes | None) -> list[Any]:
+    if image is None:
+        return []
+    side = 30 * mm
+    return [
+        Image(BytesIO(image), side, side, kind="proportional", hAlign="LEFT"),
+        Spacer(1, 2 * mm),
+    ]
 
 
 def to_pdf(data: Mapping[str, Any]) -> bytes:
@@ -181,6 +194,7 @@ def to_pdf(data: Mapping[str, Any]) -> bytes:
         Paragraph("STETS · Verilerim", title),
         Paragraph(f"Oluşturulma: {format_datetime(utc_now())}", cell),
         Spacer(1, 4 * mm),
+        *_photo(data["profile"]["photo"]),
         *(
             Paragraph(f"<b>{label}:</b> {escape(_text(data['profile'][key]))}", cell)
             for key, label in PROFILE.items()

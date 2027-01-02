@@ -4,4 +4,4 @@ Raise it when the text (frontend/src/features/privacy/PrivacyPages.tsx) changes:
 then asked to read and confirm it again at the next page load.
 """
 
-NOTICE_VERSION = "1.0"
+NOTICE_VERSION = "1.1"  # 1.1: the optional member photo (#189)

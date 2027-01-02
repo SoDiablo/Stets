@@ -75,6 +75,10 @@ export function NoticeText() {
           <b>Kimlik ve iletişim:</b> ad soyad, telefon numarası, e-posta adresi.
         </li>
         <li>
+          <b>Fotoğraf (isteğe bağlı):</b> yalnızca siz yüklerseniz veya isteğinizle tesis personeli
+          eklerse. Küçültülerek saklanır, konum gibi dosya bilgileri silinir.
+        </li>
+        <li>
           <b>Randevular:</b> alan, tarih, saat, istenen ekipman, iptal ve erteleme bilgisi.
         </li>
         <li>
@@ -104,6 +108,11 @@ export function NoticeText() {
           Alan girişlerini ve sistem güvenliğini sağlamak: bir hakkın korunması ve meşru menfaat
           (KVKK m. 5/2-e ve 5/2-f).
         </li>
+        <li>
+          Fotoğrafınızla, girişte kimliğinizin görevli tarafından gözle kontrol edilmesi: açık
+          rızanız (KVKK m. 5/1). Fotoğraf yüz tanıma için kullanılmaz. Fotoğraf vermek zorunlu
+          değildir; vermezseniz hizmetler değişmez ve fotoğrafı istediğiniz zaman kaldırabilirsiniz.
+        </li>
       </ul>
       <p>
         Veriler, sizin veya tesis personelinin uygulamaya girdiği bilgilerden ve QR okutmalarından
@@ -113,9 +122,10 @@ export function NoticeText() {
       <h2>4. Ne kadar süre saklanır?</h2>
       <p>
         Kimlik ve iletişim bilgileriniz üyelik hesabınız bulunduğu sürece saklanır. Silme talebiniz
-        onaylandığında adınız “Silinmiş Üye” olarak değiştirilir, telefonunuz ve e-postanız silinir,
-        hesabınız kapanır. Geçmiş randevu, ödeme ve denetim kayıtları, yasal yükümlülükler ve tesis
-        raporları için bu anonim adla kalır.
+        onaylandığında adınız “Silinmiş Üye” olarak değiştirilir, telefonunuz, e-postanız ve
+        fotoğrafınız silinir, hesabınız kapanır. Kaldırdığınız fotoğraf hemen silinir. Geçmiş
+        randevu, ödeme ve denetim kayıtları, yasal yükümlülükler ve tesis raporları için bu anonim
+        adla kalır.
       </p>
 
       <h2>5. Verileri kim görebilir?</h2>
@@ -124,12 +134,13 @@ export function NoticeText() {
           <b>Yönetici:</b> bütün kayıtlar ve denetim günlüğü.
         </li>
         <li>
-          <b>Teknik Personel:</b> üye iletişim bilgileri, randevular, girişler, abonelikler ve
-          ödemeler.
+          <b>Teknik Personel:</b> üye iletişim bilgileri ve fotoğrafı, randevular, girişler,
+          abonelikler ve ödemeler.
         </li>
         <li>
-          <b>Depo Sorumlusu:</b> ad soyad, ekipman talepleri ve zimmetler. Telefon numarası maskeli
-          görünür (0532 *** ** 12); açık numara yalnızca iadesi bekleyen zimmetin ayrıntısındadır.
+          <b>Depo Sorumlusu:</b> ad soyad, ekipman talepleri ve zimmetler; fotoğrafı görmez. Telefon
+          numarası maskeli görünür (0532 *** ** 12); açık numara yalnızca iadesi bekleyen zimmetin
+          ayrıntısındadır.
         </li>
         <li>
           <b>Üye:</b> yalnızca kendi verileri.
@@ -226,7 +237,7 @@ export function PolicyPage() {
         <h2>Kamera</h2>
         <p>
           QR okutmak için kamera izni istenir. Görüntü yalnızca cihazınızda işlenir; kaydedilmez ve
-          sunucuya gönderilmez.
+          sunucuya gönderilmez. Kendi isteğinizle çekip yüklediğiniz üye fotoğrafı bunun dışındadır.
         </p>
 
         <h2>Güvenlik</h2>
@@ -239,8 +250,8 @@ export function PolicyPage() {
         <h2>Verileriniz üzerindeki kontrolünüz</h2>
         <p>
           Üyeler “Verilerim” sayfasından bütün verilerini PDF veya JSON olarak indirebilir ve
-          verilerinin silinmesini talep edebilir. Onaylanan talepte hesap kapanır, ad, telefon ve
-          e-posta silinir; geçmiş kayıtlar anonim adla kalır.
+          verilerinin silinmesini talep edebilir. Onaylanan talepte hesap kapanır, ad, telefon,
+          e-posta ve fotoğraf silinir; geçmiş kayıtlar anonim adla kalır.
         </p>
       </div>
     </PublicPage>

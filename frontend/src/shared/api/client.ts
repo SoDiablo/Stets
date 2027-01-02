@@ -121,8 +121,12 @@ async function request<T>(
     headers:
       body === undefined
         ? { Accept: 'application/json' }
-        : { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+        : {
+            Accept: 'application/json',
+            'Content-Type': body instanceof Blob ? body.type : 'application/json',
+          },
+    // A file is sent as it is (member photo).
+    body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     signal: options.signal,
   })
 

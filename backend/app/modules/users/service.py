@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from threading import Lock
 from typing import Any
 
+import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from app.core import audit, deletion
@@ -33,7 +34,8 @@ from app.core.privacy import NOTICE_VERSION
 from app.core.security import hash_password
 from app.core.time import utc_now
 from app.modules.assignments import service as assignments
-from app.modules.users import repository
+from app.modules.users import photo, repository
+from app.modules.users.models import MemberPhoto
 from app.modules.users.schemas import (
     MemberCreate,
     MemberFields,
@@ -60,6 +62,13 @@ USED_MEMBER = "Bu kayıt kullanıldığı için silinemez. KVKK talebi ile anoni
 NOTICE_VERSION_CHANGED = "Aydınlatma Metni güncellendi. Sayfayı yenileyip yeni metni okuyun."
 
 
+PHOTO_ACTIONS = (
+    AuditAction.MEMBER_PHOTO_ADDED,
+    AuditAction.MEMBER_PHOTO_CHANGED,
+    AuditAction.MEMBER_PHOTO_REMOVED,
+)
+
+
 # --- Safe delete (#178) ------------------------------------------------------------------------
 
 
@@ -81,7 +90,9 @@ deletion.register(
         User,
         ENTITY,
         name="full_name",
-        creation=frozenset({AuditAction.USER_CREATED}),
+        creation=frozenset({AuditAction.USER_CREATED, *PHOTO_ACTIONS}),
+        # The photo staff gave an unused member goes with the account (#189).
+        created_with={"member_photos": lambda _table: sa.true()},
         used=_used_through_person,
         used_message=lambda user: (
             USED_MEMBER if user.role.role_name == RoleName.UYE else deletion.USED
@@ -132,6 +143,8 @@ def anonymize_member(session: Session, member: User) -> tuple[str, list[int]]:
     name = f"Silinmiş Üye #{member.user_id}"
     member.full_name = name
     member.phone = None
+    if saved := repository.get_photo(session, member.user_id):
+        repository.remove_photo(session, saved)
     member.email = f"silinmis-{member.user_id}@anonim.invalid"  # the column is NOT NULL, unique
     member.password_hash = hash_password(secrets.token_urlsafe(32))
     member.is_active = False
@@ -144,6 +157,40 @@ def anonymize_member(session: Session, member: User) -> tuple[str, list[int]]:
     )
     session.flush()
     return name, assignment_ids
+
+
+# --- Member photo (#189) -----------------------------------------------------------------------
+
+
+def get_photo(session: Session, user_id: int) -> MemberPhoto | None:
+    """The photo of a member; None when there is none. 404 for an account that is no member."""
+    user = repository.get_user(session, user_id)
+    if user is None or user.role.role_name != RoleName.UYE:
+        raise NotFoundError(MEMBER_NOT_FOUND)
+    return repository.get_photo(session, user_id)
+
+
+def set_photo(session: Session, actor: User, user_id: int, content: bytes) -> None:
+    image = photo.to_jpeg(content)
+    member = lock_member(session, user_id)
+    if member.anonymized_at is not None:
+        raise ConflictError(ANONYMIZED)
+    saved = repository.get_photo(session, user_id)
+    action = AuditAction.MEMBER_PHOTO_CHANGED if saved else AuditAction.MEMBER_PHOTO_ADDED
+    saved = saved or MemberPhoto(user_id=user_id)
+    saved.image, saved.content_type = image, photo.CONTENT_TYPE
+    saved.updated_by, saved.updated_at = actor.user_id, utc_now()
+    session.add(saved)
+    audit.log(session, actor.user_id, action, ENTITY, user_id)
+    session.commit()
+
+
+def remove_photo(session: Session, actor: User, user_id: int) -> None:
+    lock_member(session, user_id)
+    if saved := repository.get_photo(session, user_id):
+        repository.remove_photo(session, saved)
+        audit.log(session, actor.user_id, AuditAction.MEMBER_PHOTO_REMOVED, ENTITY, user_id)
+    session.commit()
 
 
 def list_roles(session: Session) -> list[Role]:

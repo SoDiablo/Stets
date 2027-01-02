@@ -64,6 +64,9 @@ class ScanResult(BaseModel):
     direction: AccessDirection | None
     facility_name: str | None
     member_name: str | None
+    # Only for the staff at the gate reader: photo and phone to compare with the person (#189).
+    member_user_id: int | None = None
+    member_phone: str | None = None  # masked
 
 
 class ReservationOption(BaseModel):

@@ -499,7 +499,7 @@ def test_tables_use_innodb_and_turkish_collation(db_connection: Connection):
         )
     ).all()
 
-    assert len(rows) == len(Base.metadata.tables) == 33
+    assert len(rows) == len(Base.metadata.tables) == 34
     assert {(engine, collation) for _, engine, collation in rows} == {
         ("InnoDB", "utf8mb4_turkish_ci")
     }

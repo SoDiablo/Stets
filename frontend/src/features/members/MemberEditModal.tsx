@@ -10,7 +10,8 @@ import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Modal } from '../../shared/ui/Modal'
 import { useToast } from '../../shared/ui/toast-context'
 import styles from '../users/UsersPage.module.css'
-import { memberKeys, membersApi, type Member } from './api'
+import { memberKeys, membersApi, photoPath, type Member } from './api'
+import { PhotoEditor } from './MemberPhoto'
 import { memberEditSchema, type MemberEditInput, type MemberEditValues } from './member-schema'
 
 const FIELDS = ['full_name', 'phone'] as const
@@ -77,6 +78,7 @@ export function MemberEditModal({ member, onClose }: MemberEditModalProps) {
           save.mutate(values)
         })}
       >
+        <PhotoEditor path={photoPath(member.user_id)} name={member.full_name} />
         {failure ? (
           <InlineAlert tone="danger" title="Değişiklik kaydedilemedi. ">
             {failure}

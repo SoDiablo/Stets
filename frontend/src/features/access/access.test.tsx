@@ -209,9 +209,15 @@ describe('Kapı Okuyucu', () => {
     expect(screen.queryByText('Kapı açıldı')).not.toBeInTheDocument()
     expect(posts(mock)).toHaveLength(1)
 
-    answer = REFUSED
+    // Refused too: staff compare the face, the name and the masked phone (#189).
+    answer = { ...REFUSED, member_user_id: 9, member_phone: '0532 *** ** 12' }
     picture = 'U.2'
     expect(await screen.findByText('Reddedildi')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /fotoğraf$/ })).toHaveAttribute(
+      'src',
+      '/api/v1/members/9/photo?v=0',
+    )
+    expect(screen.getByText('0532 *** ** 12')).toBeInTheDocument()
     expect(screen.getByText('QR kodunun süresi doldu.')).toBeInTheDocument()
     expect(posts(mock).map((call) => call.body)).toEqual([
       { facility_id: 4, direction: 'GIRIS', code: 'U.1' },

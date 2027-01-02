@@ -1,7 +1,8 @@
 """Deletes only through core/deletion.py (BR-15, BR-16, FR-06, P-04, #178) — AT-BR-15 (M1-KUS-05).
 
-The one exception (#178): the Yönetici may delete a record that was never used, through
+The first exception (#178): the Yönetici may delete a record that was never used, through
 `DELETE /records/{kind}/{id}`; its rules are tested in tests/deletion/test_safe_delete.py.
+The second (#189): the photo of a member, when it is removed (tests/users/test_member_photo.py).
 
 1. Route scan: no other route accepts DELETE, and a DELETE request to every other path answers
    405 METHOD_NOT_ALLOWED in the uniform error envelope (P-09).
@@ -30,6 +31,8 @@ APP_DIR = Path(__file__).resolve().parents[2] / "app"
 # "path/relative/to/backend.py:function_or_line" → reason.
 ALLOWED_DELETES: dict[str, str] = {
     "app/modules/deletion/router.py:remove_record": "#178: the route itself",
+    "app/modules/users/repository.py:remove_photo": "#189: a member's photo (KVKK); it is personal"
+    " data and must really go when it is removed or the member is anonymized",
     "app/core/deletion.py:remove_row": "#178: a record that was never used, Yönetici only",
 }
 ALLOWED_DELETE_ROUTE = "/records/{kind}/{record_id}"  # #178; the rules are in core/deletion.py

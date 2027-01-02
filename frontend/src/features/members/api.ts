@@ -57,3 +57,7 @@ export const membersApi = {
   linkablePersons: (q: string, signal?: AbortSignal) =>
     api.get<LinkablePerson[]>('/members/linkable-persons', { q }, { signal }),
 }
+
+/** Member photo (#189): picture, upload (POST) and `/remove`. */
+export const MY_PHOTO = '/me/photo'
+export const photoPath = (userId: number) => `/members/${userId}/photo`

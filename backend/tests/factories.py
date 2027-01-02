@@ -93,6 +93,7 @@ from app.modules.subscriptions.models import (
     SubscriptionPlan,
     SubscriptionType,
 )
+from app.modules.users.models import MemberPhoto
 
 TEST_PASSWORD = "Test-Parola-2026"
 # Proje 2 staff roles; Proje 3 adds RoleName.UYE (member).
@@ -588,6 +589,20 @@ def make_erasure_request(session: Session, **overrides: Any) -> ErasureRequest:
     return _save(session, ErasureRequest(**overrides))
 
 
+def make_member_photo(session: Session, member: User | None = None) -> MemberPhoto:
+    user_id = _member(session, member).user_id
+    return _save(
+        session,
+        MemberPhoto(
+            user_id=user_id,
+            image=b"jpeg",
+            content_type="image/jpeg",
+            updated_by=user_id,
+            updated_at=utc_now(),
+        ),
+    )
+
+
 def make_credit_movement(
     session: Session, member: User | None = None, **overrides: Any
 ) -> CreditMovement:
@@ -680,6 +695,7 @@ FACTORIES = {
     "subscription_plans": make_plan,
     "subscription_payments": make_payment,
     "subscription_notes": make_note,
+    "member_photos": make_member_photo,
     "privacy_erasure_requests": make_erasure_request,
     "privacy_settings": None,  # one fixed row
     "credit_movements": make_credit_movement,

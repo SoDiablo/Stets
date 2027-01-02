@@ -14,6 +14,7 @@ from app.core.audit import AuditAction
 from app.core.models import AuditLog, Role, RoleName, User
 from app.core.phone import phone_contains
 from app.core.security import normalize_email
+from app.modules.users.models import MemberPhoto
 
 SORT_FIELDS: dict[str, Any] = {
     "full_name": User.full_name,
@@ -98,6 +99,15 @@ def created_own_person(session: Session, user_id: int) -> bool:
         )
     )
     return bool(details) and details.get("existing_person") is False
+
+
+def get_photo(session: Session, user_id: int) -> MemberPhoto | None:
+    return session.get(MemberPhoto, user_id)
+
+
+def remove_photo(session: Session, photo: MemberPhoto) -> None:
+    session.delete(photo)
+    session.flush()
 
 
 def add_user(session: Session, user: User) -> User:
