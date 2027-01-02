@@ -100,7 +100,7 @@ export function UsersPage() {
         />
       ),
     },
-    { key: 'email', header: 'E-posta', render: (user) => user.email },
+    { key: 'email', header: 'E-posta', render: (user) => (user.anonymized_at ? '—' : user.email) },
     {
       key: 'role',
       header: 'Rol',

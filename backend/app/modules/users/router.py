@@ -109,7 +109,8 @@ def update_user(
     summary="Kullanıcıyı aktifleştir veya pasife al",
     description=(
         "Kullanılmış hesap silinmez, pasife alınır (BR-16). Pasif kullanıcı giriş yapamaz; "
-        "açık oturumu bir sonraki istekte sona erer. Yönetici kendi hesabını pasife alamaz (409, BR-16)."
+        "açık oturumu bir sonraki istekte sona erer. "
+        "Yönetici kendi hesabını pasife alamaz (409, BR-16)."
     ),
     responses={400: {}, 401: {}, 403: {}, 404: {}, 409: {}},
 )

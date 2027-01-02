@@ -201,7 +201,8 @@ def update_equipment(
     summary="Ürünü pasife al veya aktifleştir",
     description=(
         "Ürünü Pasif veya Aktif yapar (FR-06); kullanılmış ürün silinmez. "
-        "Pasif ürün zimmetlenemez. Hurdaya ayrılmış ürünün durumu değiştirilemez (409, BR-14). Yalnız Depo Sorumlusu."
+        "Pasif ürün zimmetlenemez. Hurdaya ayrılmış ürünün durumu değiştirilemez "
+        "(409, BR-14). Yalnız Depo Sorumlusu."
     ),
     responses={400: {}, 401: {}, 403: {}, 404: {}, 409: {}},
 )

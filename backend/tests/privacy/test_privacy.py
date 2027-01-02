@@ -399,3 +399,18 @@ def test_depo_sees_member_phones_masked_except_on_an_open_zimmet(
         == masked
     )
     assert person.phone == PHONE  # the record itself is unchanged
+
+
+def test_a_member_who_issued_by_checking_in_has_no_full_phone_under_veren(
+    depo_client: ApiClient, db_session: Session
+):
+    member = make_member(db_session, phone=PHONE)
+    person = db_session.get(Person, member.person_id)
+    assignment = make_assignment(db_session, person=person, issued_by=member)
+
+    detail = depo_client.get(f"/api/v1/assignments/{assignment.assignment_id}").json()
+    history = depo_client.get(f"/api/v1/persons/{member.person_id}/assignments").json()
+
+    assert detail["issued_by"]["phone"] == mask_phone(PHONE)
+    assert history["assignments"][0]["issued_by"]["phone"] == mask_phone(PHONE)
+    assert detail["person"]["phone"] == person.phone  # the open zimmet

@@ -267,7 +267,6 @@ const KEY_LABELS: Record<string, string> = {
   controller_name: 'Kurum adı',
   controller_address: 'Adres',
   controller_email: 'E-posta',
-  created_at: 'Oluşturulma',
 }
 
 const MONEY_KEYS = new Set([
@@ -402,7 +401,9 @@ function plain(key: string, value: unknown, labels: Record<string, string>): str
     const entries = Object.entries(object)
     // The snapshot of a deleted record holds every column; show the filled ones with a name.
     const shown =
-      key === 'record' ? entries.filter(([k, v]) => KEY_LABELS[k] && v !== null) : entries
+      key === 'record'
+        ? entries.filter(([k, v]) => KEY_LABELS[k] && k !== 'plan_id' && v !== null)
+        : entries
     return shown
       .map(
         ([inner, innerValue]) => `${KEY_LABELS[inner] ?? inner}: ${plain(inner, innerValue, {})}`,

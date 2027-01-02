@@ -65,8 +65,16 @@ export function MembersPage() {
         )
       },
     },
-    { key: 'email', header: 'E-posta', render: (member) => member.email },
-    { key: 'phone', header: 'Telefon', render: (member) => member.phone ?? 'Telefon eksik' },
+    {
+      key: 'email',
+      header: 'E-posta',
+      render: (member) => (member.anonymized_at ? '—' : member.email),
+    },
+    {
+      key: 'phone',
+      header: 'Telefon',
+      render: (member) => (member.anonymized_at ? '—' : (member.phone ?? 'Telefon eksik')),
+    },
     {
       key: 'created',
       header: 'Kayıt Tarihi',

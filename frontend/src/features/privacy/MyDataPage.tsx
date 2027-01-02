@@ -17,7 +17,6 @@ import { saveFile } from '../reports/api'
 import { privacyApi, privacyKeys, type MyData } from './api'
 import { erasureStatusLabel, erasureStatusTone } from './erasure-labels'
 import styles from './Privacy.module.css'
-import { PrivacyLinks } from './PrivacyLinks'
 
 export function MyDataPage() {
   const toast = useToast()
@@ -101,7 +100,6 @@ export function MyDataPage() {
   return (
     <Page title="Verilerim" breadcrumb={[{ label: 'Verilerim' }]}>
       {body}
-      <PrivacyLinks />
     </Page>
   )
 }

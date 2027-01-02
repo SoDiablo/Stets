@@ -136,7 +136,10 @@ def _assignment_view(
         "issued_by": {
             "user_id": issued_by.user_id,
             "full_name": issued_by.full_name,
-            "phone": issued_by.phone,
+            # A member who checked in is the issuer of the equipment reserved with it (#178).
+            "phone": mask_phone(issued_by.phone)
+            if issued_by.role.role_name == RoleName.UYE
+            else issued_by.phone,
         },
         "quantity": assignment.quantity,
         "returned_qty": assignment.returned_qty,
