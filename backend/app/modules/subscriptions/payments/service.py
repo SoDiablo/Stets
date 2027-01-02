@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.orm import Session
 
 from app.core import audit
@@ -323,6 +323,15 @@ def _late_before(today: date) -> date:
     return today - timedelta(days=PAYMENT_LATE_AFTER_DAYS)
 
 
+def _is_late(today: date) -> ColumnElement[bool]:
+    """Money is still owed after the last payment day, also for a closed subscription. The one rule
+    of the "Geciken" cards and of the list they open."""
+    return and_(
+        Subscription.payment_status == PaymentStatus.ODEME_BEKLENIYOR,
+        Subscription.starts_on < _late_before(today),
+    )
+
+
 def payment_overview(
     session: Session, params: PageParams, filters: PaymentFilters
 ) -> Page[PaymentOverviewOut]:
@@ -345,7 +354,7 @@ def payment_overview(
         None: (),
         PaymentFilter.ODENDI: (~unpaid,),
         PaymentFilter.ODENMEDI: (unpaid, Subscription.status == SubscriptionStatus.AKTIF),
-        PaymentFilter.GECIKTI: (unpaid, Subscription.starts_on < late_before),
+        PaymentFilter.GECIKTI: (_is_late(today),),
         PaymentFilter.KISMI: (
             unpaid,
             Subscription.starts_on >= late_before,
@@ -413,18 +422,17 @@ def _last_payment_day(item: Subscription) -> date:
 
 def payment_summary(session: Session) -> PaymentSummaryOut:
     """The cards of the Ödemeler page; days and months are Europe/Istanbul. The debt counts open
-    subscriptions only: a closed one is not collected any more (it stays in the list)."""
+    subscriptions only; `late_count` counts closed ones that still owe money too (`_is_late`)."""
     today = today_local()
     month = today.replace(day=1)
     next_month = (month + timedelta(days=32)).replace(day=1)
-    debt, late = repository.open_debt(session, _late_before(today))
     return PaymentSummaryOut(
         collected_today=repository.collected(
             session, _day_start(today), _day_start(today + timedelta(days=1))
         ),
         collected_month=repository.collected(session, _day_start(month), _day_start(next_month)),
-        outstanding_total=debt,
-        late_count=late,
+        outstanding_total=repository.open_debt(session),
+        late_count=repository.count_subscriptions(session, _is_late(today)),
     )
 
 

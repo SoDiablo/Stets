@@ -9,7 +9,7 @@ from datetime import UTC, datetime, time
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.time import local_timezone, today_local
+from app.core.time import local_timezone, today_local, utc_now
 from app.modules.reservations import repository
 from app.modules.reservations.models import Reservation, ReservationStatus
 from app.modules.reservations.slots import day_range
@@ -26,8 +26,8 @@ def count_today(session: Session) -> int:
 
 
 def count_pending_equipment_requests(session: Session) -> int:
-    """Equipment requests that wait for Depo (BEKLIYOR)."""
-    return repository.count_waiting_requests(session)
+    """Equipment requests that wait for Depo: BEKLIYOR, or assigned with a note not seen yet."""
+    return repository.count_waiting_requests(session, utc_now())
 
 
 def count_postponed(session: Session) -> int:

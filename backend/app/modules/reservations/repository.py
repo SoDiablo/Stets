@@ -185,15 +185,10 @@ def requests_query(
     ).order_by(Reservation.starts_at, ReservationEquipmentRequest.request_id)
 
 
-def count_waiting_requests(session: Session) -> int:
-    return (
-        session.scalar(
-            select(func.count()).where(
-                ReservationEquipmentRequest.status == EquipmentRequestStatus.BEKLIYOR
-            )
-        )
-        or 0
-    )
+def count_waiting_requests(session: Session, now: datetime) -> int:
+    """The rows of the open list: the dashboard card and the list it opens share one rule."""
+    waiting = requests_query(now, open_only=True).order_by(None)
+    return session.scalar(waiting.with_only_columns(func.count(), maintain_column_froms=True)) or 0
 
 
 def active_depo_user_ids(session: Session) -> list[int]:

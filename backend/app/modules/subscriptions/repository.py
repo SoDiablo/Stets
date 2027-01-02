@@ -14,7 +14,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Row, Select, case, func, or_, select
+from sqlalchemy import ColumnElement, Row, Select, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.audit import AuditAction
@@ -456,13 +456,10 @@ def member_search(term: str):
     )
 
 
-def open_debt(session: Session, late_before: date) -> tuple[Decimal, int]:
-    """(what the open subscriptions still owe, how many of them are late)."""
+def open_debt(session: Session) -> Decimal:
+    """What the open subscriptions still owe."""
     statement = (
-        select(
-            func.coalesce(func.sum(Subscription.price - PAID), 0),
-            func.coalesce(func.sum(case((Subscription.starts_on < late_before, 1), else_=0)), 0),
-        )
+        select(func.coalesce(func.sum(Subscription.price - PAID), 0))
         .select_from(Subscription)
         .outerjoin(_paid, _paid.c.subscription_id == Subscription.subscription_id)
         .where(
@@ -470,8 +467,11 @@ def open_debt(session: Session, late_before: date) -> tuple[Decimal, int]:
             Subscription.payment_status == PaymentStatus.ODEME_BEKLENIYOR,
         )
     )
-    debt, late = session.execute(statement).one()
-    return debt, int(late)
+    return session.scalars(statement).one()
+
+
+def count_subscriptions(session: Session, condition: ColumnElement[bool]) -> int:
+    return session.scalar(select(func.count()).select_from(Subscription).where(condition)) or 0
 
 
 def all_payments(
