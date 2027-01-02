@@ -28,7 +28,7 @@ from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.core.models import User
 from app.core.money import format_money
 from app.core.pagination import Page, PageParams, paginate
-from app.core.time import local_timezone, today_local, utc_now
+from app.core.time import local_timezone, to_local, today_local, utc_now
 from app.modules.notifications import service as notifications
 from app.modules.subscriptions import repository
 from app.modules.subscriptions.models import (
@@ -426,6 +426,37 @@ def payment_summary(session: Session) -> PaymentSummaryOut:
         outstanding_total=debt,
         late_count=late,
     )
+
+
+@dataclass
+class MonthlyCollection:
+    """One month of the Tahsilat report (#182), Europe/Istanbul."""
+
+    month: date  # its first day
+    methods: dict[PaymentMethod, Decimal]
+    outstanding: Decimal = Decimal("0.00")  # still owed for the open periods that began in it
+
+    @property
+    def collected(self) -> Decimal:
+        return sum(self.methods.values(), Decimal("0.00"))
+
+
+def monthly_collections(session: Session) -> list[MonthlyCollection]:
+    """Every month with money in it, newest first. The same rules as `payment_summary`: a
+    correction counts in the month of its payment, a closed subscription owes nothing."""
+    months: dict[date, MonthlyCollection] = {}
+
+    def month_of(day: date) -> MonthlyCollection:
+        first = day.replace(day=1)
+        empty = {method: Decimal("0.00") for method in PaymentMethod}
+        return months.setdefault(first, MonthlyCollection(first, empty))
+
+    # shortcut: adds up every payment in Python, group in SQL when there are 100.000 of them
+    for paid_at, method, amount in repository.all_payments(session):
+        month_of(to_local(paid_at).date()).methods[method] += amount
+    for starts_on, owed in repository.open_debt_by_start(session):
+        month_of(starts_on).outstanding += owed
+    return sorted(months.values(), key=lambda row: row.month, reverse=True)
 
 
 def _day_start(day: date) -> datetime:

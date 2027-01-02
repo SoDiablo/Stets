@@ -47,6 +47,7 @@ from app.modules.subscriptions.payments.schemas import (
 from app.modules.subscriptions.payments.service import METHOD_LABELS as METHOD_LABELS
 from app.modules.subscriptions.payments.service import PaymentFilter as PaymentFilter
 from app.modules.subscriptions.payments.service import PaymentFilters as PaymentFilters
+from app.modules.subscriptions.payments.service import monthly_collections as monthly_collections
 from app.modules.subscriptions.payments.service import payment_overview as payment_overview
 from app.modules.subscriptions.periods import SubscriptionPeriod, grace_ends_on, period_on
 from app.modules.subscriptions.plans import service as plans

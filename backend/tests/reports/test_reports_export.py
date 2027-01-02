@@ -38,6 +38,7 @@ READERS = {
     "reservations": {Y, T},
     "subscriptions": {Y, T},
     "payments": {Y, T},  # the Ödemeler page (#175)
+    "collections": {Y, T},  # Tahsilat (#182)
 }
 
 

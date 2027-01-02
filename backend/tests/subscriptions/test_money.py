@@ -1,6 +1,6 @@
 """[#175] Payments with amounts, corrections, the late rule, editing, notes, closing, history."""
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -149,6 +149,8 @@ def test_other_roles_are_refused(client_as, db_session, role):
         ("GET", f"{OVERVIEW}/summary", None),
         ("GET", f"{HISTORY}?subscription_id={item.subscription_id}", None),
         ("GET", "/api/v1/reports/payments/export?format=pdf", None),
+        ("GET", "/api/v1/reports/collections", None),
+        ("GET", "/api/v1/reports/collections/export?format=pdf", None),
         ("PATCH", f"{url}/price", {"custom_price": "1"}),
         ("POST", f"{url}/notes", {"note": "x"}),
         ("POST", f"{url}/close", {"reason": "x"}),
@@ -319,6 +321,63 @@ def test_the_export(teknik, db_session, file_format):
         rows = list(load_workbook(BytesIO(response.content)).active.values)
         row = next(row for row in rows if row[0] == "Çiğdem Şahin")
         assert (row[2], row[5], row[7], row[8]) == ("Sınırsız Aylık", 1000, 1000, "Gecikti")
+
+
+# --- Monthly collections (#182) -------------------------------------------------------------------
+
+
+def test_the_monthly_collections(teknik, yonetici, db_session):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    from app.modules.subscriptions.payments import service as payments
+
+    url = "/api/v1/reports/collections"
+    old = priced(db_session, starts_on=date(2026, 3, 30))
+    new = priced(db_session, starts_on=date(2026, 4, 1))
+    closed = priced(db_session, starts_on=date(2026, 4, 1), status=SubscriptionStatus.KAPANDI)
+    # 31 March 23:30 and 1 April 00:30 in Istanbul are both 31 March in UTC
+    first = pay(teknik, old, 100, paid_at="2026-03-31T23:30:00+03:00")
+    pay(teknik, old, 200, "KART", paid_at="2026-04-01T00:30:00+03:00")
+    pay(teknik, new, 50, "HAVALE", paid_at="2026-04-10T10:00:00+03:00")
+    paid = first.json()["payments"][0]["payment_id"]
+    assert correct(yonetici, old, paid, 60).status_code < 300  # counts in March
+    assert closed.price  # owes nothing any more
+
+    body = teknik.get(url).json()
+
+    rows = {row.pop("month"): row for row in body["items"]}
+    assert list(rows) == ["2026-04-01", "2026-03-01"]
+    assert rows["2026-03-01"] == {
+        "cash": "60.00",
+        "card": "0.00",
+        "transfer": "0.00",
+        "collected": "60.00",
+        "outstanding": "740.00",
+    }
+    assert rows["2026-04-01"] == {
+        "cash": "0.00",
+        "card": "200.00",
+        "transfer": "50.00",
+        "collected": "250.00",
+        "outstanding": "950.00",
+    }
+    # the same debt as on the Ödemeler cards
+    assert payments.payment_summary(db_session).outstanding_total == 740 + 950
+
+    file = teknik.get(f"{url}/export?format=xlsx")
+    assert f"tahsilat-{today_local()}.xlsx" in file.headers["content-disposition"]
+    sheet = list(load_workbook(BytesIO(file.content)).active.values)
+    assert ("Mart 2026", 60, 0, 0, 60, 740) in sheet
+    assert ("Toplam", 60, 200, 50, 310, 1690) in sheet
+    assert teknik.get(f"{url}/export?format=pdf").content.startswith(b"%PDF")
+
+
+def test_no_payments_gives_an_empty_report(teknik):
+    url = "/api/v1/reports/collections"
+    assert teknik.get(url).json()["total"] == 0
+    assert teknik.get(f"{url}/export?format=pdf").status_code == 200
 
 
 # --- Editing --------------------------------------------------------------------------------------

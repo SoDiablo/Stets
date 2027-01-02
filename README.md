@@ -869,7 +869,7 @@ Adımlar, sağ sütundaki rolle giriş yapıldığını varsayar.
 | Bakım kayıtları  | `/maintenance-records`                                                       | Liste, ekleme                                                                    |
 | Arızalar         | `/faults`                                                                    | Liste, bildirme, durum geçişi, kullanılamaz ekipmanlar, hurda talebi, onay / ret |
 | Dashboard        | `/dashboard/summary`                                                         | Altı gösterge ve açık uyarılar                                                   |
-| Raporlar         | `/reports/{stock-status,stock-movements,equipment-usage,maintenance}/export` | PDF veya Excel dosyası                                                           |
+| Raporlar         | `/reports/{stock-status,stock-movements,equipment-usage,maintenance,collections}/export` | PDF veya Excel dosyası                                                           |
 | Denetim          | `/audit-logs`                                                                | Denetim kayıtları (yalnızca Yönetici)                                            |
 | Sağlık           | `/health`                                                                    | Sürüm, veritabanı ve zamanlayıcı durumu (oturum gerekmez; `/api/health` de olur) |
 | KVKK             | `/privacy`, `/me/data`, `/me/erasure-requests`                               | Metin sürümü, verilerim, silme talebi, onay / ret                                |

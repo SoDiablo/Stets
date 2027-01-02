@@ -9,7 +9,7 @@ another request committed while this one waited; a locking read always sees the 
 rows. The credit functions use it after taking the member lock.
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -472,6 +472,28 @@ def open_debt(session: Session, late_before: date) -> tuple[Decimal, int]:
     )
     debt, late = session.execute(statement).one()
     return debt, int(late)
+
+
+def all_payments(
+    session: Session,
+) -> Sequence[Row[tuple[datetime, PaymentMethod, Decimal]]]:
+    """(paid_at, method, amount) of every payment and correction."""
+    return session.execute(
+        select(SubscriptionPayment.paid_at, SubscriptionPayment.method, SubscriptionPayment.amount)
+    ).all()
+
+
+def open_debt_by_start(session: Session) -> Sequence[Row[tuple[date, Decimal]]]:
+    """(first day, what is still owed) of every open unpaid subscription, as in `open_debt`."""
+    return session.execute(
+        select(Subscription.starts_on, Subscription.price - PAID)
+        .outerjoin(_paid, _paid.c.subscription_id == Subscription.subscription_id)
+        .where(
+            Subscription.status == SubscriptionStatus.AKTIF,
+            Subscription.payment_status == PaymentStatus.ODEME_BEKLENIYOR,
+            Subscription.price.is_not(None),
+        )
+    ).all()
 
 
 # --- History (#175) -------------------------------------------------------------------------------

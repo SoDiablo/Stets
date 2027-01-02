@@ -23,7 +23,11 @@ from app.core.models import RoleName, User
 from app.core.pagination import Page, PageParams, page_params
 from app.core.rbac import require_roles
 from app.modules.reports import export, service
-from app.modules.reports.schemas import ReservationReportItem, SubscriptionReportItem
+from app.modules.reports.schemas import (
+    CollectionReportItem,
+    ReservationReportItem,
+    SubscriptionReportItem,
+)
 from app.modules.reports.service import (
     AssignmentStatus,
     ExportFormat,
@@ -293,3 +297,36 @@ def export_payments(
         q=q, state=state, plan_id=plan_id, starts_from=starts_from, starts_to=starts_to
     )
     return _file(service.payment_report(session, filters), file_format)
+
+
+@router.get(
+    "/collections",
+    response_model=Page[CollectionReportItem],
+    summary="Aylık tahsilat raporu",
+    description=(
+        "Ay ay alınan ödemeler (nakit, kart, havale) ve o ay başlayan açık aboneliklerin kalan "
+        "alacağı; en yeni ay önce."
+    ),
+    responses={401: {}, 403: {}},
+)
+def list_collections(
+    params: PageParams = Depends(page_params),
+    _user: User = Depends(desk_readers),
+    session: Session = Depends(get_db),
+) -> Page[CollectionReportItem]:
+    return service.list_collections(session, params)
+
+
+@router.get(
+    "/collections/export",
+    response_class=Response,
+    summary="Aylık tahsilat raporunu indir",
+    description="Ekrandaki ayların tamamı ve toplamı; PDF veya Excel.",
+    responses=FILE_RESPONSES,
+)
+def export_collections(
+    file_format: ExportFormat = _FORMAT,
+    _user: User = Depends(desk_readers),
+    session: Session = Depends(get_db),
+) -> Response:
+    return _file(service.collection_report(session), file_format)

@@ -6,6 +6,7 @@ Field names and shapes follow api-contracts §3, §3.2; Turkish messages (NFR-09
 """
 
 from datetime import date
+from decimal import Decimal
 
 from pydantic import BaseModel
 
@@ -21,6 +22,15 @@ class ReservationReportItem(BaseModel):
     starts_at: UtcDateTime
     ends_at: UtcDateTime
     status: ReservationStatus
+
+
+class CollectionReportItem(BaseModel):
+    month: date  # first day
+    cash: Decimal
+    card: Decimal
+    transfer: Decimal
+    collected: Decimal
+    outstanding: Decimal
 
 
 class SubscriptionReportItem(BaseModel):
