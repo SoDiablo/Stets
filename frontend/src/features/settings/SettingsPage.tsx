@@ -137,7 +137,7 @@ function AboutCard() {
       <InfoList label="Uygulama bilgileri">
         <InfoRow term="Uygulama">STETS - Spor Tesisi ve Ekipman Takip Sistemi</InfoRow>
         <InfoRow term="Ekip">Diamond Code</InfoRow>
-        <InfoRow term="Gereksinimler">MATRİS SRS v1.0</InfoRow>
+        <InfoRow term="Gereksinimler">MATRİS SRS v2.0</InfoRow>
         <InfoRow term="Sürüm">{APP_VERSION}</InfoRow>
       </InfoList>
     </Card>

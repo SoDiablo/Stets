@@ -46,27 +46,28 @@ Sistemin çalışan bir sürümü, demo verisiyle birlikte **geçici olarak** ç
 2. [Proje hakkında](#proje-hakkinda)
 3. [Ekip ve sorumluluklar](#ekip)
 4. [Kapsam](#kapsam)
-5. [Roller ve yetkiler](#roller)
-6. [Özellikler](#ozellikler)
-7. [İş süreçleri](#is-surecleri)
-8. [Teknoloji yığını](#teknoloji)
-9. [Mimari](#mimari)
-10. [Klasör yapısı](#klasor-yapisi)
-11. [Kurulum](#kurulum)
-12. [Demo hesapları ve demo verisi](#demo)
-13. [Kullanım kılavuzu](#kullanim)
-14. [API](#api)
-15. [Testler](#testler)
-16. [CI (Sürekli entegrasyon)](#ci)
-17. [Geliştirme süreci](#gelistirme)
-18. [Proje yönetimi](#proje-yonetimi)
-19. [Müşteri toplantıları ve değişiklik talepleri](#toplantilar)
-20. [Güvenlik notları](#guvenlik)
-21. [Bilinen sınırlamalar](#sinirlamalar)
-22. [Sorun giderme](#sorun-giderme)
-23. [Ekran görüntüleri](#ekran-goruntuleri)
-24. [Yapay zekâ kullanım beyanı](#yapay-zeka)
-25. [Lisans](#lisans)
+5. [Proje 3 ile gelenler (Yenilikler)](#yenilikler)
+6. [Roller ve yetkiler](#roller)
+7. [Özellikler](#ozellikler)
+8. [İş süreçleri](#is-surecleri)
+9. [Teknoloji yığını](#teknoloji)
+10. [Mimari](#mimari)
+11. [Klasör yapısı](#klasor-yapisi)
+12. [Kurulum](#kurulum)
+13. [Demo hesapları ve demo verisi](#demo)
+14. [Kullanım kılavuzu](#kullanim)
+15. [API](#api)
+16. [Testler](#testler)
+17. [CI (Sürekli entegrasyon)](#ci)
+18. [Geliştirme süreci](#gelistirme)
+19. [Proje yönetimi](#proje-yonetimi)
+20. [Müşteri toplantıları ve değişiklik talepleri](#toplantilar)
+21. [Güvenlik notları](#guvenlik)
+22. [Bilinen sınırlamalar](#sinirlamalar)
+23. [Sorun giderme](#sorun-giderme)
+24. [Ekran görüntüleri](#ekran-goruntuleri)
+25. [Yapay zekâ kullanım beyanı](#yapay-zeka)
+26. [Lisans](#lisans)
 
 ---
 
@@ -131,16 +132,17 @@ Sistemin çalışan bir sürümü, demo verisiyle birlikte **geçici olarak** ç
 
 30.12.2026 toplantısında onaylanan işlerin listesi ve toplantı kararları [docs/proje3/KAPSAM.md](docs/proje3/KAPSAM.md) dosyasındadır; güncel durum [issue #113](https://github.com/SoDiablo/Stets/issues/113) üzerinden izlenir.
 
-| Konu                                                                              | Issue                  |
-| --------------------------------------------------------------------------------- | ---------------------- |
-| Üye rolü, kayıt, üye paneli, bildirim merkezi                                     | #114–#117              |
-| QR ile giriş-çıkış, kapı okuyucu, giriş kuralları, otomatik "Gelmedi"             | #118, #124             |
-| Randevu, iptal, gecikme kuralı, ekipman talepleri                                 | #121–#123              |
-| Çok branşlı alanlar, soyunma odaları, alan türüne göre bakım, kapanış ve erteleme | #130–#133              |
-| Abonelik türleri, planlar, fiyat ve indirim, ödemeler, yenileme ve ek süre        | #125–#127, #175, #180  |
-| Dashboard, randevu / abonelik / tahsilat raporları, hurda onayı                   | #119, #128, #129, #182 |
-| KVKK, güvenli silme, yedekleme                                                    | #178                   |
-| Yüklenebilir uygulama (PWA), Windows betikleri, hızlı formlar                     | #164–#166              |
+| Konu                                                                              | Issue                        |
+| --------------------------------------------------------------------------------- | ---------------------------- |
+| Üye rolü, kayıt, üye paneli, bildirim merkezi                                     | #114–#117                    |
+| QR ile giriş-çıkış, kapı okuyucu, giriş kuralları, otomatik "Gelmedi"             | #118, #124                   |
+| Randevu, iptal, gecikme kuralı, ekipman talepleri                                 | #121–#123                    |
+| Çok branşlı alanlar, soyunma odaları, alan türüne göre bakım, kapanış ve erteleme | #130–#133                    |
+| Abonelik türleri, planlar, fiyat ve indirim, ödemeler, yenileme ve ek süre        | #125–#127, #175, #180        |
+| Dashboard, Hızlı İşlemler, randevu / abonelik / tahsilat raporları, hurda onayı   | #119, #128, #129, #182, #192 |
+| Üye fotoğrafı, giriş bildirimi, Giriş geçmişim                                    | #188, #189                   |
+| KVKK, güvenli silme, yedekleme                                                    | #178                         |
+| Yüklenebilir uygulama (PWA), Windows betikleri, hızlı formlar                     | #164–#166                    |
 
 Online ödeme, SMS / e-posta bildirimi, takım yapısı ve mağaza uygulaması kapsam dışıdır.
 
@@ -248,6 +250,124 @@ Kapsam Onay Dokümanında sonraki sürüme bırakılan bazı maddeler teslimden 
 
 ---
 
+<a id="yenilikler"></a>
+
+## Proje 3 ile gelenler (Yenilikler)
+
+Proje 2'nin stok, zimmet, saha, bakım ve arıza modüllerine Proje 3 ile eklenenler. Görüntüler, 08.01.2027 tarihli demo verisiyle alınmıştır; kişiler kurgusaldır.
+
+### Üye rolü ve kayıt
+
+Ziyaretçi, giriş ekranındaki **Hesap oluştur** ile kendi üye hesabını açar. KVKK Aydınlatma Metni'ni okuduğunu işaretlemeden kayıt tamamlanmaz. Ayrıntı: [Üye paneli](#üye-paneli).
+
+![Üye kaydı ve KVKK onayı](docs/images/screenshots/37-uye-kayit-kvkk.png)
+
+### Randevu al
+
+Üye, haftalık takvimde boş bir saate basarak randevu alır; dolu, kapalı ve geçmiş saatler ayrı görünür. Ayrıntı: [Randevular](#randevular).
+
+![Randevu Al - haftalık takvim](docs/images/screenshots/33-randevu-al.png)
+
+### Ekipman talebi ve otomatik zimmet
+
+Üye, randevu alırken raket veya top ister. Stokta varsa zimmet kendiliğinden oluşur, yoksa talep Depo Sorumlusunun kararını bekler. Ayrıntı: [Ekipman talepleri](#ekipman-talepleri).
+
+![Randevuda ekipman isteme](docs/images/screenshots/54-randevu-ekipman.png)
+
+![Ekipman Talepleri](docs/images/screenshots/38-ekipman-talepleri.png)
+
+### QR ile geçiş
+
+Üye kapıdaki kodu telefonuyla okutur (**QR Okut**) ya da kendi kodunu kapı kamerasına gösterir (**QR Oluştur**). **Kapı Okuyucu**, görevliye üyenin fotoğrafını ve maskeli telefonunu gösterir. Ayrıntı: [QR ile giriş-çıkış](#qr-ile-giriş-çıkış).
+
+<img src="docs/images/screenshots/39-qr-okut.png" alt="QR Okut" width="260">
+<img src="docs/images/screenshots/40-qr-olustur.png" alt="QR Oluştur" width="260">
+
+![Kapı Okuyucu - üye fotoğrafı (üretilmiş avatar)](docs/images/screenshots/41-kapi-okuyucu.png)
+
+### Giriş bildirimi ve Giriş geçmişim
+
+Her kabul edilen girişte üyeye bildirim gider. Üye, son 48 saatteki giriş ve çıkışlarını **Giriş geçmişim** kartında görür. Ayrıntı: [Bildirimler](#bildirimler).
+
+<img src="docs/images/screenshots/55-bildirimlerim.png" alt="Bildirimlerim - giriş bildirimi" width="260">
+<img src="docs/images/screenshots/42-giris-gecmisim.png" alt="Giriş geçmişim" width="260">
+
+### Abonelikler ve plan kartları
+
+Planlar kart olarak tanımlanır; örneğin demo verisinde Sınırsız Aylık 1.000 TL, Paket 8 Saat 600 TL, Sabit Saat 800 TL'dir. Üyeye yüzde indirim, özel fiyat ve ayrı bir yenileme fiyatı verilebilir. Ayrıntı: [Abonelikler](#abonelikler) ve [Abonelik planları](#abonelik-planları).
+
+![Abonelik Planları](docs/images/screenshots/43-abonelik-planlari.png)
+
+### Ödemeler sayfası
+
+Tesiste alınan ödemeler tek ekrandan kaydedilir; bugün ve bu ay alınan tutar, kalan alacak ve geciken abonelikler üstte görünür. Ayrıntı: [Ödemeler](#ödemeler).
+
+![Ödemeler](docs/images/screenshots/34-odemeler.png)
+
+### Dönem yenileme
+
+Abonelik bitmeden 5 gün önce yenileme açılır, bittikten sonra 5 gün ek süre vardır. Üye tek düğmeyle yeni dönemi açar. Ayrıntı: [Yenileme ve ek süre](#yenileme-ve-ek-süre).
+
+![Aboneliği Yenile](docs/images/screenshots/44-abonelik-yenile.png)
+
+### Kapanışlar ve otomatik erteleme
+
+Bir alan belirli saatlerde kapatılınca o aralıktaki randevular ertelenir ve etkilenen üyelere 1 saat telafi hakkı tanınır. Ayrıntı: [Kapanışlar ve erteleme](#kapanışlar-ve-erteleme).
+
+![Kapanışlar](docs/images/screenshots/45-kapanislar.png)
+
+### Soyunma odası arızası
+
+Küçük arızada oda açık kalır, büyük arızada kapanır; gerekirse bağlı olduğu alan da gün sonuna kadar kapatılır. Ayrıntı: [Soyunma odaları](#soyunma-odaları).
+
+![Soyunma odası arızası](docs/images/screenshots/46-soyunma-odasi-arizasi.png)
+
+### Tahsilat raporu
+
+Her ay nakit, kart ve havale ile alınan tutarı ve kalan alacağı gösterir; PDF veya Excel olarak iner. Ayrıntı: [Raporlar](#raporlar).
+
+![Tahsilat raporu](docs/images/screenshots/47-tahsilat-raporu.png)
+
+### KVKK hakları
+
+Üye, **Verilerim** ekranından verilerini indirir ve silinmesini talep eder; Yönetici talebi **KVKK Talepleri** ekranında sonuçlandırır. Aydınlatma Metni herkese açıktır. Ayrıntı: [KVKK](#kvkk).
+
+![Verilerim](docs/images/screenshots/49-verilerim.png)
+
+![KVKK Talepleri](docs/images/screenshots/48-kvkk-talepleri.png)
+
+### Kullanılmamış kaydı silme
+
+Yönetici, yalnızca hiç kullanılmamış bir kaydı, adını yazarak silebilir; kullanılmış kayıtlar pasife alınır. Ayrıntı: [Güvenli silme](#güvenli-silme).
+
+![Güvenli silme onayı](docs/images/screenshots/50-guvenli-silme.png)
+
+### Türkçe tarih alanları
+
+Tarih ve saat, tarayıcının dilinden bağımsız olarak GG.AA.YYYY ve 24 saat biçimindedir; elle yazılır veya Türkçe takvimden seçilir. Ayrıntı: [Türkçe tarih ve saat alanları](#türkçe-tarih-ve-saat-alanları).
+
+![Türkçe takvim](docs/images/screenshots/51-turkce-tarih.png)
+
+### Yüklenebilir uygulama
+
+STETS, **Uygulamayı yükle** düğmesiyle telefona veya bilgisayara uygulama gibi yüklenir. Ayrıntı: [Yüklenebilir uygulama (PWA)](#yüklenebilir-uygulama-pwa).
+
+<img src="docs/images/screenshots/52-uygulama-yukle-telefon.png" alt="Uygulamayı yükle" width="260">
+
+### Bildirim merkezi
+
+Üst çubuktaki zil okunmamış bildirimleri gösterir; bildirime basınca ilgili kayıt açılır. Ayrıntı: [Bildirimler](#bildirimler).
+
+![Bildirimler](docs/images/screenshots/53-bildirimler.png)
+
+### Dashboard ve Hızlı İşlemler
+
+Her gösterge, saydığı kayıtların süzülmüş listesini açar. **Hızlı İşlemler** paneli her role kendi sık işlerini sunar. Ayrıntı: [Dashboard](#dashboard).
+
+![Dashboard ve Hızlı İşlemler](docs/images/screenshots/02-dashboard-yonetici.png)
+
+---
+
 <a id="roller"></a>
 
 ## Roller ve yetkiler
@@ -326,8 +446,6 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - Aynı alan ve saat iki kişiye verilemez; kural veritabanı düzeyinde de korunur.
 - Durumlar: Aktif, Tamamlandı, Gelmedi, İptal, Ertelendi.
 
-![Randevu Al](docs/images/screenshots/33-randevu-al.png)
-
 ### QR ile giriş-çıkış
 
 - QR açık alanlarda (ör. tenis kortu, havuz, fitness) üye kapıdaki kodu telefonuyla okutur (**QR Okut**) ya da ekranında 30 saniyede bir yenilenen kodu kapı kamerasına gösterir (**QR Oluştur**).
@@ -368,8 +486,6 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - Online ödeme yoktur; tesiste alınan nakit, kart ve havale kaydedilir. Kısmi ödeme yapılabilir, kalan tutar hesaplanır.
 - Ödeme silinmez; Yönetici gerekçe yazarak düzeltme kaydı ekler.
 - **Ödemeler** ekranı bugün ve bu ay alınan tutarı, kalan alacağı ve geciken abonelikleri gösterir; liste PDF veya Excel olarak indirilir. Kutusuna sığmayan tutar kısalır ("339 Bin TL"), tam tutar ipucunda görünür.
-
-![Ödemeler](docs/images/screenshots/34-odemeler.png)
 
 ### Yenileme ve ek süre
 
@@ -487,8 +603,6 @@ Ekran adları uygulamanın sol menüsündeki adlarla aynıdır.
 - "Son Bildirimler" kartı, rolün görebildiği açık uyarıları (düşük stok, gecikmiş iade, yaklaşan ve geciken bakım) gösterir; satıra basınca ilgili kayıt açılır.
 - Göstergeler her 60 saniyede bir yenilenir.
 - Gecikmiş zimmet ve bakım kontrolleri her gün otomatik çalışır; uygulama başlarken de bir kez çalıştırılır.
-
-![Dashboard - Yönetici](docs/images/screenshots/02-dashboard-yonetici.png)
 
 ![Dashboard - Depo Sorumlusu](docs/images/screenshots/03-dashboard-depo.png)
 
@@ -962,6 +1076,8 @@ Temiz bir sıfırlamadan sonra Yönetici dashboard'u şu değerleri gösterir (0
 | Yaklaşan Bakım             | 2 (1 gecikmiş) |
 | Bugünkü Randevular         | 3              |
 | Ödeme Bekleyen Abonelikler | 4              |
+| Bugün Alınan               | 500,00 TL      |
+| Geciken Ödeme              | 1              |
 | Ertelenen Randevular       | 2              |
 | Bekleyen Ekipman Talepleri | 1              |
 
@@ -1082,7 +1198,7 @@ Adımlar, başlıkta yazan rolle giriş yapıldığını varsayar.
 - Temel yol: `/api/v1`
 - Kimlik doğrulama: `POST /api/v1/auth/login` başarılı olunca `stets_session` httpOnly çerezi gelir; sonraki istekler bu çerezle yapılır. Swagger'dan denemek için önce aynı tarayıcıda giriş yapın.
 - Tek silme uç noktası `DELETE /records/{tür}/{no}`: yalnızca Yönetici, yalnızca hiç kullanılmamış kayıt ([Güvenli silme](#güvenli-silme)). Diğer kayıtlar pasife alınır.
-- Toplam 115 yol (path) vardır.
+- Toplam 120 yol (path) ve 140 uç nokta vardır.
 
 | Grup              | Yol                                                                                                                          | Başlıca işlemler                                                                 |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
@@ -1133,8 +1249,8 @@ Sunucu testleri gerçek bir MySQL test veritabanında (`DB_TEST_NAME`, varsayıl
 
 | Kısım           | Sonuç                             |
 | --------------- | --------------------------------- |
-| Sunucu (pytest) | 2250 test, 2250 başarılı          |
-| Arayüz (Vitest) | 52 dosyada 669 test, 669 başarılı |
+| Sunucu (pytest) | 2298 test, 2298 başarılı          |
+| Arayüz (Vitest) | 54 dosyada 693 test, 693 başarılı |
 
 Her test çalıştırmasıyla iki yapı denetimi de çalışır: `backend/tests/core/test_import_graph.py` (modül sınırları) ve `backend/tests/core/test_no_delete.py` (izin verilen tek silme yolu dışında silme uç noktası veya silme kodu olmaması).
 
@@ -1363,6 +1479,16 @@ _Şekil 13 - Git akışı_
 | ![Trello panosu](docs/images/screenshots/31-trello.png)                                                | ![CI başarılı](docs/images/screenshots/32-ci-green.png)                                           |
 | ![Randevu Al](docs/images/screenshots/33-randevu-al.png)                                               | ![Ödemeler](docs/images/screenshots/34-odemeler.png)                                              |
 | ![Aboneliğim](docs/images/screenshots/35-aboneligim.png)                                               | ![QR Kapıları](docs/images/screenshots/36-qr-kapilari.png)                                        |
+| ![Üye kaydı ve KVKK onayı](docs/images/screenshots/37-uye-kayit-kvkk.png)                              | ![Ekipman Talepleri](docs/images/screenshots/38-ekipman-talepleri.png)                            |
+| ![QR Okut](docs/images/screenshots/39-qr-okut.png)                                                     | ![QR Oluştur](docs/images/screenshots/40-qr-olustur.png)                                          |
+| ![Kapı Okuyucu - üye fotoğrafı (üretilmiş avatar)](docs/images/screenshots/41-kapi-okuyucu.png)        | ![Giriş geçmişim](docs/images/screenshots/42-giris-gecmisim.png)                                  |
+| ![Abonelik Planları](docs/images/screenshots/43-abonelik-planlari.png)                                 | ![Aboneliği Yenile](docs/images/screenshots/44-abonelik-yenile.png)                               |
+| ![Kapanışlar](docs/images/screenshots/45-kapanislar.png)                                               | ![Soyunma odası arızası](docs/images/screenshots/46-soyunma-odasi-arizasi.png)                    |
+| ![Tahsilat raporu](docs/images/screenshots/47-tahsilat-raporu.png)                                     | ![KVKK Talepleri](docs/images/screenshots/48-kvkk-talepleri.png)                                  |
+| ![Verilerim](docs/images/screenshots/49-verilerim.png)                                                 | ![Güvenli silme onayı](docs/images/screenshots/50-guvenli-silme.png)                              |
+| ![Türkçe takvim](docs/images/screenshots/51-turkce-tarih.png)                                          | ![Uygulamayı yükle](docs/images/screenshots/52-uygulama-yukle-telefon.png)                        |
+| ![Bildirimler](docs/images/screenshots/53-bildirimler.png)                                             | ![Randevuda ekipman isteme](docs/images/screenshots/54-randevu-ekipman.png)                       |
+| ![Bildirimlerim - giriş bildirimi](docs/images/screenshots/55-bildirimlerim.png)                       |                                                                                                   |
 
 ---
 
@@ -1393,7 +1519,7 @@ Bu projede yapay zekâ araçları, ekip üyelerinin denetimi ve sorumluluğu alt
 
 Yapay zekâ ile üretilen her çıktı birleştirilmeden önce şu yollarla denetlenmiştir:
 
-- Otomatik testler: 2250 sunucu testi ve 669 arayüz testi (52 dosya, 02.01.2027), uçtan uca akış testleri dahil.
+- Otomatik testler: 2298 sunucu testi ve 693 arayüz testi (54 dosya, 02.01.2027), uçtan uca akış testleri dahil.
 - Sürekli entegrasyon: her pull request'te üç CI işi (Python 3.12, Python 3.14, Frontend) başarılı olmadan birleştirme yapılmamıştır.
 - Kod incelemesi: her PR en az bir ekip üyesi tarafından incelenmiştir.
 - Elle test: TC-01–TC-08 senaryoları modül sahibi olmayan bir üye tarafından çalıştırılmış, 8/8 başarılı olmuştur.
