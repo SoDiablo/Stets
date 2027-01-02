@@ -220,6 +220,7 @@ const KEY_LABELS: Record<string, string> = {
   role: 'Rol',
   existing_person: 'Mevcut kişiye bağlandı',
   self_registered: 'Kendisi kaydoldu',
+  consent: 'Fotoğraf onayı',
   status: 'Durum',
   member: 'Üye',
   facility: 'Alan',

@@ -599,6 +599,8 @@ def make_member_photo(session: Session, member: User | None = None) -> MemberPho
             content_type="image/jpeg",
             updated_by=user_id,
             updated_at=utc_now(),
+            consent_by=user_id,
+            consent_at=utc_now(),
         ),
     )
 

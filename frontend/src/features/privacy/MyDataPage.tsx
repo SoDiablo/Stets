@@ -77,7 +77,11 @@ export function MyDataPage() {
             İsteğe bağlıdır. Yalnızca girişte kimliğinizi gözle kontrol etmek için kullanılır;
             Yönetici ve Teknik Personel görür. İstediğiniz zaman kaldırabilirsiniz.
           </p>
-          <PhotoEditor path={MY_PHOTO} name={data.full_name} />
+          <PhotoEditor
+            path={MY_PHOTO}
+            name={data.full_name}
+            consent="Fotoğrafımın girişte kimlik kontrolü için kullanılmasına onay veriyorum"
+          />
         </Card>
         <Card title="Verilerimi indir" padded>
           <p className={styles.hint}>

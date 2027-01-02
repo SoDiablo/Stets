@@ -339,7 +339,8 @@ def test_0008_downgrade_refuses_while_there_is_a_photo(migrated_engine: Engine):
             connection.execute(
                 text(
                     "INSERT INTO member_photos"
-                    " SELECT user_id, 'x', 'image/jpeg', user_id, '2027-01-02' FROM users"
+                    " SELECT user_id, 'x', 'image/jpeg', user_id, '2027-01-02',"
+                    " user_id, '2027-01-02' FROM users"
                     " WHERE email = 'm6@stets.test'"
                 )
             )

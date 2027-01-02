@@ -2,6 +2,7 @@
 
 import json
 from base64 import b64decode
+from datetime import datetime
 from io import BytesIO
 
 import pytest
@@ -10,14 +11,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.models import AuditLog, RoleName, User
+from app.core.time import frozen_time
 from app.modules.users import service as users
 from app.modules.users.models import MemberPhoto
-from app.modules.users.photo import MAX_BYTES, NOT_A_PHOTO, TOO_LARGE
+from app.modules.users.photo import MAX_BYTES, NO_CONSENT, NOT_A_PHOTO, TOO_LARGE
 from app.modules.users.schemas import MemberCreate
 from tests.clients import ApiClient
 from tests.factories import make_erasure_request, make_member, make_user
 
 MINE = "/api/v1/me/photo"
+AGREED = {"consent": "true"}
 GPS = 0x8825
 
 
@@ -51,7 +54,9 @@ def test_a_photo_becomes_a_small_jpeg(client_as, kind: str):
     assert client.get(MINE).status_code == 204
 
     # The header is not trusted: the type comes from the content.
-    saved = client.post(MINE, content=picture(kind), headers={"Content-Type": "text/plain"})
+    saved = client.post(
+        MINE, params=AGREED, content=picture(kind), headers={"Content-Type": "text/plain"}
+    )
 
     assert saved.status_code == 204, saved.text
     response = client.get(MINE)
@@ -71,7 +76,7 @@ def test_all_metadata_is_removed_and_the_picture_stays_upright(client_as):
     with Image.open(BytesIO(content)) as image:
         assert image.getexif().get_ifd(GPS)
 
-    client.post(MINE, content=content)
+    client.post(MINE, params=AGREED, content=content)
 
     stored = client.get(MINE).content
     assert b"Gizli" not in stored
@@ -96,7 +101,9 @@ def test_all_metadata_is_removed_and_the_picture_stays_upright(client_as):
 def test_other_files_are_refused(client_as, db_session: Session, content: bytes, message: str):
     client = client_as(RoleName.UYE)
 
-    response = client.post(MINE, content=content, headers={"Content-Type": "image/jpeg"})
+    response = client.post(
+        MINE, params=AGREED, content=content, headers={"Content-Type": "image/jpeg"}
+    )
 
     assert error_of(response) == message
     assert db_session.get(MemberPhoto, client.user.user_id) is None
@@ -108,7 +115,7 @@ def test_yonetici_and_teknik_manage_every_members_photo(client_as, db_session: S
     member = make_member(db_session)
     client = client_as(role)
     calls = [
-        client.post(url(member), content=picture()),
+        client.post(url(member), params=AGREED, content=picture()),
         client.get(url(member)),
         client.post(f"{url(member)}/remove"),
         client.get(url(member)),
@@ -120,14 +127,14 @@ def test_yonetici_and_teknik_manage_every_members_photo(client_as, db_session: S
         assert calls[1].headers["cache-control"] == "private, no-store"
         staff = make_user(db_session, RoleName.DEPO_SORUMLUSU)
         assert client.get(url(staff)).status_code == 404
-        assert client.post(url(staff), content=picture()).status_code == 404
+        assert client.post(url(staff), params=AGREED, content=picture()).status_code == 404
     if role != RoleName.UYE:
         assert client.get(MINE).status_code == 403
 
 
 def test_a_member_sees_only_the_own_photo(client_as, db_session: Session):
     first, second = client_as(RoleName.UYE), client_as(RoleName.UYE)
-    first.post(MINE, content=picture())
+    first.post(MINE, params=AGREED, content=picture())
 
     assert first.get(MINE).status_code == 200
     assert second.get(MINE).status_code == 204
@@ -139,14 +146,53 @@ def test_a_member_sees_only_the_own_photo(client_as, db_session: Session):
 def test_every_change_is_audited_without_the_picture(client_as, db_session: Session):
     client = client_as(RoleName.UYE)
     for path in (MINE, MINE, f"{MINE}/remove", f"{MINE}/remove"):
-        assert client.post(path, content=picture()).status_code == 204
+        assert client.post(path, params=AGREED, content=picture()).status_code == 204
 
-    who = client.user.user_id
+    who, given = client.user.user_id, {"consent": "Üye kendisi onay verdi"}
     assert actions(db_session, client.user) == [
-        ("MEMBER_PHOTO_ADDED", who, None),
-        ("MEMBER_PHOTO_CHANGED", who, None),
+        ("MEMBER_PHOTO_ADDED", who, given),
+        ("MEMBER_PHOTO_CHANGED", who, given),
         ("MEMBER_PHOTO_REMOVED", who, None),
     ]
+
+
+@pytest.mark.parametrize("params", [{}, {"consent": "false"}])
+def test_no_photo_without_consent(client_as, db_session: Session, params: dict):
+    client, member = client_as(RoleName.TEKNIK_PERSONEL), client_as(RoleName.UYE)
+
+    for response in (
+        member.post(MINE, params=params, content=picture()),
+        client.post(url(member.user), params=params, content=picture()),
+    ):
+        assert error_of(response) == NO_CONSENT
+    assert db_session.scalars(select(MemberPhoto)).all() == []
+    assert actions(db_session, member.user) == []
+
+
+def test_the_consent_names_who_and_when_and_goes_with_the_photo(client_as, db_session: Session):
+    member, teknik = client_as(RoleName.UYE), client_as(RoleName.TEKNIK_PERSONEL)
+    first, second = datetime(2027, 1, 2, 9), datetime(2027, 1, 2, 10)
+
+    def consent() -> tuple:
+        row = db_session.get(MemberPhoto, member.user.user_id)
+        return row.consent_by, row.consent_at
+
+    with frozen_time(first):
+        users.set_photo(db_session, member.user, member.user.user_id, picture(), consent=True)
+    assert consent() == (member.user.user_id, first)
+
+    # Another picture needs its own consent.
+    with frozen_time(second):
+        users.set_photo(db_session, teknik.user, member.user.user_id, picture(), consent=True)
+    assert consent() == (teknik.user.user_id, second)
+    assert actions(db_session, member.user)[-1] == (
+        "MEMBER_PHOTO_CHANGED",
+        teknik.user.user_id,
+        {"consent": "Üyenin onayını personel doğruladı"},
+    )
+
+    assert member.post(f"{MINE}/remove").status_code == 204
+    assert db_session.scalars(select(MemberPhoto)).all() == []
 
 
 def test_the_download_includes_the_photo(client_as):
@@ -154,10 +200,12 @@ def test_the_download_includes_the_photo(client_as):
     export = "/api/v1/me/data/export?format="
     assert json.loads(client.get(f"{export}json").content)["profile"]["photo"] is None
     without = client.get(f"{export}pdf").content
-    client.post(MINE, content=picture())
+    client.post(MINE, params=AGREED, content=picture())
 
-    data = json.loads(client.get(f"{export}json").content)["profile"]["photo"]
+    profile = json.loads(client.get(f"{export}json").content)["profile"]
+    data = profile["photo"]
 
+    assert profile["photo_consent_at"] is not None
     assert b64decode(data.removeprefix("data:image/jpeg;base64,")) == client.get(MINE).content
     assert b"/Subtype /Image" not in without
     assert b"/Subtype /Image" in client.get(f"{export}pdf").content
@@ -165,7 +213,7 @@ def test_the_download_includes_the_photo(client_as):
 
 def test_anonymization_removes_the_photo(yonetici_client: ApiClient, db_session: Session):
     member = make_member(db_session)
-    users.set_photo(db_session, member, member.user_id, picture())
+    users.set_photo(db_session, member, member.user_id, picture(), consent=True)
     request = make_erasure_request(db_session, member_user_id=member.user_id)
 
     approved = yonetici_client.post(
@@ -175,7 +223,7 @@ def test_anonymization_removes_the_photo(yonetici_client: ApiClient, db_session:
     assert approved.status_code == 200, approved.text
     assert db_session.scalars(select(MemberPhoto)).all() == []
     assert yonetici_client.get(url(member)).status_code == 204
-    assert yonetici_client.post(url(member), content=picture()).status_code == 409
+    assert yonetici_client.post(url(member), params=AGREED, content=picture()).status_code == 409
 
 
 def test_an_unused_member_is_deleted_with_the_photo(
@@ -194,7 +242,7 @@ def test_an_unused_member_is_deleted_with_the_photo(
     )
     other = make_member(db_session)
     for user in (member, member, other):
-        users.set_photo(db_session, staff, user.user_id, picture())
+        users.set_photo(db_session, staff, user.user_id, picture(), consent=True)
     user_id = member.user_id
 
     assert yonetici_client.delete(f"/api/v1/records/users/{user_id}").status_code == 204

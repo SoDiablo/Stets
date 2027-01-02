@@ -110,8 +110,10 @@ export function NoticeText() {
         </li>
         <li>
           Fotoğrafınızla, girişte kimliğinizin görevli tarafından gözle kontrol edilmesi: açık
-          rızanız (KVKK m. 5/1). Fotoğraf yüz tanıma için kullanılmaz. Fotoğraf vermek zorunlu
-          değildir; vermezseniz hizmetler değişmez ve fotoğrafı istediğiniz zaman kaldırabilirsiniz.
+          rızanız (KVKK m. 5/1). Onayı kimin, ne zaman verdiği fotoğrafla birlikte saklanır ve
+          onunla birlikte silinir; denetim günlüğünde işlem kaydı kalır. Fotoğraf yüz tanıma için
+          kullanılmaz. Fotoğraf vermek zorunlu değildir; vermezseniz hizmetler değişmez ve fotoğrafı
+          istediğiniz zaman kaldırabilirsiniz.
         </li>
       </ul>
       <p>

@@ -314,6 +314,7 @@ def export_data(session: Session, member: User) -> dict[str, Any]:
             "email": member.email,
             "phone": member.phone,
             "photo": photo and photo.image,
+            "photo_consent_at": photo and photo.consent_at,
             "created_at": member.created_at,
             "privacy_notice_version": member.privacy_notice_version,
             "privacy_notice_at": member.privacy_notice_at,

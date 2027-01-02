@@ -14,7 +14,7 @@ function open(routes: Record<string, unknown>) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ToastProvider>
-        <PhotoEditor path="/me/photo" name={NAME} />
+        <PhotoEditor path="/me/photo" name={NAME} consent="Onay veriyorum" />
       </ToastProvider>
     </QueryClientProvider>,
   )
@@ -32,7 +32,7 @@ describe('Member photo (#189)', () => {
 
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     expect(screen.getByText('EŞ')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Fotoğraf yükle' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Fotoğraf yükle' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Fotoğrafı kaldır' })).not.toBeInTheDocument()
   })
 
@@ -41,12 +41,17 @@ describe('Member photo (#189)', () => {
     fireEvent.error(photo())
     const file = new File(['x'], 'ben.png', { type: 'image/png' })
 
+    await userEvent.click(screen.getByLabelText('Onay veriyorum'))
     await userEvent.upload(screen.getByLabelText('Fotoğraf dosyası'), file)
 
     expect(await screen.findByText('Fotoğraf kaydedildi.')).toBeInTheDocument()
     expect(api.calls.map((call) => call.body)).toEqual([file])
+    expect(api.calls[0].query.get('consent')).toBe('true')
     fireEvent.load(photo())
-    expect(screen.getByRole('button', { name: 'Fotoğrafı değiştir' })).toBeInTheDocument()
+    // The next picture needs a new consent; removing one does not.
+    expect(screen.getByLabelText('Onay veriyorum')).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Fotoğrafı değiştir' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Fotoğrafı kaldır' })).toBeEnabled()
   })
 
   it('makes a large phone picture smaller before it is sent', async () => {
@@ -67,6 +72,7 @@ describe('Member photo (#189)', () => {
     const api = open({ 'POST /api/v1/me/photo': jsonResponse(null, 204) })
     const file = new File([new Uint8Array(3 * 1024 * 1024)], 'ben.jpg', { type: 'image/jpeg' })
 
+    await userEvent.click(screen.getByLabelText('Onay veriyorum'))
     await userEvent.upload(screen.getByLabelText('Kamera fotoğrafı'), file)
 
     expect(await screen.findByText('Fotoğraf kaydedildi.')).toBeInTheDocument()
@@ -84,6 +90,7 @@ describe('Member photo (#189)', () => {
     fireEvent.load(photo())
     const file = new File(['x'], 'ben.gif', { type: 'image/gif' })
 
+    await userEvent.click(screen.getByLabelText('Onay veriyorum'))
     await userEvent.upload(screen.getByLabelText('Fotoğraf dosyası'), file)
     expect(await screen.findByText(message)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Fotoğrafı kaldır' }))

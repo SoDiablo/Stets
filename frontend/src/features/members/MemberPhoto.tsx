@@ -7,6 +7,7 @@ import { useRef, useState, type ChangeEvent } from 'react'
 import { API_BASE, api, ApiError } from '../../shared/api/client'
 import { initials } from '../../shared/format'
 import { Button } from '../../shared/ui/Button'
+import { Checkbox } from '../../shared/ui/Field'
 import { useToast } from '../../shared/ui/toast-context'
 import styles from './MemberPhoto.module.css'
 
@@ -67,18 +68,31 @@ async function fitting(file: File): Promise<Blob> {
   }
 }
 
-export function PhotoEditor({ path, name }: { path: string; name: string }) {
+/** `consent`: the text of the required checkbox; each new picture needs it again (KVKK m. 5/1). */
+export function PhotoEditor({
+  path,
+  name,
+  consent,
+}: {
+  path: string
+  name: string
+  consent: string
+}) {
   const toast = useToast()
   const [version, setVersion] = useState(() => Date.now())
   const [found, setFound] = useState(false)
+  const [agreed, setAgreed] = useState(false)
   const gallery = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
   const save = useMutation({
     mutationFn: async (file: File | null) =>
-      file ? api.post<void>(path, await fitting(file)) : api.post<void>(`${path}/remove`),
+      file
+        ? api.post<void>(`${path}?consent=${agreed}`, await fitting(file))
+        : api.post<void>(`${path}/remove`),
     onSuccess: (_saved, file) => {
       toast.show(file ? 'Fotoğraf kaydedildi.' : 'Fotoğraf kaldırıldı.')
       setVersion(Date.now())
+      setAgreed(false)
     },
     onError: (error) =>
       toast.show(error instanceof ApiError ? error.message : 'Fotoğraf kaydedilemedi.', 'error'),
@@ -92,6 +106,13 @@ export function PhotoEditor({ path, name }: { path: string; name: string }) {
     <div className={styles.editor}>
       <MemberPhoto path={path} name={name} size="medium" version={version} onFound={setFound} />
       <div className={styles.actions}>
+        <Checkbox
+          className={styles.consent}
+          label={consent}
+          checked={agreed}
+          disabled={save.isPending}
+          onChange={(event) => setAgreed(event.target.checked)}
+        />
         <input
           ref={gallery}
           type="file"
@@ -113,6 +134,7 @@ export function PhotoEditor({ path, name }: { path: string; name: string }) {
           variant="secondary"
           busy={save.isPending}
           busyText="Kaydediliyor…"
+          disabled={!agreed}
           onClick={() => gallery.current?.click()}
         >
           {found ? 'Fotoğrafı değiştir' : 'Fotoğraf yükle'}
@@ -120,7 +142,7 @@ export function PhotoEditor({ path, name }: { path: string; name: string }) {
         <Button
           variant="secondary"
           className={styles.touchOnly}
-          disabled={save.isPending}
+          disabled={save.isPending || !agreed}
           onClick={() => camera.current?.click()}
         >
           Kamerayla çek

@@ -56,6 +56,11 @@
   gap: var(--s-2);
 }
 
+/* A row of its own above the buttons. */
+.actions .consent {
+  flex-basis: 100%;
+}
+
 /* `capture` does nothing on a computer. */
 @media not (pointer: coarse) {
   .actions .touchOnly {

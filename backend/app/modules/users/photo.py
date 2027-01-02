@@ -12,11 +12,12 @@ MAX_PIXELS = 50_000_000  # a small file can unpack to a huge picture
 CONTENT_TYPE = "image/jpeg"
 
 TOO_LARGE = "Fotoğraf en fazla 2 MB olabilir."
+NO_CONSENT = "Fotoğraf yüklemek için üyenin onayı gereklidir."
 NOT_A_PHOTO = "Yalnızca JPEG, PNG veya WebP fotoğraf yüklenebilir."
 
 
-def refused(message: str) -> ValidationFailedError:
-    return ValidationFailedError({"photo": message}, message)
+def refused(message: str, field: str = "photo") -> ValidationFailedError:
+    return ValidationFailedError({field: message}, message)
 
 
 def to_jpeg(content: bytes) -> bytes:

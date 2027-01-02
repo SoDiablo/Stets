@@ -101,6 +101,7 @@ PROFILE = {
     "created_at": "Kayıt tarihi",
     "privacy_notice_version": "Okunan Aydınlatma Metni sürümü",
     "privacy_notice_at": "Okunma tarihi",
+    "photo_consent_at": "Fotoğraf onayı",
 }
 LABELS = {
     "AKTIF": "Aktif",

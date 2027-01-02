@@ -62,6 +62,8 @@ USED_MEMBER = "Bu kayıt kullanıldığı için silinemez. KVKK talebi ile anoni
 NOTICE_VERSION_CHANGED = "Aydınlatma Metni güncellendi. Sayfayı yenileyip yeni metni okuyun."
 
 
+CONSENT_BY_MEMBER = "Üye kendisi onay verdi"
+CONSENT_BY_STAFF = "Üyenin onayını personel doğruladı"
 PHOTO_ACTIONS = (
     AuditAction.MEMBER_PHOTO_ADDED,
     AuditAction.MEMBER_PHOTO_CHANGED,
@@ -170,7 +172,12 @@ def get_photo(session: Session, user_id: int) -> MemberPhoto | None:
     return repository.get_photo(session, user_id)
 
 
-def set_photo(session: Session, actor: User, user_id: int, content: bytes) -> None:
+def set_photo(
+    session: Session, actor: User, user_id: int, content: bytes, *, consent: bool
+) -> None:
+    """Every new picture needs the member's consent, given by the member or confirmed by staff."""
+    if not consent:
+        raise photo.refused(photo.NO_CONSENT, "consent")
     image = photo.to_jpeg(content)
     member = lock_member(session, user_id)
     if member.anonymized_at is not None:
@@ -180,8 +187,10 @@ def set_photo(session: Session, actor: User, user_id: int, content: bytes) -> No
     saved = saved or MemberPhoto(user_id=user_id)
     saved.image, saved.content_type = image, photo.CONTENT_TYPE
     saved.updated_by, saved.updated_at = actor.user_id, utc_now()
+    saved.consent_by, saved.consent_at = saved.updated_by, saved.updated_at
     session.add(saved)
-    audit.log(session, actor.user_id, action, ENTITY, user_id)
+    given = CONSENT_BY_MEMBER if actor.user_id == user_id else CONSENT_BY_STAFF
+    audit.log(session, actor.user_id, action, ENTITY, user_id, {"consent": given})
     session.commit()
 
 

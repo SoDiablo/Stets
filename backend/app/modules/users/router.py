@@ -224,6 +224,9 @@ PHOTO_BODY = {
         },
     }
 }
+PHOTO_CONSENT = Query(
+    False, description="Üyenin açık rızası; `true` değilse 400. Kim, ne zaman: kaydedilir."
+)
 NO_STORE = {"Cache-Control": "private, no-store"}
 
 
@@ -265,9 +268,10 @@ def my_photo(user: User = Depends(member_only), session: Session = Depends(get_d
 def set_my_photo(
     user: User = Depends(member_only),
     content: bytes = Depends(photo_body),
+    consent: bool = PHOTO_CONSENT,
     session: Session = Depends(get_db),
 ) -> None:
-    service.set_photo(session, user, user.user_id, content)
+    service.set_photo(session, user, user.user_id, content, consent=consent)
 
 
 @router.post(
@@ -305,9 +309,10 @@ def set_member_photo(
     user_id: int,
     user: User = Depends(member_staff),
     content: bytes = Depends(photo_body),
+    consent: bool = PHOTO_CONSENT,
     session: Session = Depends(get_db),
 ) -> None:
-    service.set_photo(session, user, user_id, content)
+    service.set_photo(session, user, user_id, content, consent=consent)
 
 
 @router.post(

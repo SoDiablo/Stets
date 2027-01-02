@@ -78,7 +78,11 @@ export function MemberEditModal({ member, onClose }: MemberEditModalProps) {
           save.mutate(values)
         })}
       >
-        <PhotoEditor path={photoPath(member.user_id)} name={member.full_name} />
+        <PhotoEditor
+          path={photoPath(member.user_id)}
+          name={member.full_name}
+          consent="Üyenin onayı alındı"
+        />
         {failure ? (
           <InlineAlert tone="danger" title="Değişiklik kaydedilemedi. ">
             {failure}

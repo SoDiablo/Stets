@@ -23,3 +23,7 @@ class MemberPhoto(Base):
     content_type: Mapped[str] = mapped_column(sa.String(50), nullable=False)
     updated_by: Mapped[int] = mapped_column(IdType, restrict_fk("users.user_id"), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
+    # Açık rıza (KVKK m. 5/1) for this picture: the member, or the staff member who confirmed that
+    # the member agreed. It goes away together with the picture.
+    consent_by: Mapped[int] = mapped_column(IdType, restrict_fk("users.user_id"), nullable=False)
+    consent_at: Mapped[datetime] = mapped_column(sa.DateTime, nullable=False)
