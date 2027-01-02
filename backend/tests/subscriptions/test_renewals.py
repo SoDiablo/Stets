@@ -11,7 +11,10 @@ from sqlalchemy import select
 
 from app.core.audit import AuditAction
 from app.core.models import AuditLog, RoleName
-from app.core.time import today_local
+from app.core.time import format_date, frozen_time, today_local, utc_now
+from app.modules.facilities.facilities.models import AreaType, Facility
+from app.modules.reservations.fixed_slots import slot_utc
+from app.modules.reservations.models import Reservation, ReservationStatus
 from app.modules.subscriptions import stats
 from app.modules.subscriptions.models import (
     CreditMovement,
@@ -21,7 +24,7 @@ from app.modules.subscriptions.models import (
     SubscriptionStatus,
     SubscriptionType,
 )
-from tests.factories import make_facility, make_member, make_subscription
+from tests.factories import make_facility, make_member, make_reservation, make_subscription
 
 DAY = timedelta(days=1)
 
@@ -158,37 +161,99 @@ def test_a_period_already_renewed_by_a_newer_one_is_refused(client_as, db_sessio
     assert response.status_code == 409
 
 
-def test_closed_and_fixed_hour_subscriptions_are_refused(client_as, db_session):
+def test_a_closed_subscription_is_refused(client_as, db_session):
     member = make_member(db_session)
-    client = client_as(user=member)
     closed = ending_in(db_session, 3, member, status=SubscriptionStatus.KAPANDI)
-    fixed = ending_in(
+
+    refused = client_as(user=member).post(url(closed.subscription_id))
+
+    assert refused.status_code == 409
+    assert "Kapanmış abonelik yenilenemez" in error(refused)
+
+
+# --- Fixed hour: the next period comes with its reservations (decision 9) -------------------------
+
+
+def fixed_ending_in(db_session, days: int, member) -> Subscription:
+    """A 28-day fixed-hour period on the weekday of its last day."""
+    ends_on = today_local() + DAY * days
+    return make_subscription(
         db_session,
-        3,
         member,
+        starts_on=ends_on - DAY * 27,
+        ends_on=ends_on,
         subscription_type=SubscriptionType.SABIT_SAAT,
-        facility_id=make_facility(db_session).facility_id,
-        fixed_weekday=1,
+        facility_id=make_facility(db_session, area_type=AreaType.TENIS).facility_id,
+        fixed_weekday=ends_on.weekday(),
         fixed_start_time=time(21, 0),
     )
 
-    refused_closed = client.post(url(closed.subscription_id))
-    refused_fixed = client.post(url(fixed.subscription_id))
 
-    assert refused_closed.status_code == 409
-    assert "Kapanmış abonelik yenilenemez" in error(refused_closed)
-    assert refused_fixed.status_code == 409
-    assert "danışmada" in error(refused_fixed)
-    assert (
-        db_session.scalar(
-            select(Subscription.subscription_id).where(
-                Subscription.renews_subscription_id.in_(
-                    [closed.subscription_id, fixed.subscription_id]
-                )
-            )
+def booked(db_session, subscription_id: int) -> list[Reservation]:
+    return list(
+        db_session.scalars(
+            select(Reservation)
+            .where(Reservation.subscription_id == subscription_id)
+            .order_by(Reservation.starts_at)
         )
-        is None
     )
+
+
+def test_renewing_a_fixed_hour_subscription_books_the_whole_next_period(client_as, db_session):
+    member = make_member(db_session)
+    old = fixed_ending_in(db_session, 3, member)
+
+    response = client_as(user=member).post(url(old.subscription_id))
+
+    assert response.status_code == 201, response.text
+    new = db_session.get(Subscription, response.json()["subscription_id"])
+    assert (new.facility_id, new.fixed_weekday, new.fixed_start_time) == (
+        old.facility_id,
+        old.fixed_weekday,
+        old.fixed_start_time,
+    )
+    rows = booked(db_session, new.subscription_id)
+    assert [(row.starts_at, row.ends_at) for row in rows] == [
+        slot_utc(old.ends_on + DAY * 7 * week, time(21)) for week in (1, 2, 3, 4)
+    ]
+    assert {(row.member_user_id, row.status) for row in rows} == {
+        (member.user_id, ReservationStatus.AKTIF)
+    }
+
+
+def test_a_taken_week_refuses_the_whole_fixed_hour_renewal(client_as, db_session):
+    member = make_member(db_session)
+    old = fixed_ending_in(db_session, 3, member)
+    taken_day = old.ends_on + DAY * 14
+    starts_at, ends_at = slot_utc(taken_day, time(21))
+    make_reservation(
+        db_session,
+        db_session.get(Facility, old.facility_id),
+        starts_at=starts_at,
+        ends_at=ends_at,
+    )
+
+    response = client_as(user=member).post(url(old.subscription_id))
+
+    assert response.status_code == 409
+    assert format_date(taken_day) in error(response)
+    # That nothing is saved: test_renewal_request_concurrency.py (real transactions).
+
+
+def test_closing_the_old_fixed_hour_period_keeps_the_renewed_reservations(client_as, db_session):
+    from app.modules.subscriptions import jobs
+
+    member = make_member(db_session)
+    old = fixed_ending_in(db_session, 0, member)
+    new_id = client_as(user=member).post(url(old.subscription_id)).json()["subscription_id"]
+
+    with frozen_time(utc_now() + DAY * 6):  # past the old period's grace, before its 1st week
+        jobs.close_expired(db_session)
+
+    db_session.expire_all()
+    assert db_session.get(Subscription, old.subscription_id).status == SubscriptionStatus.KAPANDI
+    assert db_session.get(Subscription, new_id).status == SubscriptionStatus.AKTIF
+    assert {row.status for row in booked(db_session, new_id)} == {ReservationStatus.AKTIF}
 
 
 def test_another_members_subscription_is_not_revealed(client_as, db_session):

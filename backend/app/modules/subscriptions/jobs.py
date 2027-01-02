@@ -18,10 +18,11 @@ shared helpers of P3-L1 (`subscriptions/periods.py`: `grace_ends_on`, `period_on
 query repeats `grace_ends_on` in SQL (ADDDATE(ends_on, grace_days)) because a filter cannot call
 Python, and every locked row is checked again with `period_on`.
 
-LOCKING CONTRACT (for these jobs and the future `request_renewal`, #127):
+LOCKING CONTRACT (for these jobs and `renewals.request_renewal`, #127):
 1. Order: the member's `users` row first, then that member's subscription row(s), in
    subscription_id order. The P3-L1 credit functions lock `users` first (`_lock_member_credit`);
-   every new writer must keep this order.
+   every new writer must keep this order. A fixed-hour renewal locks the area row before both,
+   as every booking does.
 2. `request_renewal` must, in one transaction: lock the member row (FOR UPDATE, through the
    credit lock, since a package renewal writes hour movements), then lock the old subscription
    row FOR UPDATE, re-check under the lock that it is AKTIF, not renewed, and not past its grace

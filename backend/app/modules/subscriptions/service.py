@@ -28,11 +28,11 @@ from app.modules.subscriptions import repository
 from app.modules.subscriptions.models import (
     CreditMovement,
     CreditPool,
-    Subscription,
     SubscriptionStatus,
 )
 from app.modules.subscriptions.models import CreditMovementType as CreditMovementType  # re-export
 from app.modules.subscriptions.models import PaymentStatus as PaymentStatus
+from app.modules.subscriptions.models import Subscription as Subscription
 from app.modules.subscriptions.models import SubscriptionType as SubscriptionType
 from app.modules.subscriptions.payments import service as payments
 from app.modules.subscriptions.periods import SubscriptionPeriod, grace_ends_on, period_on

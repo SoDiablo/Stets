@@ -28,8 +28,8 @@ member_only = require_roles(RoleName.UYE)
     description=(
         "Üye kendi aboneliğinin bir sonraki dönemini ister; yeni dönem 'Ödeme bekleniyor' "
         "olarak açılır. Bitişe 5 gün kala açılır, ek süre sonuna kadar sürer. Aynı abonelik "
-        "için ikinci talep, kapanmış abonelik ve sabit saat aboneliği 409 döner (sabit saat "
-        "yenilemesi henüz danışmada yapılır)."
+        "için ikinci talep ve kapanmış abonelik 409 döner. Sabit saat aboneliğinde yeni dönemin "
+        "randevuları da aynı işlemde açılır; bir tarih doluysa hiçbiri açılmaz (409)."
     ),
     responses={401: {}, 403: {}, 404: {}, 409: {}},
 )

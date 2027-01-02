@@ -9,18 +9,23 @@ PROVISIONAL, waiting for the team (SORULAR – #127); each sits in one place so 
   the old one; a package gets the same hours again (unused hours are not carried over).
 - `RENEWAL_OPENS_DAYS`: a renewal can be asked for from the notice day (5 days before the end)
   until the last grace day, the same window Aboneliğim shows.
-- Fixed-hour (SABIT_SAAT) subscriptions are refused: renewing one must also book the new period's
-  reservations, and how conflicts are handled is not decided yet.
+
+Fixed-hour (SABIT_SAAT): the new period's reservations are booked in the same transaction, all or
+nothing, exactly like a new fixed-hour subscription. This module may not import reservations, so
+app/main.py registers `reservations.fixed_slots.book_period` with `register_fixed_period_booking`.
 
 Concurrency (LOCKING CONTRACT in `subscriptions/jobs.py`): the member row first, then the old
-subscription row, both FOR UPDATE; every condition is checked again under the locks. A second
-request (or one running at the same moment) finds `renewal_requested_at` set and gets 409;
-`renews_subscription_id` is UNIQUE as a last guard. The daily closing job locks only the
-subscription row, so it cannot deadlock with this; whichever commits first at midnight wins.
+subscription row, both FOR UPDATE (fixed-hour: the area row before both, as in a booking); every
+condition is checked again under the locks. A second request (or one running at the same moment)
+finds `renewal_requested_at` set and gets 409; `renews_subscription_id` is UNIQUE as a last guard.
+The daily closing job locks only the subscription row, so it cannot deadlock with this; whichever
+commits first at midnight wins.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Protocol
 
 from sqlalchemy.orm import Session
 
@@ -33,7 +38,7 @@ from app.modules.subscriptions import repository
 from app.modules.subscriptions import service as subscriptions
 from app.modules.subscriptions.models import Subscription, SubscriptionStatus, SubscriptionType
 from app.modules.subscriptions.periods import grace_ends_on
-from app.modules.subscriptions.schemas import SubscriptionCreate
+from app.modules.subscriptions.schemas import FixedSubscriptionCreate, SubscriptionCreate
 
 RENEWAL_OPENS_DAYS = 5  # PROVISIONAL: from the renewal notice day on
 
@@ -42,9 +47,28 @@ ALREADY_REQUESTED = "Bu abonelik için yenileme talebiniz zaten alındı."
 CLOSED = "Kapanmış abonelik yenilenemez; yeniden kullanmak için yeni abonelik kaydı gerekir."
 TOO_EARLY = "Yenileme {day} tarihinde açılır (bitişe {days} gün kala)."
 TOO_LATE = "Ek süre {day} tarihinde bitti; yeniden kullanmak için yeni abonelik kaydı gerekir."
-FIXED_NOT_YET = (
-    "Sabit saat aboneliği şimdilik yalnızca danışmada yenilenebilir. Lütfen personele başvurun."
-)
+
+
+class FixedPeriodBooking(Protocol):
+    """`reservations.fixed_slots.book_period`: lock the area, run `open_period`, book its weeks;
+    inside the caller's transaction (no commit)."""
+
+    def __call__(
+        self,
+        session: Session,
+        actor: User,
+        facility_id: int,
+        open_period: Callable[[], Subscription],
+    ) -> tuple[Subscription, list[int]]: ...
+
+
+_book_fixed_period: FixedPeriodBooking | None = None
+
+
+def register_fixed_period_booking(handler: FixedPeriodBooking) -> None:
+    """Called once by app/main.py."""
+    global _book_fixed_period
+    _book_fixed_period = handler
 
 
 @dataclass(frozen=True)
@@ -76,8 +100,6 @@ def _refusal(session: Session, old: Subscription, today: date) -> ConflictError 
     opens_on = old.ends_on - timedelta(days=RENEWAL_OPENS_DAYS)
     if today < opens_on:
         return ConflictError(TOO_EARLY.format(day=format_date(opens_on), days=RENEWAL_OPENS_DAYS))
-    if old.subscription_type == SubscriptionType.SABIT_SAAT:
-        return ConflictError(FIXED_NOT_YET)
     return None
 
 
@@ -85,26 +107,58 @@ def add_renewal(session: Session, member: User, subscription_id: int) -> Subscri
     """Open the next period of the member's own subscription, inside the caller's transaction (no
     commit); returns the new subscription. The new period is defined like any other
     (`subscriptions.add_subscription`: active member check, package hours as one PAKET movement,
-    SUBSCRIPTION_CREATED audit, payment ODEME_BEKLENIYOR), then linked to the old one."""
-    repository.get_user(session, member.user_id, for_update=True)  # member row first
-    old = repository.get_subscription(session, subscription_id, for_update=True)
+    SUBSCRIPTION_CREATED audit, payment ODEME_BEKLENIYOR), then linked to the old one. A
+    fixed-hour period is opened together with its reservations."""
+    # Only the area and the type are read before the locks; neither ever changes.
+    old = repository.get_subscription(session, subscription_id)
     if old is None or old.member_user_id != member.user_id:
         raise NotFoundError(NOT_FOUND)  # another member's subscription is not revealed
+    if old.subscription_type != SubscriptionType.SABIT_SAAT:
+        return _open_next_period(session, member, subscription_id)
+    if _book_fixed_period is None:
+        raise RuntimeError("no fixed-period booking registered (app/main.py)")
+    new, _reservation_ids = _book_fixed_period(
+        session,
+        member,
+        old.facility_id,
+        lambda: _open_next_period(session, member, subscription_id),
+    )
+    return new
+
+
+def _open_next_period(session: Session, member: User, subscription_id: int) -> Subscription:
+    """The rows of the renewal under the locks: the new period, the link, the audit entry."""
+    repository.get_user(session, member.user_id, for_update=True)  # member row first
+    old = repository.get_subscription(session, subscription_id, for_update=True)
     refusal = _refusal(session, old, today_local())
     if refusal is not None:
         raise refusal
     period = _next_period(old)
-    new = subscriptions.add_subscription(
-        session,
-        member,
-        SubscriptionCreate(
-            member_user_id=member.user_id,
-            subscription_type=old.subscription_type,
-            starts_on=period.starts_on,
-            ends_on=period.ends_on,
-            package_hours=period.package_hours,
-        ),
-    )
+    if old.subscription_type == SubscriptionType.SABIT_SAAT:
+        new = subscriptions.add_fixed_subscription(
+            session,
+            member,
+            FixedSubscriptionCreate(
+                member_user_id=member.user_id,
+                facility_id=old.facility_id,
+                starts_on=period.starts_on,
+                ends_on=period.ends_on,
+                fixed_weekday=old.fixed_weekday,
+                fixed_start_time=old.fixed_start_time,
+            ),
+        )
+    else:
+        new = subscriptions.add_subscription(
+            session,
+            member,
+            SubscriptionCreate(
+                member_user_id=member.user_id,
+                subscription_type=old.subscription_type,
+                starts_on=period.starts_on,
+                ends_on=period.ends_on,
+                package_hours=period.package_hours,
+            ),
+        )
     new.renews_subscription_id = old.subscription_id
     old.renewal_requested_at = utc_now()
     session.flush()

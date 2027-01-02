@@ -38,11 +38,12 @@ from app.modules.inventory.router import router as inventory_router
 from app.modules.member_panel.router import router as member_panel_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.reports.router import router as reports_router
-from app.modules.reservations import room_faults
+from app.modules.reservations import fixed_slots, room_faults
 from app.modules.reservations import service as reservations_service
 from app.modules.reservations.router import router as reservations_router
 from app.modules.subscriptions import jobs as subscription_jobs
 from app.modules.subscriptions.payments.router import router as subscription_payments_router
+from app.modules.subscriptions.renewals import service as subscription_renewals
 from app.modules.subscriptions.renewals.router import router as subscription_renewals_router
 from app.modules.subscriptions.router import router as subscriptions_router
 from app.modules.users.router import router as users_router
@@ -85,6 +86,8 @@ faults_service.register_closed_room_handler(room_faults.handle_closed_room)
 # P3-L3 (#127): subscriptions may not import reservations either; a closing fixed-hour
 # subscription releases its reservations through this (runs in the closing job's transaction).
 subscription_jobs.register_fixed_slot_release(reservations_service.release_reservations)
+# ... and a renewed one books its next period through this (runs in the renewal's transaction).
+subscription_renewals.register_fixed_period_booking(fixed_slots.book_period)
 
 
 @asynccontextmanager

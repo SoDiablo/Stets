@@ -1,10 +1,8 @@
 /**
  * "Aboneliği Yenile" with its confirmation, for the member's Aboneliğim screen (P3-L3, #127).
  *
- * Prepared here, in the subscriptions feature: Aboneliğim (features/members) belongs to the member
- * panel (P3-K2) and shows it after one line is added there, once the renewal rules are confirmed
- * (SORULAR – #127). The server decides the new period (provisional rule); the dialog therefore
- * does not promise dates, and the success message shows the dates the server returned.
+ * The server decides the new period, so the dialog does not promise dates; the success message
+ * shows the dates the server returned.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'

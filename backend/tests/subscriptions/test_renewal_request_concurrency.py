@@ -9,20 +9,24 @@ the committed rows afterwards.
 
 import threading
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import time, timedelta
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import Engine, func, select, text
+from sqlalchemy import Engine, bindparam, func, select, text
 from sqlalchemy.orm import sessionmaker
 
 from app.core.audit import AuditAction
 from app.core.errors import ConflictError
 from app.core.models import AuditLog, User
 from app.core.time import today_local
-from app.modules.subscriptions.models import Subscription
+from app.modules.facilities.facilities.models import AreaType
+from app.modules.reservations import service as reservations
+from app.modules.reservations.fixed_slots import slot_utc
+from app.modules.reservations.models import Reservation
+from app.modules.subscriptions.models import Subscription, SubscriptionType
 from app.modules.subscriptions.renewals import service as renewals
-from tests.factories import make_member, make_subscription
+from tests.factories import make_facility, make_member, make_subscription
 
 STILL_WAITING_AFTER = 1.5
 JOIN_TIMEOUT = 30
@@ -138,3 +142,83 @@ def test_a_failing_audit_write_leaves_no_new_period(committed, monkeypatch):
             )
             is None
         )
+
+
+def test_a_booking_at_the_same_moment_wins_over_a_fixed_hour_renewal(migrated_engine: Engine):
+    """Another member takes one week of the next period and has not committed yet: the renewal
+    waits for the area, then is refused as a whole (no deadlock, no half period)."""
+    make_session = sessionmaker(bind=migrated_engine, expire_on_commit=False)
+    today = today_local()
+    with make_session() as session:
+        area = make_facility(session, area_type=AreaType.TENIS)
+        member, other = make_member(session), make_member(session)
+        ends_on = today + timedelta(3)
+        old = make_subscription(
+            session,
+            member,
+            starts_on=ends_on - timedelta(27),
+            ends_on=ends_on,
+            subscription_type=SubscriptionType.SABIT_SAAT,
+            facility_id=area.facility_id,
+            fixed_weekday=ends_on.weekday(),
+            fixed_start_time=time(21, 0),
+        )
+        session.commit()
+    outcome: list[object] = []
+    done = threading.Event()
+
+    def renew() -> None:
+        try:
+            with make_session() as session:
+                renewals.request_renewal(
+                    session, session.get(User, member.user_id), old.subscription_id
+                )
+                outcome.append("renewed")
+        except BaseException as error:  # noqa: BLE001 - checked in the test thread below
+            outcome.append(error)
+        finally:
+            done.set()
+
+    try:
+        with make_session() as booking:
+            reservations.create_reservations_bulk(
+                booking,
+                member_user_id=other.user_id,
+                facility_id=area.facility_id,
+                slots=[slot_utc(ends_on + timedelta(14), time(21))],
+                created_by=other.user_id,
+                source="test",
+            )
+            thread = threading.Thread(target=renew)
+            thread.start()
+            waited = not done.wait(STILL_WAITING_AFTER)
+            booking.commit()
+        thread.join(JOIN_TIMEOUT)
+
+        assert waited, "the renewal did not wait for the booking"
+        assert isinstance(outcome[0], ConflictError), outcome
+        with make_session() as session:
+            assert session.get(Subscription, old.subscription_id).renewal_requested_at is None
+            areas = select(func.count()).where(Reservation.facility_id == area.facility_id)
+            assert session.scalar(areas) == 1  # only the other member's booking
+    finally:
+        users = [member.user_id, other.user_id, old.created_by]
+        with migrated_engine.begin() as connection:
+            for statement in (
+                "DELETE FROM audit_logs WHERE user_id IN :users",
+                "DELETE FROM reservations WHERE facility_id = :area",
+                "DELETE FROM subscriptions WHERE facility_id = :area",
+                "DELETE FROM facilities WHERE facility_id = :area",
+                "DELETE FROM users WHERE user_id IN :users",
+                "DELETE FROM persons WHERE person_id IN :persons",
+            ):
+                sql = text(statement)
+                values: dict[str, object] = {}
+                if ":users" in statement:
+                    sql, values["users"] = sql.bindparams(bindparam("users", expanding=True)), users
+                if ":persons" in statement:
+                    sql = sql.bindparams(bindparam("persons", expanding=True))
+                    values["persons"] = [member.person_id, other.person_id]
+                if ":area" in statement:
+                    values["area"] = area.facility_id
+                connection.execute(sql, values)

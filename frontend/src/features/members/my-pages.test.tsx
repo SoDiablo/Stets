@@ -222,6 +222,41 @@ describe('Aboneliğim', () => {
     openWith([subscription(values)])
 
     expect(await screen.findByText(text)).toBeInTheDocument()
+    const offered = screen.queryByRole('button', { name: 'Aboneliği Yenile' }) !== null
+    expect(offered).toBe(!('renewal_requested' in values))
+  })
+
+  it('does not offer the renewal before the last 5 days', async () => {
+    openWith([subscription({ days_left: 6 })])
+
+    await card('Paket Abonelik')
+    expect(screen.queryByRole('button', { name: 'Aboneliği Yenile' })).not.toBeInTheDocument()
+  })
+
+  it('requests the renewal and shows the new period', async () => {
+    let requested = false
+    const mock = open('/aboneligim', {
+      'GET /api/v1/me/subscriptions': () => ({
+        subscriptions: [
+          subscription({ days_left: 3, renewal_requested: requested }),
+          ...(requested
+            ? [subscription({ subscription_id: 2, starts_on: '2027-02-01', days_left: 33 })]
+            : []),
+        ],
+        makeup_hours: 0,
+      }),
+      'POST /api/v1/subscriptions/1/renewal': () => {
+        requested = true
+        return { subscription_id: 2, starts_on: '2027-02-01', ends_on: '2027-03-03' }
+      },
+    })
+    await userEvent.click(await screen.findByRole('button', { name: 'Aboneliği Yenile' }))
+    const dialog = screen.getByRole('dialog', { name: 'Aboneliğiniz yenilensin mi?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Aboneliği Yenile' }))
+
+    expect(await screen.findByText('Yenileme talebiniz alındı')).toBeInTheDocument()
+    expect(screen.getByText('01.02.2027')).toBeInTheDocument()
+    expect(mock.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
   })
 })
 

@@ -10,6 +10,7 @@ hour is kept for the subscriber. `preview` lists the dates and what would stop e
 (all or nothing) and commits once.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
@@ -122,46 +123,71 @@ def preview(session: Session, data: subscriptions.FixedSlotPeriod) -> list[SlotC
 # --- Creation (one transaction) ------------------------------------------------------------------
 
 
+def book_period(
+    session: Session,
+    actor: User,
+    facility_id: int,
+    open_period: Callable[[], subscriptions.Subscription],
+) -> tuple[subscriptions.Subscription, list[int]]:
+    """Open a fixed-hour period and book every remaining week of it, inside the caller's
+    transaction (no commit). Returns (subscription, reservation ids).
+
+    `open_period` saves the subscription row; it runs after the area lock, so the lock order is
+    the one of a booking: the area row first, then the member. Used by `create_fixed_subscription`
+    and by the renewal of a fixed-hour subscription (P3-L3, registered in app/main.py).
+
+    - Only the dates still ahead are booked (a period may start today or earlier).
+    - Taken dates are listed (ConflictError, details.taken_slots).
+    - Every other refusal of the booking rules (working hours, closure, area not open, no phone,
+      overdue zimmet BR-09) comes from `create_reservations_bulk` with its own message.
+    On any error the caller rolls back, so no subscription is left without its reservations.
+    """
+    facilities.get_facility(session, facility_id, for_update=True)
+    subscription = open_period()
+    now = utc_now()
+    pairs = [
+        (day, slot_utc(day, subscription.fixed_start_time))
+        for day in weekly_dates(
+            subscription.starts_on, subscription.ends_on, subscription.fixed_weekday
+        )
+    ]
+    pairs = [(day, slot) for day, slot in pairs if slot[0] > now]
+    if not pairs:
+        raise ValidationFailedError({"ends_on": NO_DATES}, NO_DATES)
+    slots = [slot for _, slot in pairs]
+    if taken := reservations.find_conflicts(session, facility_id, slots):
+        days = [day for day, slot in pairs if slot in taken]
+        raise ConflictError(
+            DATES_TAKEN.format(dates=", ".join(format_date(day) for day in days)),
+            details={
+                "taken_slots": [
+                    {"starts_at": to_iso_utc(s[0]), "ends_at": to_iso_utc(s[1])} for s in taken
+                ]
+            },
+        )
+    ids = reservations.create_reservations_bulk(
+        session,
+        member_user_id=subscription.member_user_id,
+        facility_id=facility_id,
+        slots=slots,
+        created_by=actor.user_id,
+        subscription_id=subscription.subscription_id,
+        source=SOURCE,
+    )
+    return subscription, ids
+
+
 def create_fixed_subscription(
     session: Session, actor: User, data: subscriptions.FixedSubscriptionCreate
 ) -> tuple[int, list[int]]:
-    """Open the subscription and book every remaining week of the period, all or nothing; one
-    commit. Returns (subscription_id, reservation ids).
-
-    - Only the dates still ahead are booked (a period may start today or earlier).
-    - Taken dates are listed first (ConflictError, details.taken_slots) and nothing is created.
-    - Every other refusal of the booking rules (working hours, closure, area not open, no phone,
-      overdue zimmet BR-09) comes from `create_reservations_bulk` with its own message; the
-      transaction is rolled back, so no subscription is left without its reservations.
-    - Lock order as in a booking: the area row first, then the member (the subscription insert
-      and the bulk booking take the member lock after it).
-    """
+    """`book_period` for a new subscription in its own transaction: all or nothing, one commit.
+    Returns (subscription_id, reservation ids)."""
     try:
-        facilities.get_facility(session, data.facility_id, for_update=True)
-        now = utc_now()
-        pairs = [(day, slot) for day, slot in period_slots(data) if slot[0] > now]
-        if not pairs:
-            raise ValidationFailedError({"ends_on": NO_DATES}, NO_DATES)
-        slots = [slot for _, slot in pairs]
-        if taken := reservations.find_conflicts(session, data.facility_id, slots):
-            days = [day for day, slot in pairs if slot in taken]
-            raise ConflictError(
-                DATES_TAKEN.format(dates=", ".join(format_date(day) for day in days)),
-                details={
-                    "taken_slots": [
-                        {"starts_at": to_iso_utc(s[0]), "ends_at": to_iso_utc(s[1])} for s in taken
-                    ]
-                },
-            )
-        subscription = subscriptions.add_fixed_subscription(session, actor, data)
-        ids = reservations.create_reservations_bulk(
+        subscription, ids = book_period(
             session,
-            member_user_id=data.member_user_id,
-            facility_id=data.facility_id,
-            slots=slots,
-            created_by=actor.user_id,
-            subscription_id=subscription.subscription_id,
-            source=SOURCE,
+            actor,
+            data.facility_id,
+            lambda: subscriptions.add_fixed_subscription(session, actor, data),
         )
         session.commit()
     except Exception:
