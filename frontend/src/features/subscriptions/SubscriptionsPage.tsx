@@ -10,6 +10,8 @@ import { Page } from '../../shared/ui/Page'
 import { useToast } from '../../shared/ui/toast-context'
 import { reservationKeys, reservationsApi } from '../reservations/api'
 import { subscriptionKeys, subscriptionsApi } from './api'
+import { paymentSummary } from './labels'
+import { MarkPaidAction } from './MarkPaidAction'
 import { SubscriptionDetail } from './SubscriptionDetail'
 import { SubscriptionFormModal } from './SubscriptionFormModal'
 import { SubscriptionsView } from './SubscriptionsView'
@@ -81,9 +83,19 @@ function DetailPage({ id, onBack }: { id: number; onBack: () => void }) {
       title="Abonelik Ayrıntısı"
       breadcrumb={[{ label: 'Abonelikler' }, { label: 'Abonelik Ayrıntısı' }]}
       actions={
-        <Button variant="secondary" onClick={onBack}>
-          Listeye Dön
-        </Button>
+        <>
+          {detail.data ? (
+            <MarkPaidAction
+              subscriptionId={detail.data.subscription_id}
+              paymentStatus={detail.data.payment_status}
+              memberName={detail.data.member_name}
+              summary={paymentSummary(detail.data)}
+            />
+          ) : null}
+          <Button variant="secondary" onClick={onBack}>
+            Listeye Dön
+          </Button>
+        </>
       }
     >
       <SubscriptionDetail detail={remote(detail)} />

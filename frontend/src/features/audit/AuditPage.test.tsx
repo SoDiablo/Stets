@@ -389,6 +389,23 @@ describe('audit labels', () => {
     })
   })
 
+  it('shows a subscription payment as a Turkish status change (P3-L2)', () => {
+    const row = log({
+      action: 'SUBSCRIPTION_PAYMENT_MARKED',
+      entity_type: 'subscription',
+      entity_id: 25,
+      entity_label: null,
+      details: { old: 'ODEME_BEKLENIYOR', new: 'ODENDI', member: 'Elif Şahin' },
+    })
+
+    expect(actionLabel(row.action)).toBe('Abonelik ödemesi alındı')
+    expect(actionKind(row)).toBe('status')
+    expect(detailParts(row).map((part) => `${part.label}: ${part.value}`)).toEqual([
+      'Ödeme: Ödeme bekleniyor → Ödendi',
+      'Üye: Elif Şahin',
+    ])
+  })
+
   it("shows the member's renewal request in Turkish (P3-L3)", () => {
     const row = log({
       action: 'SUBSCRIPTION_RENEWAL_REQUESTED',

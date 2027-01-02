@@ -33,7 +33,7 @@ export interface SubscriptionsViewProps {
 }
 
 const filtered = (filters: Filters) =>
-  filters.q !== '' || filters.type !== '' || filters.status !== ''
+  filters.q !== '' || filters.type !== '' || filters.status !== '' || filters.payment !== ''
 
 export function SubscriptionsView({
   list,

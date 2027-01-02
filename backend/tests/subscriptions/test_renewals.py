@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.core.audit import AuditAction
 from app.core.models import AuditLog, RoleName
 from app.core.time import today_local
+from app.modules.subscriptions import stats
 from app.modules.subscriptions.models import (
     CreditMovement,
     CreditMovementType,
@@ -55,10 +56,13 @@ def error(response) -> str:
 def test_a_member_renews_their_own_subscription(client_as, db_session):
     member = make_member(db_session, full_name="Yenileme Deneme")
     old = ending_in(db_session, 3, member)
+    pending_before = stats.count_payment_pending(db_session)
 
     response = client_as(user=member).post(url(old.subscription_id))
 
     assert response.status_code == 201
+    # the dashboard's "Ödeme Bekleyen Abonelikler" (P3-L2) counts the new period
+    assert stats.count_payment_pending(db_session) == pending_before + 1
     body = response.json()
     assert body["renews_subscription_id"] == old.subscription_id
     assert body["subscription_type"] == "SINIRSIZ"

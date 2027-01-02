@@ -1,14 +1,12 @@
-/** The subscription table of "Abonelikler" (P3-L1). */
+/** The subscription table of "Abonelikler" (P3-L1); payment status and action (P3-L2). */
 import { formatDate } from '../../shared/format'
-import {
-  paymentStatusLabel,
-  paymentStatusTone,
-  subscriptionTypeLabel,
-} from '../../shared/labels/tr'
+import { subscriptionTypeLabel } from '../../shared/labels/tr'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { CellText, Table, type Column } from '../../shared/ui/Table'
-import { fixedSlotText, stateBadge } from './labels'
+import { fixedSlotText, paymentSummary, stateBadge } from './labels'
+import { MarkPaidAction } from './MarkPaidAction'
+import { PaymentStatusBadge } from './PaymentStatusBadge'
 import type { SubscriptionListItem } from './types'
 
 function scope(item: SubscriptionListItem): string {
@@ -52,11 +50,7 @@ export function SubscriptionList({ items, onOpen }: SubscriptionListProps) {
     {
       key: 'payment',
       header: 'Ödeme',
-      render: (item) => (
-        <Badge tone={paymentStatusTone[item.payment_status]}>
-          {paymentStatusLabel[item.payment_status]}
-        </Badge>
-      ),
+      render: (item) => <PaymentStatusBadge status={item.payment_status} />,
     },
     {
       key: 'status',
@@ -71,13 +65,21 @@ export function SubscriptionList({ items, onOpen }: SubscriptionListProps) {
       header: 'İşlemler',
       align: 'actions',
       render: (item) => (
-        <Button
-          variant="ghost"
-          aria-label={`${item.member_name}: abonelik ayrıntısı`}
-          onClick={() => onOpen(item)}
-        >
-          Ayrıntı
-        </Button>
+        <>
+          <MarkPaidAction
+            subscriptionId={item.subscription_id}
+            paymentStatus={item.payment_status}
+            memberName={item.member_name}
+            summary={paymentSummary(item)}
+          />
+          <Button
+            variant="ghost"
+            aria-label={`${item.member_name}: abonelik ayrıntısı`}
+            onClick={() => onOpen(item)}
+          >
+            Ayrıntı
+          </Button>
+        </>
       ),
     },
   ]

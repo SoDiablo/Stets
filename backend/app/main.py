@@ -42,6 +42,7 @@ from app.modules.reservations import room_faults
 from app.modules.reservations import service as reservations_service
 from app.modules.reservations.router import router as reservations_router
 from app.modules.subscriptions import jobs as subscription_jobs
+from app.modules.subscriptions.payments.router import router as subscription_payments_router
 from app.modules.subscriptions.renewals.router import router as subscription_renewals_router
 from app.modules.subscriptions.router import router as subscriptions_router
 from app.modules.users.router import router as users_router
@@ -66,6 +67,7 @@ MODULE_ROUTERS = (
     member_panel_router,  # Kusai — P3-K2
     reservations_router,  # Hussam - P3-H1
     subscriptions_router,  # Lina - P3-L1
+    subscription_payments_router,  # Lina — P3-L2
     subscription_renewals_router,  # Lina - P3-L3
 )
 

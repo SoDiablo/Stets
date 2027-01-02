@@ -34,6 +34,7 @@ from app.modules.subscriptions.models import (
 from app.modules.subscriptions.models import CreditMovementType as CreditMovementType  # re-export
 from app.modules.subscriptions.models import PaymentStatus as PaymentStatus
 from app.modules.subscriptions.models import SubscriptionType as SubscriptionType
+from app.modules.subscriptions.payments import service as payments
 from app.modules.subscriptions.periods import SubscriptionPeriod, grace_ends_on, period_on
 from app.modules.subscriptions.schemas import (
     CreditMovementOut,
@@ -391,6 +392,7 @@ def _out(row, remaining: int | None, today: date) -> dict:
         "fixed_weekday": item.fixed_weekday,
         "fixed_start_time": item.fixed_start_time,
         "payment_status": item.payment_status,
+        "paid_at": item.paid_at,
         "status": item.status,
         "created_at": item.created_at,
         "created_by_name": created_by_name,
@@ -411,12 +413,17 @@ def list_subscriptions(
     member_user_id: int | None = None,
     subscription_type: SubscriptionType | None = None,
     status: SubscriptionStatus | None = None,
+    payment_status: PaymentStatus | None = None,
     sort: str | None = None,
 ) -> Page[SubscriptionOut]:
     """Staff list, newest first by default. Read only."""
     statement = apply_sort(
         repository.subscriptions_query(
-            q=q, member_user_id=member_user_id, subscription_type=subscription_type, status=status
+            q=q,
+            member_user_id=member_user_id,
+            subscription_type=subscription_type,
+            status=status,
+            payment_status=payment_status,
         ),
         sort,
         repository.SORT_FIELDS,
@@ -436,6 +443,11 @@ def list_subscriptions(
     )
 
 
+def _user_name(session: Session, user_id: int | None) -> str | None:
+    user = repository.get_user(session, user_id) if user_id is not None else None
+    return user.full_name if user else None
+
+
 def get_subscription(session: Session, subscription_id: int) -> SubscriptionDetailOut:
     """One subscription with the package's credit movements (404 if it does not exist)."""
     row = repository.subscription_with_names(session, subscription_id)
@@ -445,6 +457,7 @@ def get_subscription(session: Session, subscription_id: int) -> SubscriptionDeta
     item = row[0]
     return SubscriptionDetailOut(
         **_out(row, balances.get(item.subscription_id), today_local()),
+        paid_marked_by_name=_user_name(session, item.paid_marked_by),
         member_makeup_hours=repository.makeup_balance(session, item.member_user_id),
         movements=[
             CreditMovementOut(
@@ -620,6 +633,5 @@ def _report_state(item: Subscription, today: date) -> SubscriptionState:
 
 
 def get_payment_status(session: Session, subscription_id: int) -> PaymentStatus:
-    """Payment state of one subscription."""
-    # STUB: P3-L2 (#126)
-    return PaymentStatus.ODEME_BEKLENIYOR
+    """Payment state of one subscription (P3-L2). Read-only; an unknown id raises NotFoundError."""
+    return payments.get_payment_status(session, subscription_id)

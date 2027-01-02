@@ -40,6 +40,8 @@ export interface SubscriptionListItem {
   /** SABIT_SAAT only; local time "HH:MM:SS". */
   fixed_start_time: string | null
   payment_status: PaymentStatus
+  /** When staff marked it paid (P3-L2); null while the payment is pending. */
+  paid_at: string | null
   status: SubscriptionStatus
   created_at: string
   created_by_name: string
@@ -61,6 +63,8 @@ export interface CreditMovementRow {
 export interface SubscriptionDetailData extends SubscriptionListItem {
   /** The member's make-up (TELAFI) balance: on the account, not on the subscription. */
   member_makeup_hours: number
+  /** Who marked it paid (P3-L2); null while the payment is pending. */
+  paid_marked_by_name: string | null
   /** The package's movements, newest first. */
   movements: CreditMovementRow[]
 }
@@ -70,9 +74,11 @@ export interface SubscriptionFilters {
   q: string
   type: SubscriptionType | ''
   status: SubscriptionStatus | ''
+  /** Payment status (P3-L2). */
+  payment: PaymentStatus | ''
 }
 
-export const EMPTY_FILTERS: SubscriptionFilters = { q: '', type: '', status: '' }
+export const EMPTY_FILTERS: SubscriptionFilters = { q: '', type: '', status: '', payment: '' }
 
 /** One member a subscription can be defined for (active Üye accounts). */
 export interface MemberOption {

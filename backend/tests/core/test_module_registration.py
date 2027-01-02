@@ -31,6 +31,7 @@ EXPECTED_ROUTER_MODULES = {
     "app.modules.audit.router",
     "app.modules.reservations.router",
     "app.modules.subscriptions.router",
+    "app.modules.subscriptions.payments.router",
     "app.modules.subscriptions.renewals.router",
 }
 EXPECTED_JOB_MODULES = {
