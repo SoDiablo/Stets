@@ -65,6 +65,8 @@ export const ACTION_LABELS: Record<string, string> = {
   ACCESS_ENTRY_CLOSED: 'Çıkış okutulmadan yapıldı',
   SUBSCRIPTION_CREATED: 'Abonelik tanımlandı',
   SUBSCRIPTION_PAYMENT_MARKED: 'Abonelik ödemesi alındı',
+  SUBSCRIPTION_CLOSED: 'Abonelik kapandı',
+  SUBSCRIPTION_RENEWAL_REQUESTED: 'Abonelik yenileme talebi',
 }
 
 export function actionLabel(action: string): string {
@@ -207,6 +209,13 @@ const KEY_LABELS: Record<string, string> = {
   valid_until: 'Bitiş',
   max_uses: 'Kullanım hakkı',
   used_count: 'Kullanım',
+  // SUBSCRIPTION_CLOSED (P3-L3)
+  grace_ends_on: 'Ek süre sonu',
+  released_reservations: 'Serbest kalan randevu',
+  // SUBSCRIPTION_RENEWAL_REQUESTED (P3-L3)
+  new_subscription_id: 'Yeni dönem',
+  starts_on: 'Başlangıç',
+  ends_on: 'Bitiş',
 }
 
 const REASON_LABELS: Record<string, string> = {
@@ -252,6 +261,7 @@ const VALUE_LABELS: Record<string, Record<string, string>> = {
  * this action, get Turkish labels, and their empty values are left out (0 is kept).
  */
 const SUBSCRIPTION_KEY_LABELS: Record<string, string> = {
+  member: 'Üye', // SUBSCRIPTION_RENEWAL_REQUESTED (P3-L3): the member's name
   member_user_id: 'Üye',
   subscription_type: 'Abonelik türü',
   starts_on: 'Başlangıç',
@@ -260,6 +270,7 @@ const SUBSCRIPTION_KEY_LABELS: Record<string, string> = {
   facility_id: 'Alan',
   fixed_weekday: 'Gün',
   fixed_start_time: 'Saat',
+  new_subscription_id: 'Yeni dönem', // SUBSCRIPTION_RENEWAL_REQUESTED (P3-L3)
 }
 
 const SUBSCRIPTION_KEYS = Object.keys(SUBSCRIPTION_KEY_LABELS)
@@ -353,7 +364,9 @@ export function detailParts(log: AuditLog, names: NameBook = EMPTY_NAMES): Detai
       value: `${show(details.old)} → ${show(details.new)}`,
     })
   }
-  const subscription = log.action === 'SUBSCRIPTION_CREATED'
+  // P3-L1 and the renewal request of P3-L3: subscription labels, form order, no empty fields.
+  const subscription =
+    log.action === 'SUBSCRIPTION_CREATED' || log.action === 'SUBSCRIPTION_RENEWAL_REQUESTED'
   const entries = Object.entries(details)
   // MySQL stores JSON keys sorted; a subscription reads better in the order of its form.
   if (subscription) entries.sort(([a], [b]) => subscriptionKeyRank(a) - subscriptionKeyRank(b))

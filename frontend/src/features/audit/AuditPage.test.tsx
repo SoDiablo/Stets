@@ -405,4 +405,54 @@ describe('audit labels', () => {
       'Üye: Elif Şahin',
     ])
   })
+
+  it("shows the member's renewal request in Turkish (P3-L3)", () => {
+    const row = log({
+      action: 'SUBSCRIPTION_RENEWAL_REQUESTED',
+      entity_type: 'subscription',
+      entity_id: 7,
+      entity_label: null,
+      // in the order MySQL returns the stored JSON keys
+      details: {
+        member: 'Elif Şahin',
+        ends_on: '2027-03-02',
+        starts_on: '2027-02-01',
+        new_subscription_id: 31,
+      },
+    })
+
+    expect(actionLabel(row.action)).toBe('Abonelik yenileme talebi')
+    expect(detailParts(row).map((part) => `${part.label}: ${part.value}`)).toEqual([
+      'Üye: Elif Şahin',
+      'Başlangıç: 01.02.2027',
+      'Bitiş: 02.03.2027',
+      'Yeni dönem: #31',
+    ])
+  })
+
+  it('shows the automatic subscription closing in Turkish (P3-L3)', () => {
+    const row = log({
+      user_id: null,
+      user_name: null,
+      user_role: null,
+      action: 'SUBSCRIPTION_CLOSED',
+      entity_type: 'subscription',
+      entity_id: 25,
+      entity_label: null,
+      details: {
+        member: 'Elif Şahin',
+        grace_ends_on: '2027-03-09',
+        reason: 'Ek süre içinde yenilenmedi.',
+        released_reservations: 0,
+      },
+    })
+
+    expect(actionLabel(row.action)).toBe('Abonelik kapandı')
+    expect(detailParts(row).map((part) => `${part.label}: ${part.value}`)).toEqual([
+      'Üye: Elif Şahin',
+      'Ek süre sonu: 09.03.2027',
+      'Neden: Ek süre içinde yenilenmedi.',
+      'Serbest kalan randevu: 0',
+    ])
+  })
 })

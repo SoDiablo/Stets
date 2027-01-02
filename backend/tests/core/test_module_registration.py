@@ -32,11 +32,13 @@ EXPECTED_ROUTER_MODULES = {
     "app.modules.reservations.router",
     "app.modules.subscriptions.router",
     "app.modules.subscriptions.payments.router",
+    "app.modules.subscriptions.renewals.router",
 }
 EXPECTED_JOB_MODULES = {
     "app.modules.access.jobs",
     "app.modules.assignments.jobs",
     "app.modules.facilities.jobs",
+    "app.modules.subscriptions.jobs",
 }
 
 
@@ -101,6 +103,7 @@ def test_the_scheduler_starts_with_every_module_registered():
             "access.finish_reservations",
             "access.finish_reservations.quarterly",
         } <= job_ids
+        assert {"subscriptions.close_expired", "subscriptions.notify_expiring"} <= job_ids
     finally:
         running.shutdown(wait=False)
         scheduler.clear_registrations()

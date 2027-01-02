@@ -13,6 +13,7 @@ import { Card } from '../../shared/ui/Card'
 import { InlineAlert } from '../../shared/ui/InlineAlert'
 import { Page } from '../../shared/ui/Page'
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/States'
+import { RenewalRequestAction } from '../subscriptions/RenewalRequestAction'
 import styles from './MemberPanel.module.css'
 import { myApi, myKeys, type MySubscription } from './my-api'
 
@@ -28,11 +29,20 @@ function RenewalInfo({ item }: { item: MySubscription }) {
       </InlineAlert>
     )
   }
-  if (item.days_left > RENEWAL_NOTICE_DAYS) return null
+  if (!item.has_started || item.days_left > RENEWAL_NOTICE_DAYS) return null
   const grace = formatDate(item.grace_ends_on)
+  const renew = (
+    <RenewalRequestAction
+      subscriptionId={item.subscription_id}
+      name={`${subscriptionTypeLabel[item.subscription_type]} abonelik`}
+      nextPeriod={item.next_period}
+      requested={item.renewal_requested}
+    />
+  )
   return item.days_left < 0 ? (
     <InlineAlert tone="warning" title="Aboneliğinizin süresi bitti">
       <p>{grace} tarihine kadar yenilenmezse kapanır ve yeniden kayıt gerekir.</p>
+      {renew}
     </InlineAlert>
   ) : (
     <InlineAlert
@@ -44,6 +54,7 @@ function RenewalInfo({ item }: { item: MySubscription }) {
       }
     >
       <p>Yenilemek için son gün: {grace}.</p>
+      {renew}
     </InlineAlert>
   )
 }
@@ -70,12 +81,18 @@ function Subscription({ item }: { item: MySubscription }) {
     <Card
       title={`${subscriptionTypeLabel[item.subscription_type]} Abonelik`}
       action={
-        <Badge tone={paymentStatusTone[item.payment_status]}>
-          {paymentStatusLabel[item.payment_status]}
-        </Badge>
+        <span className={styles.badges}>
+          {item.has_started ? null : <Badge tone="info">Sonraki dönem</Badge>}
+          <Badge tone={paymentStatusTone[item.payment_status]}>
+            {paymentStatusLabel[item.payment_status]}
+          </Badge>
+        </span>
       }
       padded
     >
+      {item.has_started ? null : (
+        <p className={styles.ahead}>{formatDate(item.starts_on)} tarihinde başlar.</p>
+      )}
       <dl className={styles.facts}>
         {facts.map(([label, value]) => (
           <div key={label}>

@@ -36,6 +36,8 @@ MEMBER_ENDPOINTS = {
     ("POST", "/api/v1/reservations"),
     ("GET", "/api/v1/reservations/areas/{facility_id}/equipment"),  # products and limits only
     ("PATCH", "/api/v1/notifications/{notification_id}/read"),
+    # Renewal request (P3-L3): own subscription only; another member's gives 404.
+    ("POST", "/api/v1/subscriptions/{subscription_id}/renewal"),
 }
 ALL_ENDPOINTS = {
     (method.upper(), path) for path, methods in app.openapi()["paths"].items() for method in methods

@@ -38,6 +38,11 @@ class CancelResult(BaseModel):
     credit_returned: bool
 
 
+class NextPeriod(BaseModel):
+    starts_on: date
+    ends_on: date
+
+
 class MySubscription(BaseModel):
     subscription_id: int
     subscription_type: SubscriptionType
@@ -52,6 +57,8 @@ class MySubscription(BaseModel):
     fixed_start_time: time | None
     payment_status: PaymentStatus
     renewal_requested: bool
+    has_started: bool  # False: the next period of a renewal, or one sold in advance
+    next_period: NextPeriod  # what a renewal would open
 
 
 class MySubscriptions(BaseModel):
